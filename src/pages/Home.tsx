@@ -1,11 +1,11 @@
 // src/pages/Home.tsx
 import React, { useEffect, useState } from 'react';
-import { Container, Typography, Card, CardContent, Fab, Box, Chip } from '@mui/material';
-import { Add as AddIcon, People as PeopleIcon, Photo as PhotoIcon, Receipt as ReceiptIcon, AttachMoney as MoneyIcon } from '@mui/icons-material';
+import { Container, Typography, Card, CardContent, Box, Chip } from '@mui/material';
+import { People as PeopleIcon, Photo as PhotoIcon, Receipt as ReceiptIcon, AttachMoney as MoneyIcon } from '@mui/icons-material';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
-import { onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import Header from '../components/Header';
 
 interface Trip {
@@ -21,7 +21,7 @@ interface Trip {
 
 const Home: React.FC = () => {
   const [trips, setTrips] = useState<Trip[]>([]);
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<User | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -55,10 +55,6 @@ const Home: React.FC = () => {
 
     return () => unsubscribe();
   }, [user]);
-
-  const handleCreateTrip = () => {
-    navigate('/create-trip');
-  };
 
   if (!user) return <div>Loading...</div>;
 
@@ -110,7 +106,7 @@ const Home: React.FC = () => {
                     />
                     <Chip
                       icon={<MoneyIcon />}
-                      label={`$${trip.totalAmount}`}
+                      label={`₹${trip.totalAmount}`}
                       size="small"
                       variant="outlined"
                       color="primary"
@@ -121,22 +117,6 @@ const Home: React.FC = () => {
             </Box>
           ))}
         </Box>
-        <Fab
-          color="primary"
-          aria-label="add"
-          sx={{
-            position: 'fixed',
-            bottom: 24,
-            right: 24,
-            background: 'linear-gradient(45deg, #2196F3 30%, #21CBF3 90%)',
-            '&:hover': {
-              background: 'linear-gradient(45deg, #1976D2 30%, #1CB5E0 90%)',
-            },
-          }}
-          onClick={handleCreateTrip}
-        >
-          <AddIcon />
-        </Fab>
       </Container>
     </Box>
   );

@@ -17,9 +17,20 @@ const CreateTrip: React.FC = () => {
   const [userEmails, setUserEmails] = useState<string[]>([]);
   const [newEmail, setNewEmail] = useState('');
   const [users, setUsers] = useState<Record<string, User>>({});
+  const [tripNameError, setTripNameError] = useState('');
+  const [emailError, setEmailError] = useState('');
   const navigate = useNavigate();
 
   const getUserName = (email: string) => users[email]?.name || email;
+
+  const validateEmail = (email: string): boolean => {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return emailRegex.test(email);
+  };
+
+  const validateTripName = (name: string): boolean => {
+    return name.trim().length >= 2;
+  };
 
   useEffect(() => {
     const unsubscribe = onSnapshot(collection(db, 'users'), (snapshot) => {
@@ -36,10 +47,25 @@ const CreateTrip: React.FC = () => {
   }, []);
 
   const handleAddEmail = () => {
-    if (newEmail && !userEmails.includes(newEmail) && newEmail.includes('@')) {
-      setUserEmails([...userEmails, newEmail]);
-      setNewEmail('');
+    setEmailError('');
+    
+    if (!newEmail.trim()) {
+      setEmailError('Email address is required');
+      return;
     }
+    
+    if (!validateEmail(newEmail)) {
+      setEmailError('Please enter a valid email address');
+      return;
+    }
+    
+    if (userEmails.includes(newEmail)) {
+      setEmailError('This email is already added');
+      return;
+    }
+    
+    setUserEmails([...userEmails, newEmail]);
+    setNewEmail('');
   };
 
   const handleRemoveEmail = (email: string) => {
@@ -48,7 +74,17 @@ const CreateTrip: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!tripName || userEmails.length === 0) return;
+    setTripNameError('');
+    setEmailError('');
+    
+    let hasErrors = false;
+    
+    if (!validateTripName(tripName)) {
+      setTripNameError('Trip name must be at least 2 characters long');
+      hasErrors = true;
+    }
+    
+    if (hasErrors) return;
 
     const user = auth.currentUser;
     if (!user) return;
@@ -89,24 +125,37 @@ const CreateTrip: React.FC = () => {
               fullWidth
               label="Trip Name"
               value={tripName}
-              onChange={(e) => setTripName(e.target.value)}
+              onChange={(e) => {
+                setTripName(e.target.value);
+                if (tripNameError) setTripNameError('');
+              }}
               margin="normal"
               required
               variant="outlined"
               sx={{ mb: 3 }}
+              error={!!tripNameError}
+              helperText={tripNameError}
             />
             <Typography variant="h6" gutterBottom sx={{ display: 'flex', alignItems: 'center' }}>
               <GroupAddIcon sx={{ mr: 1 }} />
-              Invite Members
+              Invite Members (Optional)
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              You can invite friends later by sharing the trip link
             </Typography>
             <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
               <TextField
                 fullWidth
                 label="Email Address"
                 value={newEmail}
-                onChange={(e) => setNewEmail(e.target.value)}
+                onChange={(e) => {
+                  setNewEmail(e.target.value);
+                  if (emailError) setEmailError('');
+                }}
                 variant="outlined"
                 type="email"
+                error={!!emailError}
+                helperText={emailError}
               />
               <Button
                 variant="contained"

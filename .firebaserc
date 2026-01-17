@@ -1,5 +1,8 @@
 {
   "projects": {
-    "default": "pura-trip-firebase"
-  }
+    "default": "pura-trip-firebase",
+    "FirebaseApp": "pura-trip-firebase"
+  },
+  "targets": {},
+  "etags": {}
 }

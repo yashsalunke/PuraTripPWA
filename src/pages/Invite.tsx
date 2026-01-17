@@ -5,14 +5,25 @@ import { GroupAdd as GroupAddIcon, TravelExplore as TravelIcon, CheckCircle as C
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
-import { onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+
+interface Trip {
+  id: string;
+  name: string;
+  users: string[];
+  createdBy: string;
+  photoCount: number;
+  expenseCount: number;
+  totalAmount: number;
+  isActive: boolean;
+}
 
 const Invite: React.FC = () => {
   const { tripId } = useParams<{ tripId: string }>();
   const navigate = useNavigate();
   const location = useLocation();
-  const [user, setUser] = useState<any>(null);
-  const [trip, setTrip] = useState<any>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [trip, setTrip] = useState<Trip | null>(null);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
 
@@ -31,7 +42,7 @@ const Invite: React.FC = () => {
     const fetchTrip = async () => {
       const tripDoc = await getDoc(doc(db, 'trips', tripId));
       if (tripDoc.exists()) {
-        setTrip({ id: tripDoc.id, ...tripDoc.data() });
+        setTrip({ id: tripDoc.id, ...tripDoc.data() } as Trip);
       }
     };
 
@@ -43,9 +54,9 @@ const Invite: React.FC = () => {
 
     const joinTrip = async () => {
       setJoining(true);
-      if (!trip.users.includes(user.email)) {
+      if (user.email && !trip.users.includes(user.email)) {
         await updateDoc(doc(db, 'trips', trip.id), {
-          users: arrayUnion(user.email)
+          users: arrayUnion(user.email!)
         });
       }
       setTimeout(() => navigate(`/trip/${trip.id}`), 1500); // Small delay for UX

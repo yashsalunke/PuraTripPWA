@@ -1,15 +1,19 @@
 // src/pages/Login.tsx
 import React from 'react';
-import { Button, Container, Typography, Box, Paper, Avatar } from '@mui/material';
-import { Google as GoogleIcon, TravelExplore as TravelIcon } from '@mui/icons-material';
+import { Button, Typography, Box, Paper, Avatar } from '@mui/material';
+import { Google as GoogleIcon } from '@mui/icons-material';
 import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import { useNavigate, useLocation } from 'react-router-dom';
 
+interface LocationState {
+  from?: string;
+}
+
 const Login: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as any)?.from || '/';
+  const from = (location.state as LocationState)?.from || '/';
 
   const handleGoogleSignIn = async () => {
     const provider = new GoogleAuthProvider();
@@ -29,10 +33,15 @@ const Login: React.FC = () => {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        p: 2,
+        py: { xs: 2, sm: 4, md: 6 },
       }}
     >
-      <Container maxWidth="sm">
+      <Box
+        sx={{
+          width: '100%',
+          px: { xs: 2, sm: 4, md: 6 },
+        }}
+      >
         <Paper
           elevation={10}
           sx={{
@@ -44,16 +53,14 @@ const Login: React.FC = () => {
           }}
         >
           <Avatar
+            src="/ic_launcher.webp"
             sx={{
               mx: 'auto',
               mb: 2,
-              bgcolor: 'primary.main',
               width: 80,
               height: 80,
             }}
-          >
-            <TravelIcon sx={{ fontSize: 40 }} />
-          </Avatar>
+          />
           <Typography
             variant="h3"
             component="h1"
@@ -91,8 +98,31 @@ const Login: React.FC = () => {
           >
             Sign in with Google
           </Button>
+          <Box sx={{ mt: 3, pt: 2, borderTop: '1px solid #e0e0e0' }}>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+              Get the full experience
+            </Typography>
+            <Button
+              variant="outlined"
+              size="small"
+              href="https://play.google.com/store/apps/details?id=com.ysdigi.puratrip"
+              target="_blank"
+              rel="noopener noreferrer"
+              sx={{
+                borderColor: 'primary.main',
+                color: 'primary.main',
+                '&:hover': {
+                  borderColor: 'primary.dark',
+                  backgroundColor: 'primary.light',
+                  color: 'primary.dark',
+                },
+              }}
+            >
+              Download on Google Play
+            </Button>
+          </Box>
         </Paper>
-      </Container>
+      </Box>
     </Box>
   );
 };

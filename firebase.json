@@ -1,7 +1,12 @@
 {
+  "functions": {
+    "source": "functions",
+    "runtime": "nodejs20",
+    "gen": 1
+  },
   "hosting": {
     "site": "puratrip",
-    "public": "public",
+    "public": "dist",
     "ignore": [
       "firebase.json",
       "**/.*",
