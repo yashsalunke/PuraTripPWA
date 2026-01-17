@@ -5,6 +5,7 @@ import { Google as GoogleIcon } from '@mui/icons-material';
 import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useTheme } from '@mui/material/styles';
 
 interface LocationState {
   from?: string;
@@ -13,6 +14,7 @@ interface LocationState {
 const Login: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const theme = useTheme();
   const from = (location.state as LocationState)?.from || '/';
 
   const handleGoogleSignIn = async () => {
@@ -28,8 +30,11 @@ const Login: React.FC = () => {
   return (
     <Box
       sx={{
-        minHeight: '100vh',
-        background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+        height: '100vh',
+        width: '100vw',
+        background: theme.palette.mode === 'dark'
+          ? 'linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)'
+          : 'linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -39,87 +44,120 @@ const Login: React.FC = () => {
       <Box
         sx={{
           width: '100%',
-          px: { xs: 2, sm: 4, md: 6 },
+          px: 0,
         }}
       >
         <Paper
           elevation={10}
           sx={{
-            p: 4,
             borderRadius: 3,
-            textAlign: 'center',
-            background: 'rgba(255, 255, 255, 0.95)',
+            background: theme.palette.mode === 'dark'
+              ? 'rgba(30, 30, 30, 0.95)'
+              : 'rgba(255, 255, 255, 0.95)',
             backdropFilter: 'blur(10px)',
+            width: '100%',
+            minHeight: '100vh',
           }}
         >
-          <Avatar
-            src="/ic_launcher.webp"
+          <Box
             sx={{
-              mx: 'auto',
-              mb: 2,
-              width: 80,
-              height: 80,
-            }}
-          />
-          <Typography
-            variant="h3"
-            component="h1"
-            gutterBottom
-            sx={{
-              fontWeight: 'bold',
-              background: 'linear-gradient(45deg, #2196F3 30%, #21CBF3 90%)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
+              display: 'flex',
+              flexDirection: { xs: 'column', md: 'row' },
+              alignItems: 'center',
+              gap: 4,
+              p: 4,
+              minHeight: '100vh',
             }}
           >
-            PuraTrip
-          </Typography>
-          <Typography variant="h6" color="text.secondary" gutterBottom sx={{ mb: 4 }}>
-            Your ultimate trip companion
-          </Typography>
-          <Typography variant="body1" gutterBottom sx={{ mb: 3 }}>
-            Sign in with Google to start planning your adventures
-          </Typography>
-          <Button
-            variant="contained"
-            size="large"
-            startIcon={<GoogleIcon />}
-            onClick={handleGoogleSignIn}
-            sx={{
-              py: 1.5,
-              px: 4,
-              fontSize: '1.1rem',
-              background: 'linear-gradient(45deg, #2196F3 30%, #21CBF3 90%)',
-              '&:hover': {
-                background: 'linear-gradient(45deg, #1976D2 30%, #1CB5E0 90%)',
-              },
-              borderRadius: 2,
-            }}
-          >
-            Sign in with Google
-          </Button>
-          <Box sx={{ mt: 3, pt: 2, borderTop: '1px solid #e0e0e0' }}>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-              Get the full experience
-            </Typography>
-            <Button
-              variant="outlined"
-              size="small"
-              href="https://play.google.com/store/apps/details?id=com.ysdigi.puratrip"
-              target="_blank"
-              rel="noopener noreferrer"
+            <Box
               sx={{
-                borderColor: 'primary.main',
-                color: 'primary.main',
-                '&:hover': {
-                  borderColor: 'primary.dark',
-                  backgroundColor: 'primary.light',
-                  color: 'primary.dark',
-                },
+                flex: 1,
+                textAlign: 'center',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
               }}
             >
-              Download on Google Play
-            </Button>
+              <Avatar
+                src="/ic_launcher.webp"
+                sx={{
+                  mb: 2,
+                  width: 80,
+                  height: 80,
+                }}
+              />
+              <Typography
+                variant="h3"
+                component="h1"
+                gutterBottom
+                sx={{
+                  fontWeight: 'bold',
+                  background: 'linear-gradient(45deg, #2196F3 30%, #21CBF3 90%)',
+                  WebkitBackgroundClip: 'text',
+                  WebkitTextFillColor: 'transparent',
+                }}
+              >
+                PuraTrip
+              </Typography>
+              <Typography variant="h6" color="text.secondary" gutterBottom>
+                Your ultimate trip companion
+              </Typography>
+            </Box>
+            <Box
+              sx={{
+                flex: 1,
+                textAlign: 'center',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+              }}
+            >
+              <Typography variant="body1" gutterBottom sx={{ mb: 3 }}>
+                Sign in with Google to start planning your adventures
+              </Typography>
+              <Button
+                variant="contained"
+                size="large"
+                startIcon={<GoogleIcon />}
+                onClick={handleGoogleSignIn}
+                sx={{
+                  py: 1.5,
+                  px: 4,
+                  fontSize: '1.1rem',
+                  background: 'linear-gradient(45deg, #2196F3 30%, #21CBF3 90%)',
+                  '&:hover': {
+                    background: 'linear-gradient(45deg, #1976D2 30%, #1CB5E0 90%)',
+                  },
+                  borderRadius: 2,
+                }}
+              >
+                Sign in with Google
+              </Button>
+              <Box sx={{ mt: 3, pt: 2, borderTop: '1px solid #e0e0e0', width: '100%' }}>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                  Get the full experience
+                </Typography>
+                <Button
+                  variant="outlined"
+                  size="small"
+                  href="https://play.google.com/store/apps/details?id=com.ysdigi.puratrip"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  sx={{
+                    borderColor: 'primary.main',
+                    color: 'primary.main',
+                    '&:hover': {
+                      borderColor: 'primary.dark',
+                      backgroundColor: 'primary.light',
+                      color: 'primary.dark',
+                    },
+                  }}
+                >
+                  Download on Google Play
+                </Button>
+              </Box>
+            </Box>
           </Box>
         </Paper>
       </Box>

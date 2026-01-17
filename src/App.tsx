@@ -1,5 +1,6 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
+import { useMediaQuery } from '@mui/material';
 import CssBaseline from '@mui/material/CssBaseline';
 import Login from './pages/Login';
 import Home from './pages/Home';
@@ -8,19 +9,28 @@ import TripDetails from './pages/TripDetails';
 import Invite from './pages/Invite';
 import ProtectedRoute from './components/ProtectedRoute';
 
-const theme = createTheme({
+const getTheme = (mode: 'light' | 'dark') => createTheme({
   palette: {
+    mode,
     primary: {
-      main: '#2196F3',
+      main: '#71b3e9',
       light: '#64B5F6',
-      dark: '#1976D2',
+      dark: '#80afde',
     },
     secondary: {
-      main: '#FF9800',
+      main: mode === 'dark' ? '#FFB74D' : '#FF6F00',
+      light: mode === 'dark' ? '#FFF8E1' : '#FFA726',
+      dark: mode === 'dark' ? '#FF9800' : '#E65100',
     },
     background: {
-      default: '#f5f5f5',
+      default: mode === 'dark' ? '#121212' : '#fafafa',
+      paper: mode === 'dark' ? '#1e1e1e' : '#ffffff',
     },
+    text: {
+      primary: mode === 'dark' ? '#64B5F6' : '#1976D2',
+      secondary: mode === 'dark' ? '#90CAF9' : '#42A5F5',
+    },
+    divider: mode === 'dark' ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.12)',
   },
   typography: {
     fontFamily: '"Roboto", "Helvetica", "Arial", sans-serif',
@@ -43,7 +53,16 @@ const theme = createTheme({
     MuiCard: {
       styleOverrides: {
         root: {
-          boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)',
+          boxShadow: mode === 'dark' 
+            ? '0 4px 6px rgba(0, 0, 0, 0.3)' 
+            : '0 4px 6px rgba(0, 0, 0, 0.1)',
+        },
+      },
+    },
+    MuiPaper: {
+      styleOverrides: {
+        root: {
+          backgroundImage: 'none',
         },
       },
     },
@@ -51,6 +70,9 @@ const theme = createTheme({
 });
 
 function App() {
+  const prefersDarkMode = useMediaQuery('(prefers-color-scheme: dark)');
+  const theme = getTheme(prefersDarkMode ? 'dark' : 'light');
+
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
