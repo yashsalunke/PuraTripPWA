@@ -7,6 +7,7 @@ import { auth } from '../firebase/config';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTheme } from '@mui/material/styles';
 
+
 interface LocationState {
   from?: string;
 }
@@ -23,21 +24,20 @@ const Login: React.FC = () => {
       await signInWithPopup(auth, provider);
       navigate(from, { replace: true });
     } catch (error) {
-      console.error('Error signing in with Google:', error);
+      // Error signing in with Google
     }
   };
 
   return (
     <Box
       sx={{
-        height: '100vh',
+        height: '100%',
         width: '100vw',
         background: theme.palette.mode === 'dark'
           ? 'linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)'
           : 'linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%)',
         display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
+        flexDirection: 'column',
         py: { xs: 2, sm: 4, md: 6 },
       }}
     >
@@ -45,6 +45,10 @@ const Login: React.FC = () => {
         sx={{
           width: '100%',
           px: 0,
+          flexGrow: 1,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
         }}
       >
         <Paper

@@ -14,6 +14,7 @@ const Header: React.FC = () => {
       await signOut(auth);
       navigate('/login');
     } catch (error) {
+      // Error signing out
       console.error('Error signing out:', error);
     }
   };

@@ -1,13 +1,17 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
-import { useMediaQuery } from '@mui/material';
+import { useMediaQuery, Box } from '@mui/material';
 import CssBaseline from '@mui/material/CssBaseline';
+import { ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
 import Login from './pages/Login';
 import Home from './pages/Home';
 import CreateTrip from './pages/CreateTrip';
 import TripDetails from './pages/TripDetails';
 import Invite from './pages/Invite';
 import ProtectedRoute from './components/ProtectedRoute';
+import NotificationService from './components/NotificationService';
+import Footer from './components/Footer';
 
 const getTheme = (mode: 'light' | 'dark') => createTheme({
   palette: {
@@ -76,15 +80,33 @@ function App() {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <Router>
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/invite/:tripId" element={<Invite />} />
-          <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
-          <Route path="/create-trip" element={<ProtectedRoute><CreateTrip /></ProtectedRoute>} />
-          <Route path="/trip/:tripId" element={<ProtectedRoute><TripDetails /></ProtectedRoute>} />
-        </Routes>
-      </Router>
+      <NotificationService />
+      <ToastContainer
+        position="top-right"
+        autoClose={5000}
+        hideProgressBar={false}
+        newestOnTop
+        closeOnClick
+        rtl={false}
+        pauseOnFocusLoss
+        draggable
+        pauseOnHover
+        theme={prefersDarkMode ? 'dark' : 'light'}
+      />
+      <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
+        <Box sx={{ flexGrow: 1 }}>
+          <Router>
+            <Routes>
+              <Route path="/login" element={<Login />} />
+              <Route path="/invite/:tripId" element={<Invite />} />
+              <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
+              <Route path="/create-trip" element={<ProtectedRoute><CreateTrip /></ProtectedRoute>} />
+              <Route path="/trip/:tripId" element={<ProtectedRoute><TripDetails /></ProtectedRoute>} />
+            </Routes>
+          </Router>
+        </Box>
+        <Footer />
+      </Box>
     </ThemeProvider>
   );
 }

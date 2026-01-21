@@ -7,6 +7,7 @@ import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import Header from '../components/Header';
+//import AdSenseAd from '../components/AdSenseAd';
 
 interface Trip {
   id: string;
@@ -59,12 +60,18 @@ const Home: React.FC = () => {
   if (!user) return <div>Loading...</div>;
 
   return (
-    <Box sx={{ flexGrow: 1, backgroundColor: '#f5f5f5', minHeight: '100vh' }}>
+    <Box sx={{ flexGrow: 1, backgroundColor: '#f5f5f5', height: '100%' }}>
       <Header />
       <Container maxWidth="xl" sx={{ py: 4 }}>
         <Typography variant="h4" component="h1" gutterBottom sx={{ fontWeight: 'bold', color: '#333' }}>
           Your Trips
         </Typography>
+
+        {/* Ad banner placed before trip cards */}
+        {/*<Box sx={{ mb: 4, display: 'flex', justifyContent: 'center' }}>
+          <AdSenseAd adSlot="9359230599" />
+        </Box>*/}
+
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
           {trips.map((trip) => (
             <Box key={trip.id} sx={{ flex: '1 1 300px', maxWidth: '400px' }}>
@@ -117,7 +124,9 @@ const Home: React.FC = () => {
             </Box>
           ))}
         </Box>
+        {/* Ad banner moved to before trip cards */}
       </Container>
+      
     </Box>
   );
 };

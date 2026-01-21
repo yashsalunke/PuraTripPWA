@@ -1,0 +1,104 @@
+import React from 'react';
+import { Dialog, DialogTitle, DialogContent, DialogActions, Button, TextField, FormControl, InputLabel, Select, MenuItem as MuiMenuItem, Typography } from '@mui/material';
+
+interface Trip {
+  users: string[];
+}
+
+interface AddPaymentDialogProps {
+  open: boolean;
+  onClose: () => void;
+  paymentFromUser: string;
+  setPaymentFromUser: (value: string) => void;
+  paymentToUser: string;
+  setPaymentToUser: (value: string) => void;
+  paymentAmount: string;
+  setPaymentAmount: (value: string) => void;
+  paymentMethod: string;
+  setPaymentMethod: (value: string) => void;
+  trip: Trip;
+  getUserName: (email: string) => string;
+  paymentFromError: string;
+  paymentToError: string;
+  paymentAmountError: string;
+  onAddPayment: () => void;
+}
+
+const AddPaymentDialog: React.FC<AddPaymentDialogProps> = ({
+  open,
+  onClose,
+  paymentFromUser,
+  setPaymentFromUser,
+  paymentToUser,
+  setPaymentToUser,
+  paymentAmount,
+  setPaymentAmount,
+  paymentMethod,
+  setPaymentMethod,
+  trip,
+  getUserName,
+  paymentFromError,
+  paymentToError,
+  paymentAmountError,
+  onAddPayment,
+}) => {
+  return (
+    <Dialog open={open} onClose={onClose}>
+      <DialogTitle>Add Payment</DialogTitle>
+      <DialogContent>
+        <FormControl fullWidth margin="dense" error={!!paymentFromError}>
+          <InputLabel>From</InputLabel>
+          <Select
+            value={paymentFromUser}
+            label="From"
+            onChange={(e) => setPaymentFromUser(e.target.value)}
+          >
+            {trip.users.map(email => (
+              <MuiMenuItem key={email} value={email}>{getUserName(email)}</MuiMenuItem>
+            ))}
+          </Select>
+          {paymentFromError && <Typography variant="caption" color="error" sx={{ mt: 1, ml: 2 }}>{paymentFromError}</Typography>}
+        </FormControl>
+        <FormControl fullWidth margin="dense" error={!!paymentToError}>
+          <InputLabel>To</InputLabel>
+          <Select
+            value={paymentToUser}
+            label="To"
+            onChange={(e) => setPaymentToUser(e.target.value)}
+          >
+            {trip.users.map(email => (
+              <MuiMenuItem key={email} value={email}>{getUserName(email)}</MuiMenuItem>
+            ))}
+          </Select>
+          {paymentToError && <Typography variant="caption" color="error" sx={{ mt: 1, ml: 2 }}>{paymentToError}</Typography>}
+        </FormControl>
+        <TextField
+          margin="dense"
+          label="Amount"
+          type="number"
+          fullWidth
+          value={paymentAmount}
+          onChange={(e) => setPaymentAmount(e.target.value)}
+          InputProps={{
+            startAdornment: <Typography sx={{ mr: 1 }}>₹</Typography>,
+          }}
+          error={!!paymentAmountError}
+          helperText={paymentAmountError}
+        />
+        <TextField
+          margin="dense"
+          label="Method (optional)"
+          fullWidth
+          value={paymentMethod}
+          onChange={(e) => setPaymentMethod(e.target.value)}
+        />
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onAddPayment} disabled={!paymentFromUser || !paymentToUser || !paymentAmount}>Add</Button>
+      </DialogActions>
+    </Dialog>
+  );
+};
+
+export default AddPaymentDialog;

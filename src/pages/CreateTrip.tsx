@@ -103,12 +103,13 @@ const CreateTrip: React.FC = () => {
       });
       navigate('/');
     } catch (error) {
-      console.error('Error creating trip:', error);
+      // Error creating trip
+      console.error('Error creating trip: ', error);
     }
   };
 
   return (
-    <Box sx={{ flexGrow: 1, backgroundColor: '#f5f5f5', minHeight: '100vh' }}>
+    <Box sx={{ flexGrow: 1, backgroundColor: '#f5f5f5', height: '100%' }}>
       <Header />
       <Container maxWidth="md" sx={{ py: 4 }}>
         <Paper elevation={3} sx={{ p: 4, borderRadius: 2 }}>
@@ -195,6 +196,7 @@ const CreateTrip: React.FC = () => {
           </Box>
         </Paper>
       </Container>
+      
     </Box>
   );
 };

@@ -7,6 +7,7 @@ import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 
+
 interface Trip {
   id: string;
   name: string;
@@ -77,7 +78,7 @@ const Invite: React.FC = () => {
     return (
       <Box
         sx={{
-          minHeight: '100vh',
+          height: '100%',
           background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
           display: 'flex',
           alignItems: 'center',
@@ -130,7 +131,7 @@ const Invite: React.FC = () => {
   return (
     <Box
       sx={{
-        minHeight: '100vh',
+        height: '100%',
         background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
         display: 'flex',
         alignItems: 'center',
@@ -161,6 +162,7 @@ const Invite: React.FC = () => {
           {joining && <CircularProgress size={40} sx={{ mt: 2 }} />}
         </Paper>
       </Container>
+      
     </Box>
   );
 };
