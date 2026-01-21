@@ -1,6 +1,6 @@
 import React from 'react';
-import { Typography, Card, CardContent, Avatar, Chip, IconButton, Grow, Box } from '@mui/material';
-import { People as PeopleIcon, Delete as DeleteIcon } from '@mui/icons-material';
+import { Typography, Card, CardContent, Avatar, Chip, IconButton, Grow, Box, Button } from '@mui/material';
+import { People as PeopleIcon, Delete as DeleteIcon, ExitToApp as LeaveIcon } from '@mui/icons-material';
 import { auth } from '../firebase/config';
 
 interface Trip {
@@ -14,12 +14,14 @@ interface ParticipantsTabProps {
   trip: Trip;
   getUserName: (email: string) => string;
   onRemoveParticipant: (email: string) => void;
+  onLeaveTrip: () => void;
 }
 
 const ParticipantsTab: React.FC<ParticipantsTabProps> = ({
   trip,
   getUserName,
   onRemoveParticipant,
+  onLeaveTrip,
 }) => {
   return (
     <Box>
@@ -44,6 +46,18 @@ const ParticipantsTab: React.FC<ParticipantsTabProps> = ({
                     <IconButton size="small" color="error" onClick={() => onRemoveParticipant(email)}>
                       <DeleteIcon />
                     </IconButton>
+                  )}
+                  {auth.currentUser?.email === email && email !== trip.createdBy && (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      color="error"
+                      startIcon={<LeaveIcon />}
+                      onClick={onLeaveTrip}
+                      sx={{ ml: 1 }}
+                    >
+                      Leave Trip
+                    </Button>
                   )}
                 </Box>
               </CardContent>

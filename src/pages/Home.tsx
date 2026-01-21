@@ -7,6 +7,7 @@ import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import Header from '../components/Header';
+import PaymentsSummary from '../components/PaymentsSummary';
 //import AdSenseAd from '../components/AdSenseAd';
 
 interface Trip {
@@ -63,6 +64,10 @@ const Home: React.FC = () => {
     <Box sx={{ flexGrow: 1, backgroundColor: '#f5f5f5', height: '100%' }}>
       <Header />
       <Container maxWidth="xl" sx={{ py: 4 }}>
+
+        {user && user.email && <PaymentsSummary userEmail={user.email} />}
+        
+
         <Typography variant="h4" component="h1" gutterBottom sx={{ fontWeight: 'bold', color: '#333' }}>
           Your Trips
         </Typography>
@@ -73,7 +78,7 @@ const Home: React.FC = () => {
         </Box>*/}
 
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
-          {trips.map((trip) => (
+          {trips.length > 1  && trips.map((trip) => (
             <Box key={trip.id} sx={{ flex: '1 1 300px', maxWidth: '400px' }}>
               <Card
                 sx={{
@@ -124,7 +129,18 @@ const Home: React.FC = () => {
             </Box>
           ))}
         </Box>
+        {
+              
+          !trips.length &&
+                      <Typography variant="h6" color="text.secondary">
+              You are not part of any trips yet.
+              Create a new trip or join an existing one to get started!
+                      </Typography>
+                    
+              
+        }
         {/* Ad banner moved to before trip cards */}
+        
       </Container>
       
     </Box>

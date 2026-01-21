@@ -2,7 +2,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Typography, Box, Tabs, Tab, Menu, MenuItem } from '@mui/material';
 import { AttachMoney as AttachMoneyIcon, PermMedia as PermMediaIcon, People as PeopleIcon, Edit as EditIcon, Delete as DeleteIcon } from '@mui/icons-material';
-import { useParams } from 'react-router-dom';
+import { useParams,useNavigate } from 'react-router-dom';
 import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, arrayRemove } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 //import AdSenseAd from '../components/AdSenseAd';
@@ -67,6 +67,8 @@ interface Photo {
 }
 
 const TripDetails: React.FC = () => {
+  const navigate = useNavigate();
+
   const { tripId } = useParams<{ tripId: string }>();
   const [trip, setTrip] = useState<Trip | null>(null);
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -393,6 +395,29 @@ const TripDetails: React.FC = () => {
     }
   };
 
+  const handleLeaveTrip = async () => {
+    if (!tripId) return;
+    if (!trip) return;
+    const currentUserEmail = auth.currentUser?.email;
+    if (!currentUserEmail) return;
+
+    if (currentUserEmail === trip.createdBy) {
+      alert('Trip creator cannot leave the trip. You can delete the trip instead.');
+      return;
+    }
+
+    const confirmLeave = window.confirm('Are you sure you want to leave this trip? You will lose access to all trip data.');
+    if (!confirmLeave) return;
+
+    try {
+      await updateDoc(doc(db, 'trips', tripId), { users: arrayRemove(currentUserEmail) });
+      // Navigate back to home page after leaving
+      navigate('/');
+    } catch (err) {
+      alert('Failed to leave trip. Please try again.');
+    }
+  };
+
   // Validation functions
   const validateExpenseForm = (): boolean => {
     let hasErrors = false;
@@ -661,6 +686,7 @@ const TripDetails: React.FC = () => {
             trip={trip}
             getUserName={getUserName}
             onRemoveParticipant={handleRemoveParticipant}
+            onLeaveTrip={handleLeaveTrip}
           />
         )}
 
