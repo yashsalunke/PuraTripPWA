@@ -80,6 +80,19 @@ const Header: React.FC = () => {
         >
           Add Trip
         </Button>
+        <Button 
+          color="inherit" 
+          size="small"
+          onClick={() => navigate('/support')}
+          sx={{ 
+            fontSize: '0.8rem',
+            px: 1.5,
+            py: 0.5,
+            minHeight: '32px'
+          }}
+        >
+          Support
+        </Button>
         <Link
           href="https://play.google.com/store/apps/details?id=com.ysdigi.puratrip"
           target="_blank"
@@ -166,6 +179,13 @@ const Header: React.FC = () => {
               <GetAppIcon sx={{ mr: 0.5, fontSize: '1rem' }} />
               Get App
             </Link>
+            <Button
+              color="inherit"
+              onClick={() => navigate('/support')}
+              sx={{ mr: 1 }}
+            >
+              Support
+            </Button>
             <Button color="inherit" onClick={handleSignOut}>
               Sign Out
             </Button>

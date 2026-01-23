@@ -1,8 +1,8 @@
 // src/pages/Login.tsx
-import React from 'react';
-import { Button, Typography, Box, Paper, Avatar } from '@mui/material';
+import React, { useState, useEffect } from 'react';
+import { Button, Typography, Box, Paper, Avatar, CircularProgress } from '@mui/material';
 import { Google as GoogleIcon } from '@mui/icons-material';
-import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import { GoogleAuthProvider, signInWithRedirect, signInWithPopup, getRedirectResult, onAuthStateChanged, type User } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTheme } from '@mui/material/styles';
@@ -17,14 +17,67 @@ const Login: React.FC = () => {
   const location = useLocation();
   const theme = useTheme();
   const from = (location.state as LocationState)?.from || '/';
+  const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    let redirectHandled = false;
+    let mounted = true;
+
+    // Handle redirect result when user comes back from Google authentication
+    const handleRedirectResult = async () => {
+      if (redirectHandled || !mounted) return;
+
+      try {
+        const result = await getRedirectResult(auth);
+        if (result && result.user && !redirectHandled) {
+          redirectHandled = true;
+        }
+      } catch (error) {
+        console.error('Redirect authentication error:', error);
+      }
+    };
+
+    // Listen for authentication state changes
+    const unsubscribe = onAuthStateChanged(auth, (user: User | null) => {
+      if (!mounted) return;
+
+      if (user) {
+        // Small delay to ensure state is updated
+        setTimeout(() => {
+          if (mounted) {
+            navigate(from, { replace: true });
+          }
+        }, 100);
+      }
+    });
+
+    handleRedirectResult();
+
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, [navigate, from]);
 
   const handleGoogleSignIn = async () => {
+    setIsLoading(true);
     const provider = new GoogleAuthProvider();
     try {
+      // Try popup authentication first (more reliable for local development)
       await signInWithPopup(auth, provider);
-      navigate(from, { replace: true });
-    } catch (error) {
-      // Error signing in with Google
+    } catch (error: any) {
+      console.error('Popup authentication failed:', error);
+      // Fallback to redirect if popup fails (e.g., due to popup blockers)
+      if (error.code === 'auth/popup-blocked' || error.code === 'auth/popup-closed-by-user') {
+        try {
+          await signInWithRedirect(auth, provider);
+        } catch (redirectError) {
+          console.error('Redirect authentication also failed:', redirectError);
+          setIsLoading(false);
+        }
+      } else {
+        setIsLoading(false);
+      }
     }
   };
 
@@ -123,8 +176,9 @@ const Login: React.FC = () => {
               <Button
                 variant="contained"
                 size="large"
-                startIcon={<GoogleIcon />}
+                startIcon={isLoading ? <CircularProgress size={20} color="inherit" /> : <GoogleIcon />}
                 onClick={handleGoogleSignIn}
+                disabled={isLoading}
                 sx={{
                   py: 1.5,
                   px: 4,
@@ -136,7 +190,7 @@ const Login: React.FC = () => {
                   borderRadius: 2,
                 }}
               >
-                Sign in with Google
+                {isLoading ? 'Redirecting...' : 'Sign in with Google'}
               </Button>
               <Box sx={{ mt: 3, pt: 2, borderTop: '1px solid #e0e0e0', width: '100%' }}>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>

@@ -1,7 +1,7 @@
 {
   "name": "PuraTrip",
   "short_name": "PuraTrip",
-  "description": "Trip management app",
+  "description": "Comprehensive trip planning and expense management app. Coordinate travel, track expenses, share photos, and manage payments with friends and family.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

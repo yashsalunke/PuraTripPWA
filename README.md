@@ -1,14 +1,51 @@
 # PuraTrip PWA
 
-A Progressive Web App for trip management, built with React.js, TypeScript, Material-UI, and Firebase.
+**PuraTrip** is a comprehensive Progressive Web App designed to make group travel planning and expense management effortless. Whether you're organizing a weekend getaway with friends or a family vacation, PuraTrip helps you coordinate every aspect of your trip from start to finish.
 
-## Features
+## ✨ Key Features
 
-- Google Sign-In authentication
-- Real-time trip management with Firestore
-- Create and join trips via deep links
-- PWA with offline support and installability
-- Responsive Material Design UI
+### 🗺️ **Trip Planning & Coordination**
+- **Create & Join Trips**: Start new trips or join existing ones via shareable invitation links
+- **Real-time Collaboration**: All trip members can contribute simultaneously with live updates
+- **Trip Timeline**: Plan your itinerary with a built-in planner for schedules and activities
+
+### 💰 **Smart Expense Management**
+- **Expense Tracking**: Log expenses with categories, amounts, and descriptions
+- **Automatic Splitting**: Fairly split costs among trip participants
+- **Payment Tracking**: Record and track who owes what to whom
+- **Settlement Summary**: Clear overview of all debts and payments within the group
+
+### 📸 **Media Sharing**
+- **Photo Uploads**: Share trip memories with integrated photo galleries
+- **Real-time Updates**: Instant notifications when new photos are added
+
+### 👥 **Participant Management**
+- **User Invitations**: Invite friends and family via deep links
+- **Access Control**: Secure trip access with Google authentication
+- **Member Overview**: See all trip participants and their contributions
+
+### 🔔 **Smart Notifications**
+- **Real-time Alerts**: Get notified about new expenses, payments, photos, and trip updates
+- **Customizable Preferences**: Control which notifications you receive
+- **Push Notifications**: Stay updated even when the app isn't open
+
+### 📱 **Progressive Web App**
+- **Installable**: Add to your home screen for native app experience
+- **Offline Support**: Access trip data even without internet connection
+- **Responsive Design**: Works perfectly on mobile, tablet, and desktop
+- **Fast & Reliable**: Built with modern web technologies for optimal performance
+
+## 🛠️ Technology Stack
+
+- **Frontend**: React.js with TypeScript
+- **UI Framework**: Material-UI (MUI) for beautiful, responsive design
+- **Backend**: Firebase (Authentication, Firestore, Storage, Cloud Functions)
+- **Build Tool**: Vite for fast development and optimized builds
+- **PWA**: Service Worker for offline functionality and installability
+
+## 🚀 Getting Started
+
+PuraTrip is built with modern web technologies and can be installed as a Progressive Web App on any device with a modern browser.
 
 ## Setup Instructions
 

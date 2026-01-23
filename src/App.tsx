@@ -9,6 +9,9 @@ import Home from './pages/Home';
 import CreateTrip from './pages/CreateTrip';
 import TripDetails from './pages/TripDetails';
 import Invite from './pages/Invite';
+import Support from './pages/Support';
+import PrivacyPolicy from './pages/PrivacyPolicy';
+import TermsOfService from './pages/TermsOfService';
 import ProtectedRoute from './components/ProtectedRoute';
 import NotificationService from './components/NotificationService';
 import Footer from './components/Footer';
@@ -99,6 +102,9 @@ function App() {
             <Routes>
               <Route path="/login" element={<Login />} />
               <Route path="/invite/:tripId" element={<Invite />} />
+              <Route path="/support" element={<Support />} />
+              <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+              <Route path="/terms-of-service" element={<TermsOfService />} />
               <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
               <Route path="/create-trip" element={<ProtectedRoute><CreateTrip /></ProtectedRoute>} />
               <Route path="/trip/:tripId" element={<ProtectedRoute><TripDetails /></ProtectedRoute>} />
