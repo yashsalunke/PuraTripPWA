@@ -16,7 +16,6 @@ import {
 import {
   Email as EmailIcon,
   Info as InfoIcon,
-  Help as HelpIcon,
   ContactMail as ContactMailIcon,
   Web as WebIcon
 } from '@mui/icons-material';
@@ -171,14 +170,7 @@ const Support: React.FC = () => {
               Email Support
             </Button>
 
-            <Button
-              variant="outlined"
-              size="large"
-              startIcon={<HelpIcon />}
-              onClick={() => window.open('https://github.com/puratrip/puratrip-pwa', '_blank')}
-            >
-              View Documentation
-            </Button>
+            
           </CardContent>
         </Card>
 

@@ -20,7 +20,7 @@ import {
   Share as ShareIcon,
   Notifications as NotificationsIcon
 } from '@mui/icons-material';
-import { doc, getDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import { onAuthStateChanged, type User } from 'firebase/auth';
@@ -64,7 +64,7 @@ const PrivacyConsent: React.FC<PrivacyConsentProps> = ({ onConsentGiven }) => {
 
     try {
       const userDocRef = doc(db, 'users', user.uid);
-      await updateDoc(userDocRef, {
+      await setDoc(userDocRef, {
         privacyConsent: true,
         privacyConsentDate: new Date(),
         email: user.email,
