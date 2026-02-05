@@ -8,6 +8,7 @@ interface Trip {
 interface AddPaymentDialogProps {
   open: boolean;
   onClose: () => void;
+  editingPayment?: any | null;
   paymentFromUser: string;
   setPaymentFromUser: (value: string) => void;
   paymentToUser: string;
@@ -21,12 +22,14 @@ interface AddPaymentDialogProps {
   paymentFromError: string;
   paymentToError: string;
   paymentAmountError: string;
+  paymentMethodError: string;
   onAddPayment: () => void;
 }
 
 const AddPaymentDialog: React.FC<AddPaymentDialogProps> = ({
   open,
   onClose,
+  editingPayment,
   paymentFromUser,
   setPaymentFromUser,
   paymentToUser,
@@ -40,11 +43,13 @@ const AddPaymentDialog: React.FC<AddPaymentDialogProps> = ({
   paymentFromError,
   paymentToError,
   paymentAmountError,
+  paymentMethodError,
   onAddPayment,
+
 }) => {
   return (
     <Dialog open={open} onClose={onClose}>
-      <DialogTitle>Add Payment</DialogTitle>
+      <DialogTitle>{editingPayment ? 'Edit Payment' : 'Add Payment'}</DialogTitle>
       <DialogContent>
         <FormControl fullWidth margin="dense" error={!!paymentFromError}>
           <InputLabel>From</InputLabel>
@@ -87,15 +92,17 @@ const AddPaymentDialog: React.FC<AddPaymentDialogProps> = ({
         />
         <TextField
           margin="dense"
-          label="Method (optional)"
+          label="Method "
           fullWidth
           value={paymentMethod}
           onChange={(e) => setPaymentMethod(e.target.value)}
+          error={!!paymentMethodError}
+          helperText={paymentMethodError}
         />
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
-        <Button onClick={onAddPayment} disabled={!paymentFromUser || !paymentToUser || !paymentAmount}>Add</Button>
+        <Button onClick={onAddPayment} disabled={!paymentFromUser || !paymentToUser || !paymentAmount}>{editingPayment ? 'Save' : 'Add'}</Button>
       </DialogActions>
     </Dialog>
   );

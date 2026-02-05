@@ -1,0 +1,133 @@
+import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth, db } from '../firebase/config';
+import { collection, onSnapshot, query, where, orderBy, limit } from 'firebase/firestore';
+
+type TripData = {
+  trip: any | null;
+  expenses: any[];
+  photos: any[];
+  payments: any[];
+};
+
+type DataCacheContextType = {
+  ready: boolean;
+  trips: Record<string, TripData>;
+  users: Record<string, any>;
+  getTripData: (tripId: string) => TripData | null;
+};
+
+const DataCacheContext = createContext<DataCacheContextType | undefined>(undefined);
+
+export const DataCacheProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [ready, setReady] = useState(false);
+  const [trips, setTrips] = useState<Record<string, TripData>>({});
+  const [users, setUsers] = useState<Record<string, any>>({});
+
+  // keep track of unsubscribes so we can clean up
+  const unsubRefs = useRef<Record<string, () => void>>({});
+
+  useEffect(() => {
+    let authUnsub = onAuthStateChanged(auth, (user) => {
+      // cleanup previous listeners
+      Object.values(unsubRefs.current).forEach((u) => u());
+      unsubRefs.current = {};
+      setTrips({});
+      setUsers({});
+      setReady(false);
+
+      if (!user) {
+        setReady(true);
+        return;
+      }
+
+      // subscribe to users collection (small, used for name lookup)
+      const usersUnsub = onSnapshot(collection(db, 'users'), (snapshot) => {
+        const usersMap: Record<string, any> = {};
+        snapshot.forEach((d) => {
+          const data = d.data();
+          if (data.email) usersMap[data.email] = data;
+        });
+        setUsers(usersMap);
+      });
+      unsubRefs.current['users'] = usersUnsub;
+
+      // Subscribe to trips where the current user is a member
+      const tripsQuery = query(collection(db, 'trips'), where('users', 'array-contains', user.email || user.uid));
+
+      const tripsUnsub = onSnapshot(tripsQuery, (snapshot) => {
+        snapshot.forEach((d) => {
+          const tripId = d.id;
+          // set basic trip object
+          setTrips(prev => ({
+            ...prev,
+            [tripId]: {
+              trip: { id: d.id, ...d.data() },
+              expenses: prev[tripId]?.expenses || [],
+              photos: prev[tripId]?.photos || [],
+              payments: prev[tripId]?.payments || [],
+            }
+          }));
+
+          // If subcollections not subscribed, subscribe now
+          if (!unsubRefs.current[`expenses-${tripId}`]) {
+            const expensesUnsub = onSnapshot(query(collection(db, 'trips', tripId, 'expenses'), orderBy('timestamp','desc'), limit(25)), (snapExp) => {
+              const arr: any[] = [];
+              snapExp.forEach((ed) => arr.push({ id: ed.id, ...ed.data() }));
+              setTrips(prev => ({ ...prev, [tripId]: { ...(prev[tripId] || {} as any), expenses: arr } }));
+            });
+            unsubRefs.current[`expenses-${tripId}`] = expensesUnsub;
+          }
+
+          if (!unsubRefs.current[`photos-${tripId}`]) {
+            const photosUnsub = onSnapshot(query(collection(db, 'trips', tripId, 'photos'), orderBy('uploadedAt','desc'), limit(50)), (snapPhotos) => {
+              const arr: any[] = [];
+              snapPhotos.forEach((pd) => arr.push({ id: pd.id, ...pd.data() }));
+              setTrips(prev => ({ ...prev, [tripId]: { ...(prev[tripId] || {} as any), photos: arr } }));
+            });
+            unsubRefs.current[`photos-${tripId}`] = photosUnsub;
+          }
+
+          if (!unsubRefs.current[`payments-${tripId}`]) {
+            const paymentsUnsub = onSnapshot(query(collection(db, 'trips', tripId, 'payments'), orderBy('timestamp','desc'), limit(50)), (snapPayments) => {
+              const arr: any[] = [];
+              snapPayments.forEach((pd) => arr.push({ id: pd.id, ...pd.data() }));
+              setTrips(prev => ({ ...prev, [tripId]: { ...(prev[tripId] || {} as any), payments: arr } }));
+            });
+            unsubRefs.current[`payments-${tripId}`] = paymentsUnsub;
+          }
+        });
+
+        // mark ready after initial snapshot
+        setReady(true);
+      });
+
+      unsubRefs.current['trips'] = tripsUnsub;
+
+    });
+
+    return () => {
+      authUnsub();
+      Object.values(unsubRefs.current).forEach((u) => u());
+      unsubRefs.current = {};
+    };
+  }, []);
+
+  const getTripData = (tripId: string) => {
+    return trips[tripId] || null;
+  };
+
+  return (
+    <DataCacheContext.Provider value={{ ready, trips, users, getTripData }}>
+      {children}
+    </DataCacheContext.Provider>
+  );
+};
+
+export const useDataCache = () => {
+  const ctx = useContext(DataCacheContext);
+  if (!ctx) throw new Error('useDataCache must be used within DataCacheProvider');
+  return ctx;
+};
+
+export default DataCacheContext;

@@ -39,6 +39,17 @@ const NotificationService: React.FC = () => {
 
     // Listen for foreground messages
     onMessageListener().then((payload: any) => {
+      // Suppress toasts/notifications while media uploads are in progress
+      try {
+        const UploadManager = require('../services/UploadManager').UploadManager;
+        if (UploadManager && UploadManager.hasActiveUploads && UploadManager.hasActiveUploads()) {
+          // Do not show any toast/alert when uploads are active
+          return;
+        }
+      } catch (e) {
+        // ignore
+      }
+
       // Show toast notification
       toast.info(payload.notification?.body || 'New notification', {
         position: "top-right",

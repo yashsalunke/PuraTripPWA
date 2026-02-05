@@ -1,4 +1,5 @@
-const functions = require('firebase-functions');
+// Use v1 compatibility layer for existing function styles while upgrading `firebase-functions` package
+const functions = require('firebase-functions/v1');
 const admin = require('firebase-admin');
 admin.initializeApp();
 
@@ -143,6 +144,14 @@ exports.notifyPhotoAdded = functions.firestore
 
     if (!tripData) return;
 
+    // Increment trip photoCount atomically
+    try {
+      await admin.firestore().doc(`trips/${tripId}`).update({ photoCount: admin.firestore.FieldValue.increment(1) });
+    } catch (e) {
+      // non-fatal: log and continue
+      console.warn('Failed to increment trip.photoCount on photo create', e);
+    }
+
     // Get all users in the trip except the one who uploaded the photo
     const notifyUsers = tripData.users.filter(email => email !== photoData.uploadedBy);
 
@@ -154,6 +163,26 @@ exports.notifyPhotoAdded = functions.firestore
       tripId: tripId,
       photoId: snap.id
     });
+  });
+
+// Decrement trip photoCount when a photo is deleted (clamped to zero)
+exports.updatePhotoCountOnDelete = functions.firestore
+  .document('trips/{tripId}/photos/{photoId}')
+  .onDelete(async (snap, context) => {
+    const tripId = context.params.tripId;
+    const tripRef = admin.firestore().doc(`trips/${tripId}`);
+
+    try {
+      await admin.firestore().runTransaction(async (tx) => {
+        const tripSnap = await tx.get(tripRef);
+        if (!tripSnap.exists) return;
+        const current = tripSnap.data().photoCount || 0;
+        const next = Math.max(0, current - 1);
+        tx.update(tripRef, { photoCount: next });
+      });
+    } catch (e) {
+      console.warn('Failed to decrement trip.photoCount on photo delete', e);
+    }
   });
 
 // Send notification when trip name is changed
@@ -298,4 +327,172 @@ exports.migrateTripActiveField = functions.https.onCall(async (data, context) =>
 
   await batch.commit();
   return { updatedCount };
+});
+
+// Migration: recompute photo counts for all trips
+exports.recomputePhotoCounts = functions.https.onCall(async (data, context) => {
+  // Only allow authenticated users for safety
+  if (!context.auth) {
+    throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
+  }
+
+  const tripsRef = admin.firestore().collection('trips');
+  const tripsSnapshot = await tripsRef.get();
+
+  // Note: this may be slow for many trips; run during maintenance window
+  const batch = admin.firestore().batch();
+  let updated = 0;
+
+  for (const tripDoc of tripsSnapshot.docs) {
+    const tripId = tripDoc.id;
+    const photosSnap = await admin.firestore().collection(`trips/${tripId}/photos`).get();
+    const count = photosSnap.size || 0;
+    batch.update(tripDoc.ref, { photoCount: count });
+    updated++;
+  }
+
+  await batch.commit();
+  return { updated };
+});
+
+// Migration: recompute expense totals for all trips
+exports.recomputeTotals = functions.https.onCall(async (data, context) => {
+  // Only allow authenticated users for safety
+  if (!context.auth) {
+    throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
+  }
+
+  const tripsRef = admin.firestore().collection('trips');
+  const tripsSnapshot = await tripsRef.get();
+
+  // Note: this may be slow for many trips; run during maintenance window
+  const batch = admin.firestore().batch();
+  let updated = 0;
+
+  for (const tripDoc of tripsSnapshot.docs) {
+    const tripId = tripDoc.id;
+    const expensesSnap = await admin.firestore().collection(`trips/${tripId}/expenses`).get();
+    let totalAmount = 0;
+    let expenseCount = 0;
+    expensesSnap.forEach((doc) => {
+      const d = doc.data() || {};
+      totalAmount += d.amount || 0;
+      expenseCount++;
+    });
+
+    batch.update(tripDoc.ref, { totalAmount, expenseCount });
+    updated++;
+
+    // Commit periodically to avoid too-large batches
+    if (updated % 400 === 0) {
+      await batch.commit();
+      // start a new batch
+      batch = admin.firestore().batch();
+    }
+  }
+
+  // There may be remaining operations in the batch
+  try {
+    await batch.commit();
+  } catch (e) {
+    // log and continue
+    console.warn('Final batch commit failed in recomputeTotals', e);
+  }
+
+  return { updated };
+});
+
+
+// HTTPS file download proxy to avoid CORS issues when fetching media from storage
+// Usage: GET /download?path=<storage-object-path>&filename=<suggested-filename>&tripId=<optional>
+exports.downloadFile = functions.https.onRequest(async (req, res) => {
+  // CORS preflight
+  const origin = req.get('origin') || '*';
+  res.set('Access-Control-Allow-Origin', origin);
+  res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+  res.set('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  if (req.method === 'OPTIONS') {
+    res.status(204).send('');
+    return;
+  }
+
+  if (req.method !== 'GET') {
+    res.status(405).send('Method not allowed');
+    return;
+  }
+
+  const objectPath = req.query.path;
+  const filename = req.query.filename || 'download';
+  const tripId = req.query.tripId || null;
+
+  if (!objectPath || typeof objectPath !== 'string') {
+    res.status(400).send('Missing or invalid `path` parameter');
+    return;
+  }
+
+  try {
+    // Authenticate and (optionally) authorize the request
+    let uid = null;
+    let userEmail = null;
+    const authHeader = req.get('Authorization') || req.get('authorization') || '';
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const idToken = authHeader.split('Bearer ')[1];
+      try {
+        const decoded = await admin.auth().verifyIdToken(idToken);
+        uid = decoded.uid;
+        userEmail = decoded.email || null;
+      } catch (err) {
+        // invalid token
+        res.status(401).send('Invalid auth token');
+        return;
+      }
+    } else {
+      // For now require authentication for downloads
+      res.status(401).send('Missing auth token');
+      return;
+    }
+
+    if (tripId && typeof tripId === 'string') {
+      // Verify user belongs to the trip
+      const tripDoc = await admin.firestore().doc(`trips/${tripId}`).get();
+      if (!tripDoc.exists) {
+        res.status(404).send('Trip not found');
+        return;
+      }
+      const tripData = tripDoc.data() || {};
+      const users = tripData.users || [];
+      if (!users.includes(userEmail)) {
+        res.status(403).send('User not authorized to download this file');
+        return;
+      }
+    }
+
+    const bucket = admin.storage().bucket();
+    const file = bucket.file(objectPath);
+
+    const [exists] = await file.exists();
+    if (!exists) {
+      res.status(404).send('File not found');
+      return;
+    }
+
+    const [meta] = await file.getMetadata();
+
+    // Set headers to force download in browser
+    res.set('Content-Type', meta.contentType || 'application/octet-stream');
+    // Clean the filename
+    const safeFilename = ('' + filename).replace(/["'\\]/g, '_');
+    res.set('Content-Disposition', `attachment; filename="${safeFilename}"`);
+
+    // Stream the file
+    const stream = file.createReadStream();
+    stream.on('error', (err) => {
+      console.error('Stream error', err);
+      try { res.status(500).send('Failed to stream file'); } catch (e) {}
+    });
+    stream.pipe(res);
+  } catch (err) {
+    console.error('downloadFile error', err);
+    try { res.status(500).send('Internal error'); } catch (e) {}
+  }
 });

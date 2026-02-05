@@ -7,7 +7,7 @@ import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import Header from '../components/Header';
-import PaymentsSummary from '../components/PaymentsSummary';
+import TripPaymentsSummary from '../components/TripPaymentsSummary';
 //import AdSenseAd from '../components/AdSenseAd';
 
 interface Trip {
@@ -58,6 +58,7 @@ const Home: React.FC = () => {
     return () => unsubscribe();
   }, [user]);
 
+
   if (!user) return <div>Loading...</div>;
 
   return (
@@ -65,11 +66,11 @@ const Home: React.FC = () => {
       <Header />
       <Container maxWidth="xl" sx={{ py: 4 }}>
 
-        {user && user.email && <PaymentsSummary userEmail={user.email} />}
+        {/* Overall payments summary removed — show per-trip summaries on cards below */}
         
 
         <Typography variant="h4" component="h1" gutterBottom sx={{ fontWeight: 'bold', color: '#333' }}>
-          Your Trips
+          Your Trips {trips.length > 0 ? `(${trips.length})` : ''}
         </Typography>
 
         {/* Ad banner placed before trip cards */}
@@ -78,7 +79,7 @@ const Home: React.FC = () => {
         </Box>*/}
 
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
-          {trips.length > 1  && trips.map((trip) => (
+          {trips.length > 0  && trips.map((trip) => (
             <Box key={trip.id} sx={{ flex: '1 1 300px', maxWidth: '400px' }}>
               <Card
                 sx={{
@@ -103,7 +104,7 @@ const Home: React.FC = () => {
                       {trip.users.length} members
                     </Typography>
                   </Box>
-                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 1 }}>
                     <Chip
                       icon={<PhotoIcon />}
                       label={`${trip.photoCount} photos`}
@@ -123,6 +124,9 @@ const Home: React.FC = () => {
                       variant="outlined"
                       color="primary"
                     />
+                  </Box>
+                  <Box sx={{ mt: 1 }}>
+                    <TripPaymentsSummary tripId={trip.id} userEmail={user.email || ''} />
                   </Box>
                 </CardContent>
               </Card>

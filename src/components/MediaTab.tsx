@@ -1,18 +1,25 @@
-import React from 'react';
-import { Typography, Box, Button, ImageList, ImageListItem, Checkbox, IconButton, Fade, Paper } from '@mui/material';
-import { PermMedia as PermMediaIcon, Download as DownloadIcon, Sort as SortIcon, SortByAlpha as SortByAlphaIcon, Group as GroupIcon, Clear as ClearIcon } from '@mui/icons-material';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { Typography, Box, Button, ImageList, ImageListItem, Checkbox, IconButton, Fade, Paper, Fab, CircularProgress } from '@mui/material';
+import { PermMedia as PermMediaIcon, Download as DownloadIcon, Sort as SortIcon, SortByAlpha as SortByAlphaIcon, Group as GroupIcon, Clear as ClearIcon, CloudUpload as CloudUploadIcon } from '@mui/icons-material';
+import { toast } from 'react-toastify';
 import { useTheme } from '@mui/material/styles';
+import { UploadManager } from '../services/UploadManager';
+import { collection, query, orderBy, limit, startAfter, getDocs, onSnapshot, QueryDocumentSnapshot } from 'firebase/firestore';
+import type { Query, QuerySnapshot, DocumentData } from 'firebase/firestore';
+import { db } from '../firebase/config';
 
 interface Photo {
   id: string;
   url: string;
   uploadedBy: string;
-  uploadedAt: any;
+  // Firebase Timestamp-like object with toDate()
+  uploadedAt?: { toDate: () => Date } | null;
   type: string;
   size?: number;
 }
 
 interface MediaTabProps {
+  tripId: string;
   photos: Photo[];
   selectionMode: boolean;
   selectedPhotos: Set<string>;
@@ -20,7 +27,7 @@ interface MediaTabProps {
   sortOrder: 'asc' | 'desc';
   groupBy: 'date' | 'uploadedBy' | null;
   onToggleSelectionMode: () => void;
-  onSelectAll: () => void;
+  onSelectAll: (visibleIds?: string[]) => void;
   onPhotoSelect: (photoId: string) => void;
   onBulkDownload: () => void;
   onSort: (sortType: 'date' | 'size' | 'uploadedBy') => void;
@@ -30,29 +37,178 @@ interface MediaTabProps {
 }
 
 const MediaTab: React.FC<MediaTabProps> = ({
+  tripId,
   photos,
   selectionMode,
   selectedPhotos,
   sortBy,
   sortOrder,
   groupBy,
-  onToggleSelectionMode,
+  onToggleSelectionMode: _onToggleSelectionMode,
   onSelectAll,
   onPhotoSelect,
-  onBulkDownload,
+  onBulkDownload: _onBulkDownload,
   onSort,
   onGroup,
   onClearSortAndGroup,
-  onDownload,
+  onDownload: _onDownload,
 }) => {
   const theme = useTheme();
+  // Keep upload FAB large on all screens and place it above the footer
+  const fabSize: 'small' | 'medium' | 'large' = 'large';
+
+  // Pagination / infinite scroll (stable refs to avoid update loops)
+  const PAGE_SIZE = 50;
+  const [pagedPhotos, setPagedPhotos] = useState<Photo[]>([]);
+  const lastDocRef = useRef<QueryDocumentSnapshot | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  // When sorting/grouping is active we fetch the full list so sorting applies to all items
+  const [allPhotos, setAllPhotos] = useState<Photo[] | null>(null);
+  const [loadingAll, setLoadingAll] = useState(false);
+  const isFetchingAllRef = useRef(false);
+  const fetchAllRunIdRef = useRef(0);
+
+  const fetchPage = useCallback(async (isFirst = false) => {
+    if (!tripId) return;
+    try {
+      setLoadingMore(true);
+      const orderField = sortBy === 'date' ? 'uploadedAt' : (sortBy === 'size' ? 'size' : 'uploadedBy');
+      const q = isFirst
+        ? query(collection(db, 'trips', tripId, 'photos'), orderBy(orderField, sortOrder), limit(PAGE_SIZE))
+        : (lastDocRef.current
+            ? query(collection(db, 'trips', tripId, 'photos'), orderBy(orderField, sortOrder), startAfter(lastDocRef.current), limit(PAGE_SIZE))
+            : query(collection(db, 'trips', tripId, 'photos'), orderBy(orderField, sortOrder), limit(PAGE_SIZE)));
+
+      const snap = await getDocs(q);
+      const docs: Photo[] = [];
+      snap.forEach((d) => docs.push({ ...(d.data() as Photo), id: d.id }));
+
+      if (isFirst) {
+        setPagedPhotos(docs);
+      } else {
+        setPagedPhotos((prev) => [...prev, ...docs]);
+      }
+
+      const last = snap.docs[snap.docs.length - 1] || null;
+      lastDocRef.current = last;
+      setHasMore(snap.docs.length === PAGE_SIZE);
+    } catch (err) {
+      console.error('Failed to fetch photos page', err);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [tripId, sortBy, sortOrder]);
+
+  // Fetch all pages (used when sorting or grouping to ensure operations run across whole collection)
+  const fetchAllPages = useCallback(async () => {
+    if (!tripId) return;
+    if (isFetchingAllRef.current) return;
+    isFetchingAllRef.current = true;
+    setLoadingAll(true);
+    const runId = ++fetchAllRunIdRef.current;
+
+    try {
+      // choose order field: prefer explicit sortBy, otherwise fall back to groupBy choice
+      const orderField = sortBy === 'date' ? 'uploadedAt' : (sortBy === 'size' ? 'size' : 'uploadedBy');
+      const useOrderField = sortBy ? orderField : (groupBy === 'date' ? 'uploadedAt' : 'uploadedBy');
+
+      const all: Photo[] = [];
+      let last: QueryDocumentSnapshot | null = null;
+      let more = true;
+      while (more) {
+        const q: Query<DocumentData> = last
+          ? query(collection(db, 'trips', tripId, 'photos'), orderBy(useOrderField, sortOrder), startAfter(last), limit(PAGE_SIZE))
+          : query(collection(db, 'trips', tripId, 'photos'), orderBy(useOrderField, sortOrder), limit(PAGE_SIZE));
+
+        const snap: QuerySnapshot<DocumentData> = await getDocs(q);
+        snap.forEach((d: QueryDocumentSnapshot<DocumentData>) => all.push({ ...(d.data() as Photo), id: d.id }));
+
+        if (fetchAllRunIdRef.current !== runId) {
+          // canceled or superseded
+          isFetchingAllRef.current = false;
+          setLoadingAll(false);
+          return;
+        }
+
+        if (snap.docs.length < PAGE_SIZE) {
+          more = false;
+        } else {
+          last = snap.docs[snap.docs.length - 1] || null;
+        }
+      }
+
+      setAllPhotos(all);
+    } catch (err) {
+      console.error('Failed to fetch photos for full sort/group', err);
+    } finally {
+      isFetchingAllRef.current = false;
+      setLoadingAll(false);
+    }
+  }, [tripId, sortBy, sortOrder, groupBy]);
+
+  // Initialize first page and watch for new top-level items
+  useEffect(() => {
+    setPagedPhotos([]);
+    lastDocRef.current = null;
+    setHasMore(true);
+    fetchPage(true);
+
+    // small real-time listener to detect new photo at top
+    if (!tripId) return;
+    const topQuery = query(collection(db, 'trips', tripId, 'photos'), orderBy('uploadedAt', 'desc'), limit(1));
+    const unsub = onSnapshot(topQuery, (snap) => {
+      if (!snap.empty) {
+        const newest = snap.docs[0];
+        setPagedPhotos((prev) => {
+          if (prev.length === 0 || prev[0].id !== newest.id) {
+            // prepend newest doc
+            const data = { ...(newest.data() as Photo), id: newest.id };
+            return [data, ...prev];
+          }
+          return prev;
+        });
+      }
+    });
+
+    return () => unsub();
+  }, [tripId, sortBy, sortOrder, fetchPage]);
+
+  // When the user toggles sort/group, fetch the entire collection so the view reflects full dataset
+  useEffect(() => {
+    if (!tripId) return;
+    if (sortBy || groupBy) {
+      setAllPhotos(null);
+      fetchAllPages();
+    } else {
+      setAllPhotos(null);
+    }
+  }, [tripId, sortBy, sortOrder, groupBy, fetchAllPages]);
+
+  // intersection observer to load more when sentinel visible
+  useEffect(() => {
+    if (!sentinelRef.current) return;
+    const obs = new IntersectionObserver((entries) => {
+      const e = entries[0];
+      if (e.isIntersecting && hasMore && !loadingMore) {
+        fetchPage(false);
+      }
+    });
+    obs.observe(sentinelRef.current);
+    return () => obs.disconnect();
+  }, [hasMore, loadingMore, fetchPage]);
 
   const getSortedAndGroupedPhotos = () => {
-    let sortedPhotos = [...photos];
+    // If sorting or grouping is active, prefer the full fetched `allPhotos` list (if present),
+    // otherwise fall back to realtime `photos`. Without sort/group, use paged result for efficiency.
+    const source = (sortBy || groupBy) ? (allPhotos ?? photos) : (pagedPhotos.length ? pagedPhotos : photos);
+    const sortedPhotos = [...source];
 
     if (sortBy) {
       sortedPhotos.sort((a, b) => {
-        let aValue: any, bValue: any;
+        let aValue: number | string | undefined, bValue: number | string | undefined;
 
         switch (sortBy) {
           case 'date':
@@ -108,7 +264,24 @@ const MediaTab: React.FC<MediaTabProps> = ({
     return sortedPhotos;
   };
 
-  if (photos.length === 0) {
+  // Helper to compute currently visible photo ids (used by Select All and counts)
+  const getVisibleIds = () => {
+    const result = getSortedAndGroupedPhotos();
+    if (Array.isArray(result)) return result.map(p => p.id);
+    return Object.keys(result).reduce((acc: string[], k) => acc.concat(result[k].map(p => p.id)), []);
+  };
+
+  // If there are no photos in props AND no paged photos yet, show 'No media'.
+  // If the first page is loading, show a spinner instead.
+  if (pagedPhotos.length === 0 && photos.length === 0) {
+    if (loadingMore) {
+      return (
+        <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '45vh' }}>
+          <CircularProgress />
+        </Box>
+      );
+    }
+
     return (
       <Fade in={true}>
         <Paper elevation={2} sx={{ p: 6, textAlign: 'center', borderRadius: 4, bgcolor: 'background.paper', border: '2px dashed', borderColor: 'divider' }}>
@@ -129,25 +302,62 @@ const MediaTab: React.FC<MediaTabProps> = ({
       <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
         <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', fontWeight: 600 }}>
           <PermMediaIcon sx={{ mr: 2, color: 'primary.main' }} />
-          Media ({photos.length})
+          Media (showing {getVisibleIds().length})
         </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           {selectionMode && selectedPhotos.size > 0 && (
             <Button
               variant="contained"
               startIcon={<DownloadIcon />}
-              onClick={onBulkDownload}
+              onClick={async () => {
+                try { const { UploadManager } = await import('../services/UploadManager'); if (!UploadManager.hasActiveUploads()) { toast.info('Download of media is temporarily disabled'); } } catch { toast.info('Download of media is temporarily disabled'); }
+              }}
               size="small"
+              disabled
             >
               Download Selected ({selectedPhotos.size})
             </Button>
           )}
+
+          <input
+            style={{ display: 'none' }}
+            id="media-file-input"
+            type="file"
+            accept="image/*,video/*"
+            multiple
+            onChange={(e) => {
+              const files = e.target.files;
+              if (!files) return;
+              Array.from(files).forEach((f) => {
+                try {
+                  UploadManager.startUpload(tripId, f);
+                } catch (err) {
+                  console.error('Upload start failed', err);
+                }
+              });
+              // reset input
+              (e.target as HTMLInputElement).value = '';
+            }}
+          />
+
+          <label htmlFor="media-file-input">
+            <Button
+              component="span"
+              variant="outlined"
+              startIcon={<CloudUploadIcon />}
+              size="small"
+            >
+              Upload
+            </Button>
+          </label>
+
           <Button
             variant={selectionMode ? "outlined" : "contained"}
-            onClick={onToggleSelectionMode}
+            onClick={async () => { try { const { UploadManager } = await import('../services/UploadManager'); if (!UploadManager.hasActiveUploads()) { toast.info('Selection of photos is temporarily disabled'); } } catch { toast.info('Selection of photos is temporarily disabled'); } }}
             size="small"
+            disabled
           >
-            {selectionMode ? 'Cancel Selection' : 'Select Media'}
+            Select Media (disabled)
           </Button>
         </Box>
       </Box>
@@ -221,14 +431,14 @@ const MediaTab: React.FC<MediaTabProps> = ({
         <Box sx={{ mb: 2 }}>
           <Button
             size="small"
-            onClick={onSelectAll}
+            onClick={() => onSelectAll(getVisibleIds())}
             sx={{ mr: 2 }}
           >
-            {selectedPhotos.size === photos.length ? 'Deselect All' : 'Select All'}
+            {selectedPhotos.size === getVisibleIds().length ? 'Deselect All' : 'Select All'}
           </Button>
           {selectedPhotos.size > 0 && (
             <Typography variant="body2" color="text.secondary">
-              {selectedPhotos.size} of {photos.length} selected
+              {selectedPhotos.size} of {getVisibleIds().length} selected
             </Typography>
           )}
         </Box>
@@ -239,6 +449,13 @@ const MediaTab: React.FC<MediaTabProps> = ({
 
         if (Array.isArray(result)) {
           return (
+            <>
+            {loadingAll && (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                <CircularProgress size={18} />
+                <Typography variant="body2" color="text.secondary">Loading full list for sort/group...</Typography>
+              </Box>
+            )}
             <ImageList variant="masonry" cols={4} gap={16}>
               {result.map((photo) => (
                 <ImageListItem key={photo.id} sx={{ borderRadius: 2, overflow: 'hidden', position: 'relative' }}>
@@ -314,11 +531,11 @@ const MediaTab: React.FC<MediaTabProps> = ({
                       >
                         <IconButton
                           size="small"
-                          onClick={(e) => {
+                          onClick={async (e) => {
                             e.stopPropagation();
-                            const filename = photo.type === 'video' ? `trip-video-${photo.id}.mp4` : `trip-photo-${photo.id}.jpg`;
-                            onDownload(photo.url, filename);
-                          }}
+                            try { const { UploadManager } = await import('../services/UploadManager'); if (!UploadManager.hasActiveUploads()) { toast.info('Single-file downloads are temporarily disabled'); } } catch { toast.info('Single-file downloads are temporarily disabled'); }
+                          } }
+                          disabled
                           sx={{
                             bgcolor: 'rgba(0, 0, 0, 0.6)',
                             color: 'white',
@@ -335,6 +552,16 @@ const MediaTab: React.FC<MediaTabProps> = ({
                 </ImageListItem>
               ))}
             </ImageList>
+            <div ref={sentinelRef} style={{ height: 1 }} />
+            {loadingMore && (
+              <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2 }}>
+                <CircularProgress size={24} />
+              </Box>
+            )}
+            {!loadingMore && hasMore && (
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 2, textAlign: 'center' }}>Scroll to load more</Typography>
+            )}
+            </>
           );
         }
 
@@ -421,11 +648,8 @@ const MediaTab: React.FC<MediaTabProps> = ({
                           >
                             <IconButton
                               size="small"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                const filename = photo.type === 'video' ? `trip-video-${photo.id}.mp4` : `trip-photo-${photo.id}.jpg`;
-                                onDownload(photo.url, filename);
-                              }}
+                              onClick={async (e) => { e.stopPropagation(); try { const { UploadManager } = await import('../services/UploadManager'); if (!UploadManager.hasActiveUploads()) { toast.info('Single-file downloads are temporarily disabled'); } } catch { toast.info('Single-file downloads are temporarily disabled'); } } }
+                              disabled
                               sx={{
                                 bgcolor: 'rgba(0, 0, 0, 0.6)',
                                 color: 'white',
@@ -447,6 +671,16 @@ const MediaTab: React.FC<MediaTabProps> = ({
           </Box>
         );
       })()}
+
+      {/* Mobile FAB for upload */}
+      <Box sx={{ position: 'fixed', right: 16, bottom: 80, display: 'inline-flex', zIndex: 1400 }}>
+        <label htmlFor="media-file-input">
+          <Fab color="primary" size={fabSize} component="span" aria-label="Upload media">
+            <CloudUploadIcon sx={{ fontSize: 28 }} />
+          </Fab>
+        </label>
+      </Box>
+
     </Box>
   );
 };

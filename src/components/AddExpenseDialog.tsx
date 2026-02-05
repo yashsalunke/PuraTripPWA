@@ -1,5 +1,5 @@
 import React from 'react';
-import { Dialog, DialogTitle, DialogContent, DialogActions, Button, TextField, FormControl, InputLabel, Select, MenuItem as MuiMenuItem, Typography } from '@mui/material';
+import { Dialog, DialogTitle, DialogContent, DialogActions, Button, TextField, FormControl, InputLabel, Select, MenuItem as MuiMenuItem, Typography, Checkbox, ListItemText } from '@mui/material';
 
 interface Trip {
   users: string[];
@@ -123,9 +123,19 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
             onChange={(e) => setExpenseSplitWith(e.target.value as string[])}
             renderValue={(selected) => (selected as string[]).map(email => getUserName(email)).join(', ')}
           >
-            {trip?.users.map(email => (
-              <MuiMenuItem key={email} value={email}>{getUserName(email)}</MuiMenuItem>
-            ))}
+            {trip?.users.map(email => {
+              const checked = expenseSplitWith.includes(email);
+              return (
+                <MuiMenuItem
+                  key={email}
+                  value={email}
+                  sx={{ bgcolor: checked ? 'primary.light' : 'inherit' }}
+                >
+                  <Checkbox checked={checked} sx={{ mr: 1 }} />
+                  <ListItemText>{getUserName(email)}</ListItemText>
+                </MuiMenuItem>
+              );
+            })}
           </Select>
           {expenseSplitWithError && <Typography variant="caption" color="error" sx={{ mt: 1, ml: 2 }}>{expenseSplitWithError}</Typography>}
         </FormControl>

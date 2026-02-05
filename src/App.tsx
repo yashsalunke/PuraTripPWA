@@ -15,6 +15,8 @@ import TermsOfService from './pages/TermsOfService';
 import ProtectedRoute from './components/ProtectedRoute';
 import NotificationService from './components/NotificationService';
 import Footer from './components/Footer';
+import { DataCacheProvider } from './contexts/DataCacheContext';
+//import UploadProgressPanel from './components/UploadProgressPanel';
 
 const getTheme = (mode: 'light' | 'dark') => createTheme({
   palette: {
@@ -96,6 +98,24 @@ function App() {
         pauseOnHover
         theme={prefersDarkMode ? 'dark' : 'light'}
       />
+      {/* Upload-specific toasts: bottom stacked, small width */}
+      <ToastContainer
+        containerId="upload"
+        position="bottom-center"
+        autoClose={false}
+        hideProgressBar={false}
+        newestOnTop={false}
+        closeOnClick
+        rtl={false}
+        pauseOnFocusLoss
+        draggable
+        pauseOnHover
+        limit={3}
+        toastClassName="upload-toast"
+        theme={prefersDarkMode ? 'dark' : 'light'}
+      />
+      <DataCacheProvider>
+      {/*<UploadProgressPanel />*/}
       <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
         <Box sx={{ flexGrow: 1 }}>
           <Router>
@@ -112,7 +132,8 @@ function App() {
           </Router>
         </Box>
         <Footer />
-      </Box>
+        </Box>
+        </DataCacheProvider>
     </ThemeProvider>
   );
 }

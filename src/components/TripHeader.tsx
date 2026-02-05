@@ -1,14 +1,12 @@
 import React from 'react';
-import { AppBar, Toolbar, Typography, Button, IconButton, Menu, MenuItem, Divider } from '@mui/material';
-import { ArrowBack as ArrowBackIcon, Share as ShareIcon, MoreVert as MoreVertIcon, Receipt as ReceiptIcon, AttachMoney as AttachMoneyIcon } from '@mui/icons-material';
+import { AppBar, Toolbar, Typography, IconButton, Menu, MenuItem } from '@mui/material';
+import { ArrowBack as ArrowBackIcon, Share as ShareIcon, MoreVert as MoreVertIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../firebase/config';
 
 interface TripHeaderProps {
   tripName: string;
   onShare: () => void;
-  onOpenAddExpense: () => void;
-  onOpenAddPayment: () => void;
   onEditTripName: () => void;
   menuAnchor: null | HTMLElement;
   onMenuOpen: (event: React.MouseEvent<HTMLElement>) => void;
@@ -19,8 +17,6 @@ interface TripHeaderProps {
 const TripHeader: React.FC<TripHeaderProps> = ({
   tripName,
   onShare,
-  onOpenAddExpense,
-  onOpenAddPayment,
   onEditTripName,
   menuAnchor,
   onMenuOpen,
@@ -50,22 +46,7 @@ const TripHeader: React.FC<TripHeaderProps> = ({
           <Typography variant="h6" sx={{ flexGrow: 1, fontWeight: 'bold' }}>
             {tripName}
           </Typography>
-          <Button
-            color="inherit"
-            startIcon={<ReceiptIcon />}
-            onClick={onOpenAddExpense}
-            sx={{ mr: 1, display: { xs: 'none', sm: 'flex' } }}
-          >
-            Add Expense
-          </Button>
-          <Button
-            color="inherit"
-            startIcon={<AttachMoneyIcon />}
-            onClick={onOpenAddPayment}
-            sx={{ mr: 1, display: { xs: 'none', sm: 'flex' } }}
-          >
-            Add Payment
-          </Button>
+
           <IconButton color="inherit" onClick={onShare}>
             <ShareIcon />
           </IconButton>
@@ -76,13 +57,6 @@ const TripHeader: React.FC<TripHeaderProps> = ({
       </AppBar>
 
       <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={onMenuClose}>
-        <MenuItem onClick={() => { onOpenAddExpense(); onMenuClose(); }}>
-          <ReceiptIcon sx={{ mr: 1 }} /> Add Expense
-        </MenuItem>
-        <MenuItem onClick={() => { onOpenAddPayment(); onMenuClose(); }}>
-          <AttachMoneyIcon sx={{ mr: 1 }} /> Add Payment
-        </MenuItem>
-        <Divider />
         <MenuItem onClick={onEditTripName}>Edit Trip Name</MenuItem>
         <MenuItem onClick={onMenuClose}>Leave Trip</MenuItem>
         {tripCreatedBy === auth.currentUser?.email && (

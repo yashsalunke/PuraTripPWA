@@ -45,6 +45,7 @@ interface PaymentsSummaryProps {
 const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
   const [aggregatedBalances, setAggregatedBalances] = useState<Record<string, number>>({});
   const [users, setUsers] = useState<Record<string, User>>({});
+  const [tripsState, setTripsState] = useState<Trip[]>([]);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(true);
 
@@ -65,6 +66,7 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
         tripsSnapshot.forEach(doc => {
           trips.push({ id: doc.id, ...doc.data() } as Trip);
         });
+        setTripsState(trips);
 
         // Fetch users data
         const usersQuery = query(collection(db, 'users'));
@@ -140,6 +142,98 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
   const totalOwed = owed.reduce((sum, item) => sum + item.amount, 0);
   const totalOwes = owes.reduce((sum, item) => sum + item.amount, 0);
 
+  const computeSimplifiedSettlements = (balances: Record<string, number>, trips: Trip[]) => {
+    // Build adjacency map: users who have shared at least one trip
+    const adjacency: Record<string, Set<string>> = {};
+    trips.forEach(t => {
+      t.users.forEach((u: string) => {
+        if (!adjacency[u]) adjacency[u] = new Set<string>();
+        t.users.forEach((v: string) => {
+          if (u !== v) adjacency[u].add(v);
+        });
+      });
+    });
+
+    const creditors = Object.entries(balances)
+      .filter(([, b]) => b > 0.01)
+      .map(([email, b]) => ({ email, amount: b }))
+      .sort((a, b) => b.amount - a.amount);
+
+    const debtors = Object.entries(balances)
+      .filter(([, b]) => b < -0.01)
+      .map(([email, b]) => ({ email, amount: Math.abs(b) }))
+      .sort((a, b) => b.amount - a.amount);
+
+    const suggestions: Array<{ from: string; to: string; amount: number }> = [];
+    // Greedy matching but only between users who share a trip
+    let progress = true;
+    let loopGuard = 0;
+    while (progress && loopGuard < 1000) {
+      progress = false;
+      loopGuard++;
+      for (const debtor of debtors) {
+        if (debtor.amount <= 0.01) continue;
+        // find a creditor that shares a trip with this debtor
+        let foundIdx = -1;
+        for (let k = 0; k < creditors.length; k++) {
+          const cred = creditors[k];
+          if (cred.amount > 0.01 && adjacency[debtor.email] && adjacency[debtor.email].has(cred.email)) {
+            foundIdx = k;
+            break;
+          }
+        }
+        if (foundIdx === -1) continue;
+        const creditor = creditors[foundIdx];
+        const amt = Math.min(debtor.amount, creditor.amount);
+        if (amt > 0.01) {
+          suggestions.push({ from: debtor.email, to: creditor.email, amount: Math.round(amt * 100) / 100 });
+          debtor.amount -= amt;
+          creditor.amount -= amt;
+          progress = true;
+        }
+      }
+    }
+    return suggestions;
+  };
+
+  const simplifiedSettlements = computeSimplifiedSettlements(aggregatedBalances, tripsState);
+
+  // Build maps for simplified amounts involving the current user
+  const simplifiedPayMap: Record<string, number> = {}; // userEmail -> amount current user should pay them
+  const simplifiedReceiveMap: Record<string, number> = {}; // userEmail -> amount they should pay current user
+  simplifiedSettlements.forEach(s => {
+    if (s.from === userEmail) {
+      simplifiedPayMap[s.to] = (simplifiedPayMap[s.to] || 0) + s.amount;
+    }
+    if (s.to === userEmail) {
+      simplifiedReceiveMap[s.from] = (simplifiedReceiveMap[s.from] || 0) + s.amount;
+    }
+  });
+
+  // Build lists from maps for easy rendering
+  const simplifiedPayList = Object.entries(simplifiedPayMap).map(([email, amount]) => ({ email, amount }));
+  const simplifiedReceiveList = Object.entries(simplifiedReceiveMap).map(([email, amount]) => ({ email, amount }));
+
+  // If no simplified settlements exist, compute proportional per-creditor share
+  const userBalance = aggregatedBalances[userEmail] || 0;
+  let proportionalOweList: Array<{ email: string; amount: number }> = [];
+  if (simplifiedPayList.length === 0 && userBalance < -0.01) {
+    const creditors = owes; // others with positive balances
+    const totalCreditors = creditors.reduce((s, it) => s + it.amount, 0);
+    if (totalCreditors > 0.01) {
+      proportionalOweList = creditors.map(c => ({
+        email: c.email,
+        amount: Math.round((c.amount / totalCreditors) * Math.abs(userBalance) * 100) / 100
+      })).filter(item => item.amount > 0.01);
+    }
+  }
+
+  const displayOweList = simplifiedPayList.length > 0 ? simplifiedPayList : proportionalOweList;
+  const displayOwedList = simplifiedReceiveList.length > 0 ? simplifiedReceiveList : owed;
+
+  const displayTotalOwes = displayOweList.reduce((s, it) => s + it.amount, 0);
+  const displayTotalOwed = displayOwedList.reduce((s, it) => s + it.amount, 0);
+
   if (loading) {
     return (
         <Card sx={{ mb: 4, background: 'linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%)' }} >
@@ -175,21 +269,26 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
           <Box sx={{ flex: 1 }}>
             <Typography variant="h6" sx={{ mb: 2, color: 'error.main', display: 'flex', alignItems: 'center' }}>
               <OwesIcon sx={{ mr: 1 }} />
-              You Owe (₹{totalOwes.toFixed(2)})
+              You Owe (₹{displayTotalOwes.toFixed(2)})
             </Typography>
-            {owes.length === 0 ? (
+            {displayOweList.length === 0 ? (
               <Typography variant="body2" color="text.secondary">
                 You don't owe anyone money across all your trips.
               </Typography>
             ) : (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                {owes.map(({ email, amount }) => (
+                {displayOweList.map(({ email, amount }) => (
                   <Box key={email} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <Box sx={{ display: 'flex', alignItems: 'center' }}>
                       <Avatar sx={{ width: 32, height: 32, mr: 2, bgcolor: 'error.light' }}>
                         {getUserName(email).charAt(0).toUpperCase()}
                       </Avatar>
-                      <Typography variant="body1">{getUserName(email)}</Typography>
+                      <Box>
+                        <Typography variant="body1">{getUserName(email)}</Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {simplifiedPayList.length > 0 ? 'Simplified settlement' : 'From aggregated balances'}
+                        </Typography>
+                      </Box>
                     </Box>
                     <Typography variant="body1" sx={{ color: 'error.main', fontWeight: 'bold' }}>
                       ₹{amount.toFixed(2)}
@@ -206,21 +305,26 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
           <Box sx={{ flex: 1 }}>
             <Typography variant="h6" sx={{ mb: 2, color: 'success.main', display: 'flex', alignItems: 'center' }}>
               <OwedIcon sx={{ mr: 1 }} />
-              You Are Owed (₹{totalOwed.toFixed(2)})
+              You Are Owed (₹{displayTotalOwed.toFixed(2)})
             </Typography>
-            {owed.length === 0 ? (
+            {displayOwedList.length === 0 ? (
               <Typography variant="body2" color="text.secondary">
                 No one owes you money across all your trips.
               </Typography>
             ) : (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                {owed.map(({ email, amount }) => (
+                {displayOwedList.map(({ email, amount }) => (
                   <Box key={email} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <Box sx={{ display: 'flex', alignItems: 'center' }}>
                       <Avatar sx={{ width: 32, height: 32, mr: 2, bgcolor: 'success.light' }}>
                         {getUserName(email).charAt(0).toUpperCase()}
                       </Avatar>
-                      <Typography variant="body1">{getUserName(email)}</Typography>
+                      <Box>
+                        <Typography variant="body1">{getUserName(email)}</Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {simplifiedReceiveList.length > 0 ? 'Simplified settlement' : 'From aggregated balances'}
+                        </Typography>
+                      </Box>
                     </Box>
                     <Typography variant="body1" sx={{ color: 'success.main', fontWeight: 'bold' }}>
                       ₹{amount.toFixed(2)}
@@ -242,6 +346,7 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
               {totalOwed - totalOwes >= 0 ? 'You are owed more than you owe' : 'You owe more than you are owed'}
             </Typography>
           </Box>
+          
         </Collapse>
 
         

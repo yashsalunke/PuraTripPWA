@@ -1,6 +1,8 @@
-import React from 'react';
-import { Typography, Card, CardContent, Button, Box, Paper, Grow, Avatar, IconButton } from '@mui/material';
-import { AttachMoney, ReceiptLong, MoreVert as MoreVertIcon } from '@mui/icons-material';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { Typography, Card, CardContent, Button, Box, Paper, Grow, Avatar, IconButton, Fab, CircularProgress } from '@mui/material';
+import { AttachMoney, ReceiptLong, MoreVert as MoreVertIcon, Add as AddIcon, Payment as PaymentIcon } from '@mui/icons-material';
+import { collection, query, orderBy, limit, startAfter, getDocs, QueryDocumentSnapshot } from 'firebase/firestore';
+import { db } from '../firebase/config';
 
 interface Expense {
   id: string;
@@ -37,6 +39,9 @@ interface FinancesTabProps {
   calculateSettlementSuggestions: () => Array<{ from: string; to: string; amount: number }>;
   onExpenseMenuOpen: (event: React.MouseEvent<HTMLElement>, expense: Expense) => void;
   onSettlementClick?: (from: string, to: string, amount: number) => void;
+  onOpenAddExpense?: () => void;
+  onOpenAddPayment?: () => void;
+  onPaymentMenuOpen?: (event: React.MouseEvent<HTMLElement>, payment: Payment) => void;
 }
 
 const FinancesTab: React.FC<FinancesTabProps> = ({
@@ -48,7 +53,12 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
   calculateSettlementSuggestions,
   onExpenseMenuOpen,
   onSettlementClick,
+  onOpenAddExpense,
+  onOpenAddPayment,
+  onPaymentMenuOpen,
 }) => {
+  // Keep FABs large on all screens and place them above the footer
+  const fabSize: 'small' | 'medium' | 'large' = 'large';
   const getCategoryIcon = (category: string) => {
     switch (category) {
       case 'Food': return '🍽️';
@@ -59,6 +69,59 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
       default: return '📦';
     }
   };
+
+  // Pagination / infinite scroll for expenses (stable refs to avoid update loops)
+  const EXPENSE_PAGE_SIZE = 25;
+  const [pagedExpenses, setPagedExpenses] = useState<Expense[]>(expenses || []);
+  const lastExpenseDocRef = useRef<QueryDocumentSnapshot | null>(null);
+  const [loadingExpenses, setLoadingExpenses] = useState(false);
+  const [hasMoreExpenses, setHasMoreExpenses] = useState(true);
+  const expensesSentinelRef = useRef<HTMLDivElement | null>(null);
+
+  const fetchExpensePage = useCallback(async (isFirst = false) => {
+    if (!trip?.id) return;
+    try {
+      setLoadingExpenses(true);
+      const q = isFirst
+        ? query(collection(db, 'trips', trip.id, 'expenses'), orderBy('timestamp', 'desc'), limit(EXPENSE_PAGE_SIZE))
+        : (lastExpenseDocRef.current
+            ? query(collection(db, 'trips', trip.id, 'expenses'), orderBy('timestamp', 'desc'), startAfter(lastExpenseDocRef.current), limit(EXPENSE_PAGE_SIZE))
+            : query(collection(db, 'trips', trip.id, 'expenses'), orderBy('timestamp', 'desc'), limit(EXPENSE_PAGE_SIZE)));
+
+      const snap = await getDocs(q);
+      const docs: Expense[] = [];
+      snap.forEach((d) => docs.push({ ...(d.data() as Expense), id: d.id }));
+
+      if (isFirst) setPagedExpenses(docs); else setPagedExpenses((prev) => [...prev, ...docs]);
+      const last = snap.docs[snap.docs.length - 1] || null;
+      lastExpenseDocRef.current = last;
+      setHasMoreExpenses(snap.docs.length === EXPENSE_PAGE_SIZE);
+    } catch (err) {
+      console.error('Failed to fetch expense page', err);
+    } finally {
+      setLoadingExpenses(false);
+    }
+  }, [trip?.id]);
+
+  useEffect(() => {
+    setPagedExpenses([]);
+    lastExpenseDocRef.current = null;
+    setHasMoreExpenses(true);
+    fetchExpensePage(true);
+  }, [trip?.id, fetchExpensePage]);
+
+  useEffect(() => {
+    if (!expensesSentinelRef.current) return;
+    const obs = new IntersectionObserver((entries) => {
+      const e = entries[0];
+      if (e.isIntersecting && hasMoreExpenses && !loadingExpenses) {
+        fetchExpensePage(false);
+      }
+    });
+    obs.observe(expensesSentinelRef.current);
+    return () => obs.disconnect();
+  }, [expensesSentinelRef.current, hasMoreExpenses, loadingExpenses, fetchExpensePage]);
+
 
   return (
     <Box>
@@ -140,7 +203,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
           </Box>
           <Box>
             <Typography variant="h6" sx={{ mb: 2 }}>Payment History</Typography>
-            {payments.length === 0 ? (
+              {payments.length === 0 ? (
               <Grow in={true}>
                 <Paper elevation={1} sx={{ p: 4, textAlign: 'center', borderRadius: 3, bgcolor: 'background.paper' }}>
                   <AttachMoney sx={{ fontSize: 48, color: 'text.secondary', mb: 2 }} />
@@ -149,7 +212,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                   </Typography>
                 </Paper>
               </Grow>
-            ) : (
+              ) : (
               payments.map((payment) => (
                 <Grow in={true} key={payment.id}>
                   <Card elevation={3} sx={{ mb: 2, borderRadius: 3, transition: 'all 0.3s ease', '&:hover': { elevation: 6 } }}>
@@ -165,9 +228,16 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                           </Typography>
                         </Box>
                       </Box>
-                      <Typography variant="h5" sx={{ color: 'primary.main', fontWeight: 'bold' }}>
-                        ₹{payment.amount.toFixed(2)}
-                      </Typography>
+                      <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                        <Typography variant="h5" sx={{ color: 'primary.main', fontWeight: 'bold', mr: 1 }}>
+                          ₹{payment.amount.toFixed(2)}
+                        </Typography>
+                        {onPaymentMenuOpen && (
+                          <IconButton size="small" sx={{ color: 'text.secondary' }} onClick={(e) => onPaymentMenuOpen(e, payment)}>
+                            <MoreVertIcon />
+                          </IconButton>
+                        )}
+                      </Box>
                     </CardContent>
                   </Card>
                 </Grow>
@@ -178,20 +248,27 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
 
         <Box>
           <Typography variant="h6" sx={{ mb: 2 }}>Expenses</Typography>
-          {expenses.length === 0 ? (
-            <Grow in={true}>
-              <Paper elevation={1} sx={{ p: 4, textAlign: 'center', borderRadius: 3, bgcolor: 'background.paper' }}>
-                <ReceiptLong sx={{ fontSize: 48, color: 'text.secondary', mb: 2 }} />
-                <Typography variant="h6" color="text.secondary">
-                  No expenses added yet
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Click "Add Expense" to start tracking trip costs.
-                </Typography>
-              </Paper>
-            </Grow>
+          {pagedExpenses.length === 0 ? (
+            loadingExpenses ? (
+              <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: 180 }}>
+                <CircularProgress />
+              </Box>
+            ) : (
+              <Grow in={true}>
+                <Paper elevation={1} sx={{ p: 4, textAlign: 'center', borderRadius: 3, bgcolor: 'background.paper' }}>
+                  <ReceiptLong sx={{ fontSize: 48, color: 'text.secondary', mb: 2 }} />
+                  <Typography variant="h6" color="text.secondary">
+                    No expenses added yet
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Click "Add Expense" to start tracking trip costs.
+                  </Typography>
+                </Paper>
+              </Grow>
+            )
           ) : (
-            expenses.map((expense) => (
+            <>
+            {pagedExpenses.map((expense) => (
               <Grow in={true} key={expense.id}>
                 <Card elevation={4} sx={{ borderRadius: 3, transition: 'all 0.3s ease', '&:hover': { elevation: 8, transform: 'translateY(-2px)' }, mb: 2, mt: 1 }}>
                   <CardContent sx={{ p: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -225,9 +302,34 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                   </CardContent>
                 </Card>
               </Grow>
-            ))
+            ))}
+
+            <div ref={expensesSentinelRef} style={{ height: 1 }} />
+            {loadingExpenses && (
+              <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2 }}>
+                <CircularProgress size={20} />
+              </Box>
+            )}
+            {!loadingExpenses && hasMoreExpenses && (
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 1, textAlign: 'center' }}>Scroll to load more expenses</Typography>
+            )}
+            </>
           )}
         </Box>
+      </Box>
+
+      {/* FABs for Add Expense / Add Payment (visible on all screens) */}
+      <Box sx={{ position: 'fixed', right: 16, bottom: 80, display: 'flex', flexDirection: 'column', gap: 1, zIndex: 1400 }}>
+        {onOpenAddExpense && (
+          <Fab color="primary" size={fabSize} onClick={onOpenAddExpense} aria-label="Add expense" title="Add Expense">
+            <AddIcon sx={{ fontSize: 28 }} />
+          </Fab>
+        )}
+        {onOpenAddPayment && (
+          <Fab color="secondary" size={fabSize} onClick={onOpenAddPayment} aria-label="Add payment" title="Add Payment">
+            <PaymentIcon sx={{ fontSize: 28 }} />
+          </Fab>
+        )}
       </Box>
     </Box>
   );

@@ -40,3 +40,21 @@
 .read-the-docs {
   color: #888;
 }
+
+/* Upload toast styling: keep them small, stacked at bottom */
+.upload-toast {
+  max-width: 360px !important;
+  width: auto !important;
+  margin: 0 auto !important;
+  box-sizing: border-box;
+}
+
+/* Ensure bottom-center container doesn't span the whole screen and toasts are centered */
+.Toastify__toast-container--bottom-center {
+  left: 0;
+  right: 0;
+}
+.Toastify__toast-container--bottom-center .Toastify__toast {
+  margin: 8px auto;
+  pointer-events: auto;
+}

@@ -14,6 +14,10 @@
     ],
     "rewrites": [
       {
+        "source": "/download",
+        "function": "downloadFile"
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }

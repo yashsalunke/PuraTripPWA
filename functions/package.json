@@ -14,7 +14,12 @@
   "main": "index.js",
   "dependencies": {
     "firebase-admin": "^11.8.0",
-    "firebase-functions": "^3.24.1"
+    "firebase-functions": "^7.0.5"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "@types/markdown-it": "^14.1.2",
+    "acorn": "^8.15.0",
+    "protobufjs": "^7.5.4"
+  }
 }

@@ -37,8 +37,8 @@ export const calculateBalances = (expenses: Expense[], payments: Payment[], trip
 
   // Adjust for payments
   payments.forEach(payment => {
-    balances[payment.fromUser] -= payment.amount;
-    balances[payment.toUser] += payment.amount;
+    balances[payment.toUser] -= payment.amount;
+    balances[payment.fromUser] += payment.amount;
   });
 
   return balances;
