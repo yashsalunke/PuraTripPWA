@@ -5,8 +5,13 @@ import { Add as AddIcon } from '@mui/icons-material';
 import { signOut } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
+import NotificationCenter from './NotificationCenter';
 
-const Header: React.FC = () => {
+interface HeaderProps {
+  tripIdFilter?: string;
+}
+
+const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
   const navigate = useNavigate();
 
   const handleSignOut = async () => {
@@ -66,6 +71,7 @@ const Header: React.FC = () => {
         px: 2,
         borderTop: '1px solid rgba(255, 255, 255, 0.1)'
       }}>
+        <NotificationCenter tripIdFilter={tripIdFilter} />
         <Button 
           color="inherit" 
           size="small"
@@ -131,6 +137,7 @@ const Header: React.FC = () => {
             </Typography>
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <NotificationCenter tripIdFilter={tripIdFilter} />
             <Button 
               color="inherit" 
               startIcon={<AddIcon />}

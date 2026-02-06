@@ -4,6 +4,7 @@ import { Container, Typography, Button, Box, Paper, CircularProgress, Avatar } f
 import { GroupAdd as GroupAddIcon, TravelExplore as TravelIcon, CheckCircle as CheckIcon } from '@mui/icons-material';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
+import { createNotification } from '../utils/notificationManager';
 import { db, auth } from '../firebase/config';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 
@@ -59,6 +60,23 @@ const Invite: React.FC = () => {
         await updateDoc(doc(db, 'trips', trip.id), {
           users: arrayUnion(user.email!)
         });
+
+        // Notify existing trip members that a new user joined
+        try {
+          for (const memberEmail of trip.users || []) {
+            if (memberEmail !== user.email) {
+              await createNotification(
+                memberEmail,
+                trip.id,
+                'user_joined_trip',
+                'New Member Joined',
+                `${user.email} joined ${trip.name}`
+              );
+            }
+          }
+        } catch (err) {
+          console.error('Failed to create join notifications', err);
+        }
       }
       setTimeout(() => navigate(`/trip/${trip.id}`), 1500); // Small delay for UX
     };

@@ -1,6 +1,7 @@
 import { storage, db } from '../firebase/config';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-import { addDoc, collection, Timestamp } from 'firebase/firestore';
+import { addDoc, collection, Timestamp, getDoc, doc } from 'firebase/firestore';
+import { createNotification } from '../utils/notificationManager';
 import { toast } from 'react-toastify';
 
 type UploadState = {
@@ -197,6 +198,29 @@ class UploadManagerClass {
             size: file.size,
             name: file.name,
           });
+
+          // Create in-app notifications for media upload to other trip members
+          try {
+            const uploaderEmail = (await import('../firebase/config')).auth.currentUser?.email || null;
+            const tripSnap = await getDoc(doc(db, 'trips', tripId));
+            if (tripSnap.exists()) {
+              const tripData: any = tripSnap.data();
+              const users: string[] = tripData.users || [];
+              for (const memberEmail of users) {
+                if (memberEmail !== uploaderEmail) {
+                  await createNotification(
+                    memberEmail,
+                    tripId,
+                    'media_uploaded',
+                    'New Media Uploaded',
+                    `${uploaderEmail || 'Someone'} uploaded media to ${tripData.name}`
+                  );
+                }
+              }
+            }
+          } catch (err) {
+            console.error('Failed to create media upload notifications', err);
+          }
 
 
 

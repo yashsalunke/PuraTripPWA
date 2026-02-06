@@ -23,6 +23,7 @@ import { UploadManager } from '../services/UploadManager';
 
 // Utils
 import { calculateBalances, calculateSettlementSuggestions } from '../utils/tripUtils';
+import { createNotification } from '../utils/notificationManager';
 
 interface User {
   email: string;
@@ -124,6 +125,31 @@ const TripDetails: React.FC = () => {
   const [paymentMethodError, setPaymentMethodError] = useState('');
 
   const getUserName = (email: string) => users[email]?.name || email;
+
+  /**
+   * Helper function to notify all users in a trip except the current user
+   */
+  const notifyTrip = async (
+    otherUsers: string[],
+    type: string,
+    title: string,
+    message: string,
+    relatedData?: Record<string, string>
+  ) => {
+    const currentUserEmail = auth.currentUser?.email;
+    if (!tripId || !currentUserEmail) return;
+
+    // Notify all trip users except current user
+    for (const userEmail of otherUsers) {
+      if (userEmail !== currentUserEmail) {
+        try {
+          await createNotification(userEmail, tripId, type as any, title, message, relatedData);
+        } catch (err) {
+          console.error('Failed to create notification:', err);
+        }
+      }
+    }
+  };
 
   // Eager one-time fetch to speed up cold loads (direct URL / refresh)
   // Fetch top recent items and trip doc quickly before realtime listeners populate
@@ -414,8 +440,21 @@ const TripDetails: React.FC = () => {
   };
 
   const handleDeletePayment = async () => {
-    if (!deletePaymentId || !tripId) return;
+    if (!deletePaymentId || !tripId || !trip) return;
+    const payment = payments.find(p => p.id === deletePaymentId);
+    const recipients = trip.users ? [...trip.users] : [];
     await deleteDoc(doc(db, 'trips', tripId, 'payments', deletePaymentId));
+
+    // Notify other users about payment deletion
+    if (payment) {
+      await notifyTrip(
+        recipients,
+        'payment_deleted',
+        'Payment Deleted',
+        `${getUserName(payment.fromUser)} deleted a payment of $${payment.amount.toFixed(2)}`
+      );
+    }
+
     setDeletePaymentId(null);
   };
 
@@ -425,12 +464,23 @@ const TripDetails: React.FC = () => {
       return;
     }
 
-    if (!tripId) return;
+    if (!tripId || !trip) return;
 
     try {
+      const oldName = trip.name;
+      const recipients = trip.users ? [...trip.users] : [];
       await updateDoc(doc(db, 'trips', tripId), {
         name: newTripName.trim()
       });
+
+      // Notify other users about trip name change
+      await notifyTrip(
+        recipients,
+        'trip_name_changed',
+        'Trip Name Changed',
+        `Trip name changed from "${oldName}" to "${newTripName.trim()}"`
+      );
+
       setEditTripNameOpen(false);
       setNewTripName('');
       setEditTripNameError('');
@@ -440,9 +490,10 @@ const TripDetails: React.FC = () => {
     }
   };
 
-  const handleSavePlanner = async () => {
-    if (!tripId) return;
-    let html = plannerRef.current ? plannerRef.current.innerHTML : plannerContent;
+  const handleSavePlanner = async (htmlFromChild?: string) => {
+    if (!tripId || !trip) return;
+    const recipients = trip.users ? [...trip.users] : [];
+    let html = htmlFromChild ?? (plannerRef.current ? plannerRef.current.innerHTML : plannerContent);
     // Strip any RTL direction before saving
     html = html.replace(/dir=["']rtl["']/gi, 'dir="ltr"');
     html = html.replace(/direction:\s*rtl/gi, 'direction: ltr');
@@ -456,6 +507,15 @@ const TripDetails: React.FC = () => {
     html = tempDiv.innerHTML;
     try {
       await updateDoc(doc(db, 'trips', tripId), { planner: html });
+
+      // Notify other users about planner update
+      await notifyTrip(
+        recipients,
+        'planner_updated',
+        'Trip Plan Updated',
+        `${auth.currentUser?.email?.split('@')[0] || 'A user'} updated the trip plan`
+      );
+
       setPlannerContent(html);
       setPlannerEditMode(false);
     } catch (err) {
@@ -509,6 +569,14 @@ const TripDetails: React.FC = () => {
 
     try {
       await updateDoc(doc(db, 'trips', tripId), { users: arrayRemove(email) });
+
+      // Notify remaining users that someone was removed
+      await notifyTrip(
+        trip.users.filter(u => u !== email),
+        'user_removed_from_trip',
+        'Member Removed',
+        `${getUserName(email)} was removed from the trip`
+      );
     } catch (err) {
       console.error(err);
       if (!UploadManager.hasActiveUploads()) {
@@ -535,6 +603,13 @@ const TripDetails: React.FC = () => {
 
     try {
       await updateDoc(doc(db, 'trips', tripId), { users: arrayRemove(currentUserEmail) });
+      // Notify remaining users that someone left
+      await notifyTrip(
+        trip.users.filter(u => u !== currentUserEmail),
+        'user_removed_from_trip',
+        'Member Left',
+        `${getUserName(currentUserEmail)} left the trip`
+      );
       // Navigate back to home page after leaving
       navigate('/');
     } catch (err) {
@@ -628,12 +703,13 @@ const TripDetails: React.FC = () => {
 
   const handleAddExpense = async () => {
     if (!validateExpenseForm()) return;
-    if (!tripId) return;
+    if (!tripId || !trip) return;
     
     const user = auth.currentUser;
     if (!user) return;
 
     const amount = parseFloat(expenseAmount);
+    const recipients = trip.users ? [...trip.users] : [];
     if (editingExpense) {
       // Edit existing
       await updateDoc(doc(db, 'trips', tripId, 'expenses', editingExpense.id), {
@@ -643,6 +719,14 @@ const TripDetails: React.FC = () => {
         splitWith: expenseSplitWith,
         category: expenseCategory,
       });
+
+      // Notify other users about expense update
+      await notifyTrip(
+        recipients,
+        'expense_updated',
+        'Expense Updated',
+        `${getUserName(expensePaidBy)} updated expense: ${expenseDesc} ($${amount.toFixed(2)})`
+      );
     } else {
       // Add new
       await addDoc(collection(db, 'trips', tripId, 'expenses'), {
@@ -653,6 +737,14 @@ const TripDetails: React.FC = () => {
         timestamp: Timestamp.now(),
         category: expenseCategory,
       });
+
+      // Notify other users about new expense
+      await notifyTrip(
+        recipients,
+        'expense_added',
+        'New Expense Added',
+        `${getUserName(expensePaidBy)} added expense: ${expenseDesc} ($${amount.toFixed(2)})`
+      );
     }
 
     // Update trip counts (handled by Cloud Function)
@@ -678,11 +770,20 @@ const TripDetails: React.FC = () => {
   };
 
   const handleDeleteExpense = async () => {
-    if (!deleteExpenseId || !tripId) return;
+    if (!deleteExpenseId || !tripId || !trip) return;
     const expense = expenses.find(e => e.id === deleteExpenseId);
     if (!expense) return;
 
+    const recipients = trip.users ? [...trip.users] : [];
     await deleteDoc(doc(db, 'trips', tripId, 'expenses', deleteExpenseId));
+
+    // Notify other users about expense deletion
+    await notifyTrip(
+      recipients,
+      'expense_deleted',
+      'Expense Deleted',
+      `${getUserName(expense.paidBy)} deleted expense: ${expense.description} ($${expense.amount.toFixed(2)})`
+    );
 
     // Update counts (handled by Cloud Function)
     // Note: totalAmount and expenseCount are now updated server-side
@@ -692,12 +793,13 @@ const TripDetails: React.FC = () => {
   
   const handleAddPayment = async () => {
     if (!validatePaymentForm()) return;
-    if (!tripId) return;
-    
+    if (!tripId || !trip) return;
+
     const user = auth.currentUser;
     if (!user) return;
 
     const amount = parseFloat(paymentAmount);
+    const recipients = trip.users ? [...trip.users] : [];
 
     if (editingPayment) {
       // update existing payment
@@ -708,6 +810,13 @@ const TripDetails: React.FC = () => {
         method: paymentMethod || undefined,
       });
       setEditingPayment(null);
+      // Notify other users about payment update
+      await notifyTrip(
+        recipients,
+        'payment_updated',
+        'Payment Updated',
+        `${getUserName(paymentFromUser)} updated a payment: $${amount.toFixed(2)}`
+      );
     } else {
       await addDoc(collection(db, 'trips', tripId, 'payments'), {
         fromUser: paymentFromUser,
@@ -716,6 +825,13 @@ const TripDetails: React.FC = () => {
         method: paymentMethod || undefined,
         timestamp: Timestamp.now(),
       });
+      // Notify other users about new payment
+      await notifyTrip(
+        recipients,
+        'payment_added',
+        'Payment Added',
+        `${getUserName(paymentFromUser)} paid ${getUserName(paymentToUser)} $${amount.toFixed(2)}`
+      );
     }
 
     setPaymentFromUser('');
@@ -737,6 +853,7 @@ const TripDetails: React.FC = () => {
     <>
       <Box sx={{ flexGrow: 100, backgroundColor: 'background.default', height: '100%' }}>
       <TripHeader
+        tripId={tripId}
         tripName={trip.name}
         onShare={handleShare}
         onEditTripName={handleEditTripName}

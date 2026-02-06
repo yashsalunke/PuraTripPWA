@@ -6,7 +6,7 @@ interface PlannerTabProps {
   plannerContent: string;
   plannerEditMode: boolean;
   onEditModeToggle: () => void;
-  onSavePlanner: () => void;
+  onSavePlanner: (html?: string) => void;
   onCancelEdit: () => void;
 }
 
@@ -122,7 +122,14 @@ const PlannerTab: React.FC<PlannerTabProps> = ({
                 />
               </Box>
               <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
-                <Button size="small" variant="contained" startIcon={<SaveIcon />} onClick={onSavePlanner}>Save</Button>
+                <Button
+                  size="small"
+                  variant="contained"
+                  startIcon={<SaveIcon />}
+                  onClick={() => onSavePlanner(plannerRef.current ? plannerRef.current.innerHTML : plannerContent)}
+                >
+                  Save
+                </Button>
                 <Button size="small" variant="outlined" startIcon={<CloseIcon />} onClick={onCancelEdit}>Cancel</Button>
               </Box>
             </Box>

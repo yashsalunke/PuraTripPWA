@@ -1,8 +1,9 @@
 import React from 'react';
-import { AppBar, Toolbar, Typography, IconButton, Menu, MenuItem } from '@mui/material';
+import { AppBar, Toolbar, Typography, IconButton, Menu, MenuItem, Box } from '@mui/material';
 import { ArrowBack as ArrowBackIcon, Share as ShareIcon, MoreVert as MoreVertIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../firebase/config';
+import NotificationCenter from './NotificationCenter';
 
 interface TripHeaderProps {
   tripName: string;
@@ -12,6 +13,7 @@ interface TripHeaderProps {
   onMenuOpen: (event: React.MouseEvent<HTMLElement>) => void;
   onMenuClose: () => void;
   tripCreatedBy: string;
+  tripId?: string;
 }
 
 const TripHeader: React.FC<TripHeaderProps> = ({
@@ -22,6 +24,7 @@ const TripHeader: React.FC<TripHeaderProps> = ({
   onMenuOpen,
   onMenuClose,
   tripCreatedBy,
+  tripId,
 }) => {
   const navigate = useNavigate();
 
@@ -47,12 +50,15 @@ const TripHeader: React.FC<TripHeaderProps> = ({
             {tripName}
           </Typography>
 
-          <IconButton color="inherit" onClick={onShare}>
-            <ShareIcon />
-          </IconButton>
-          <IconButton color="inherit" onClick={onMenuOpen}>
-            <MoreVertIcon />
-          </IconButton>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <NotificationCenter tripIdFilter={tripId} />
+            <IconButton color="inherit" onClick={onShare}>
+              <ShareIcon />
+            </IconButton>
+            <IconButton color="inherit" onClick={onMenuOpen}>
+              <MoreVertIcon />
+            </IconButton>
+          </Box>
         </Toolbar>
       </AppBar>
 
