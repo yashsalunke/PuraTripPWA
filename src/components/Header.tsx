@@ -1,7 +1,7 @@
 // src/components/Header.tsx
 import React from 'react';
-import { AppBar, Toolbar, Typography, Button, Box, Link, Avatar } from '@mui/material';
-import { GetApp as GetAppIcon, Add as AddIcon } from '@mui/icons-material';
+import { AppBar, Toolbar, Typography, Button, Box, Avatar } from '@mui/material';
+import { Add as AddIcon } from '@mui/icons-material';
 import { signOut } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
@@ -93,7 +93,7 @@ const Header: React.FC = () => {
         >
           Support
         </Button>
-        <Link
+        {/*<Link
           href="https://play.google.com/store/apps/details?id=com.ysdigi.puratrip"
           target="_blank"
           rel="noopener noreferrer"
@@ -114,7 +114,7 @@ const Header: React.FC = () => {
         >
           <GetAppIcon sx={{ mr: 0.5, fontSize: '0.9rem' }} />
           Get App
-        </Link>
+        </Link>*/}
         <Button 
           color="inherit" 
           size="small"
@@ -161,7 +161,7 @@ const Header: React.FC = () => {
             >
               Add Trip
             </Button>
-            <Link
+            {/*<Link
               href="https://play.google.com/store/apps/details?id=com.ysdigi.puratrip"
               target="_blank"
               rel="noopener noreferrer"
@@ -178,7 +178,7 @@ const Header: React.FC = () => {
             >
               <GetAppIcon sx={{ mr: 0.5, fontSize: '1rem' }} />
               Get App
-            </Link>
+            </Link>*/}
             <Button
               color="inherit"
               onClick={() => navigate('/support')}

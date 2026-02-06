@@ -22,14 +22,15 @@ export default defineConfig({
         start_url: '/',
         icons: [
           {
-            src: 'pwa-192x192.png',
-            sizes: '192x192',
-            type: 'image/png'
+            src: 'ic_launcher.webp',
+            sizes: '512x512',
+            type: 'image/webp',
+            purpose: 'any maskable'
           },
           {
-            src: 'pwa-512x512.png',
-            sizes: '512x512',
-            type: 'image/png'
+            src: 'ic_launcher.webp',
+            sizes: '192x192',
+            type: 'image/webp'
           }
         ]
       }
