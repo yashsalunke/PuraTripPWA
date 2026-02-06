@@ -36,6 +36,42 @@ export default defineConfig({
       }
     })
   ],
+  build: {
+    target: 'esnext',
+    minify: 'terser',
+    chunkSizeWarningLimit: 600,
+    terserOptions: {
+      compress: {
+        drop_console: true,
+      }
+    },
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          // Vendor chunks
+          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+          'vendor-mui': ['@mui/material', '@mui/icons-material', '@emotion/react', '@emotion/styled'],
+          'vendor-utils': ['react-toastify', 'jszip'],
+          
+          // Page chunks - lazy load pages
+          'page-login': ['./src/pages/Login.tsx'],
+          'page-home': ['./src/pages/Home.tsx'],
+          'page-create-trip': ['./src/pages/CreateTrip.tsx'],
+          'page-trip-details': ['./src/pages/TripDetails.tsx'],
+          'page-invite': ['./src/pages/Invite.tsx'],
+          'page-support': ['./src/pages/Support.tsx'],
+          'page-policies': ['./src/pages/PrivacyPolicy.tsx', './src/pages/TermsOfService.tsx'],
+          
+          // Component chunks
+          'components-tabs': ['./src/components/FinancesTab.tsx', './src/components/MediaTab.tsx', './src/components/ParticipantsTab.tsx', './src/components/PlannerTab.tsx'],
+          'components-dialogs': ['./src/components/AddExpenseDialog.tsx', './src/components/AddPaymentDialog.tsx', './src/components/DeleteExpenseDialog.tsx', './src/components/DeletePaymentDialog.tsx', './src/components/EditTripNameDialog.tsx'],
+          
+          // Utils chunks
+          'utils-download': ['./src/utils/download.ts', './src/utils/zipDownload.ts'],
+        }
+      }
+    }
+  },
   server: {
     headers: {
       'Cross-Origin-Resource-Policy': 'cross-origin',

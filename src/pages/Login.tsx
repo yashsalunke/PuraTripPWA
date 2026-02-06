@@ -65,10 +65,11 @@ const Login: React.FC = () => {
     try {
       // Try popup authentication first (more reliable for local development)
       await signInWithPopup(auth, provider);
-    } catch (error: any) {
+    } catch (error) {
       console.error('Popup authentication failed:', error);
       // Fallback to redirect if popup fails (e.g., due to popup blockers)
-      if (error.code === 'auth/popup-blocked' || error.code === 'auth/popup-closed-by-user') {
+      const errorObj = error as { code?: string };
+      if (errorObj.code === 'auth/popup-blocked' || errorObj.code === 'auth/popup-closed-by-user') {
         try {
           await signInWithRedirect(auth, provider);
         } catch (redirectError) {
@@ -192,29 +193,6 @@ const Login: React.FC = () => {
               >
                 {isLoading ? 'Redirecting...' : 'Sign in with Google'}
               </Button>
-              <Box sx={{ mt: 3, pt: 2, borderTop: '1px solid #e0e0e0', width: '100%' }}>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                  Get the full experience
-                </Typography>
-                <Button
-                  variant="outlined"
-                  size="small"
-                  href="https://play.google.com/store/apps/details?id=com.ysdigi.puratrip"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  sx={{
-                    borderColor: 'primary.main',
-                    color: 'primary.main',
-                    '&:hover': {
-                      borderColor: 'primary.dark',
-                      backgroundColor: 'primary.light',
-                      color: 'primary.dark',
-                    },
-                  }}
-                >
-                  Download on Google Play
-                </Button>
-              </Box>
             </Box>
           </Box>
         </Paper>

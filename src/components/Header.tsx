@@ -93,28 +93,6 @@ const Header: React.FC = () => {
         >
           Support
         </Button>
-        {/*<Link
-          href="https://play.google.com/store/apps/details?id=com.ysdigi.puratrip"
-          target="_blank"
-          rel="noopener noreferrer"
-          sx={{
-            color: 'inherit',
-            textDecoration: 'none',
-            display: 'flex',
-            alignItems: 'center',
-            fontSize: '0.8rem',
-            px: 1.5,
-            py: 0.5,
-            borderRadius: 1,
-            '&:hover': {
-              backgroundColor: 'rgba(255, 255, 255, 0.1)',
-              textDecoration: 'none',
-            },
-          }}
-        >
-          <GetAppIcon sx={{ mr: 0.5, fontSize: '0.9rem' }} />
-          Get App
-        </Link>*/}
         <Button 
           color="inherit" 
           size="small"
@@ -161,24 +139,6 @@ const Header: React.FC = () => {
             >
               Add Trip
             </Button>
-            {/*<Link
-              href="https://play.google.com/store/apps/details?id=com.ysdigi.puratrip"
-              target="_blank"
-              rel="noopener noreferrer"
-              sx={{
-                color: 'inherit',
-                textDecoration: 'none',
-                display: 'flex',
-                alignItems: 'center',
-                fontSize: '0.875rem',
-                '&:hover': {
-                  textDecoration: 'underline',
-                },
-              }}
-            >
-              <GetAppIcon sx={{ mr: 0.5, fontSize: '1rem' }} />
-              Get App
-            </Link>*/}
             <Button
               color="inherit"
               onClick={() => navigate('/support')}

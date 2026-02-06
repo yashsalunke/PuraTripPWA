@@ -1,22 +1,32 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
-import { useMediaQuery, Box } from '@mui/material';
+import { useMediaQuery, Box, CircularProgress } from '@mui/material';
 import CssBaseline from '@mui/material/CssBaseline';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
-import Login from './pages/Login';
-import Home from './pages/Home';
-import CreateTrip from './pages/CreateTrip';
-import TripDetails from './pages/TripDetails';
-import Invite from './pages/Invite';
-import Support from './pages/Support';
-import PrivacyPolicy from './pages/PrivacyPolicy';
-import TermsOfService from './pages/TermsOfService';
 import ProtectedRoute from './components/ProtectedRoute';
 import NotificationService from './components/NotificationService';
+import InstallPrompt from './components/InstallPrompt';
 import Footer from './components/Footer';
 import { DataCacheProvider } from './contexts/DataCacheContext';
-//import UploadProgressPanel from './components/UploadProgressPanel';
+
+// Lazy load pages for code splitting
+const Login = lazy(() => import('./pages/Login'));
+const Home = lazy(() => import('./pages/Home'));
+const CreateTrip = lazy(() => import('./pages/CreateTrip'));
+const TripDetails = lazy(() => import('./pages/TripDetails'));
+const Invite = lazy(() => import('./pages/Invite'));
+const Support = lazy(() => import('./pages/Support'));
+const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
+const TermsOfService = lazy(() => import('./pages/TermsOfService'));
+
+// Loading fallback component
+const LoadingFallback = () => (
+  <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
+    <CircularProgress />
+  </Box>
+);
 
 const getTheme = (mode: 'light' | 'dark') => createTheme({
   palette: {
@@ -86,6 +96,7 @@ function App() {
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <NotificationService />
+      <InstallPrompt />
       <ToastContainer
         position="top-right"
         autoClose={5000}
@@ -119,16 +130,18 @@ function App() {
       <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
         <Box sx={{ flexGrow: 1 }}>
           <Router>
-            <Routes>
-              <Route path="/login" element={<Login />} />
-              <Route path="/invite/:tripId" element={<Invite />} />
-              <Route path="/support" element={<Support />} />
-              <Route path="/privacy-policy" element={<PrivacyPolicy />} />
-              <Route path="/terms-of-service" element={<TermsOfService />} />
-              <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
-              <Route path="/create-trip" element={<ProtectedRoute><CreateTrip /></ProtectedRoute>} />
-              <Route path="/trip/:tripId" element={<ProtectedRoute><TripDetails /></ProtectedRoute>} />
-            </Routes>
+            <Suspense fallback={<LoadingFallback />}>
+              <Routes>
+                <Route path="/login" element={<Login />} />
+                <Route path="/invite/:tripId" element={<Invite />} />
+                <Route path="/support" element={<Support />} />
+                <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+                <Route path="/terms-of-service" element={<TermsOfService />} />
+                <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
+                <Route path="/create-trip" element={<ProtectedRoute><CreateTrip /></ProtectedRoute>} />
+                <Route path="/trip/:tripId" element={<ProtectedRoute><TripDetails /></ProtectedRoute>} />
+              </Routes>
+            </Suspense>
           </Router>
         </Box>
         <Footer />
