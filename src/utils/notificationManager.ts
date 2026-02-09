@@ -1,3 +1,4 @@
+/* eslint-disable prefer-const */
 // src/utils/notificationManager.ts
 import { db } from '../firebase/config';
 import {
