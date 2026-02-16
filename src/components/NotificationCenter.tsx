@@ -134,6 +134,10 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ tripIdFilter })
         return '✅';
       case 'media_uploaded':
         return '📸';
+      case 'chat_message':
+        return '💬';
+      case 'chat_mention':
+        return '🔔';
       default:
         return '🔔';
     }
@@ -214,14 +218,20 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ tripIdFilter })
                 <React.Fragment key={notif.id}>
                   <ListItem
                     sx={{
-                      backgroundColor: notif.read ? 'transparent' : 'action.hover',
+                      backgroundColor: notif.type === 'chat_mention' 
+                        ? (notif.read ? 'warning.light' : 'warning.main')
+                        : (notif.read ? 'transparent' : 'action.hover'),
                       py: 2,
                       px: 2,
                       cursor: 'pointer',
                       '&:hover': {
-                        backgroundColor: notif.read ? 'action.hover' : 'action.selected',
+                        backgroundColor: notif.type === 'chat_mention'
+                          ? 'warning.dark'
+                          : (notif.read ? 'action.hover' : 'action.selected'),
                       },
                       transition: 'background-color 0.2s',
+                      borderLeft: notif.type === 'chat_mention' ? '4px solid' : 'none',
+                      borderLeftColor: 'warning.main',
                     }}
                   >
                     <Box sx={{ display: 'flex', width: '100%', gap: 2 }}>

@@ -45,7 +45,9 @@ export type NotificationType =
   | 'payment_updated'
   | 'payment_deleted'
   | 'user_settled'
-  | 'media_uploaded';
+  | 'media_uploaded'
+  | 'chat_message'
+  | 'chat_mention';
 
 /**
  * Create a new notification in Firestore

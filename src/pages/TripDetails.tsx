@@ -1,7 +1,7 @@
 // src/pages/TripDetails.tsx
 import React, { useEffect, useState, useRef } from 'react';
 import { Typography, Box, Tabs, Tab, Menu, MenuItem } from '@mui/material';
-import { AttachMoney as AttachMoneyIcon, PermMedia as PermMediaIcon, People as PeopleIcon, Edit as EditIcon, Delete as DeleteIcon } from '@mui/icons-material';
+import { AttachMoney as AttachMoneyIcon, PermMedia as PermMediaIcon, People as PeopleIcon, Edit as EditIcon, Delete as DeleteIcon, Chat as ChatIcon } from '@mui/icons-material';
 import { useParams,useNavigate } from 'react-router-dom';
 import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, arrayRemove, getDoc, getDocs, limit } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
@@ -14,6 +14,7 @@ import FinancesTab from '../components/FinancesTab';
 import MediaTab from '../components/MediaTab';
 import ParticipantsTab from '../components/ParticipantsTab';
 import PlannerTab from '../components/PlannerTab';
+import ChatTab from '../components/ChatTab';
 import AddExpenseDialog from '../components/AddExpenseDialog';
 import AddPaymentDialog from '../components/AddPaymentDialog';
 import DeleteExpenseDialog from '../components/DeleteExpenseDialog';
@@ -125,6 +126,14 @@ const TripDetails: React.FC = () => {
   const [paymentMethodError, setPaymentMethodError] = useState('');
 
   const getUserName = (email: string) => users[email]?.name || email;
+
+  // Create a filtered users object containing only trip participants
+  const tripUsers = trip?.users ? trip.users.reduce((acc, email) => {
+    if (users[email]) {
+      acc[email] = users[email];
+    }
+    return acc;
+  }, {} as Record<string, User>) : {};
 
   /**
    * Helper function to notify all users in a trip except the current user
@@ -892,6 +901,7 @@ const TripDetails: React.FC = () => {
           <Tab icon={<PermMediaIcon />} label="Media" />
           <Tab icon={<PeopleIcon />} label="Participants" />
           <Tab icon={<EditIcon />} label="Planner" />
+          <Tab icon={<ChatIcon />} label="Chat" />
         </Tabs>
 
         {tabValue === 0 && (
@@ -954,6 +964,14 @@ const TripDetails: React.FC = () => {
             onEditModeToggle={() => setPlannerEditMode(true)}
             onSavePlanner={handleSavePlanner}
             onCancelEdit={handleCancelEdit}
+          />
+        )}
+
+        {tabValue === 4 && (
+          <ChatTab
+            tripId={tripId!}
+            users={tripUsers}
+            getUserName={getUserName}
           />
         )}
 
