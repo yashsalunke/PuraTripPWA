@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { Typography, Box, Button, ImageList, ImageListItem, Checkbox, IconButton, Fade, Paper, Fab, CircularProgress } from '@mui/material';
 import { PermMedia as PermMediaIcon, Download as DownloadIcon, Sort as SortIcon, SortByAlpha as SortByAlphaIcon, Group as GroupIcon, Clear as ClearIcon, CloudUpload as CloudUploadIcon } from '@mui/icons-material';
-import { toast } from 'react-toastify';
 import { useTheme } from '@mui/material/styles';
 import { UploadManager } from '../services/UploadManager';
 import { collection, query, orderBy, limit, startAfter, getDocs, onSnapshot, QueryDocumentSnapshot } from 'firebase/firestore';
@@ -16,6 +15,7 @@ interface Photo {
   uploadedAt?: { toDate: () => Date } | null;
   type: string;
   size?: number;
+  name?: string;
 }
 
 interface MediaTabProps {
@@ -47,11 +47,11 @@ const MediaTab: React.FC<MediaTabProps> = ({
   onToggleSelectionMode: _onToggleSelectionMode,
   onSelectAll,
   onPhotoSelect,
-  onBulkDownload: _onBulkDownload,
+  onBulkDownload,
   onSort,
   onGroup,
   onClearSortAndGroup,
-  onDownload: _onDownload,
+  onDownload,
 }) => {
   const theme = useTheme();
   // Keep upload FAB large on all screens and place it above the footer
@@ -71,6 +71,12 @@ const MediaTab: React.FC<MediaTabProps> = ({
   const isFetchingAllRef = useRef(false);
   const fetchAllRunIdRef = useRef(0);
 
+  const dedupePhotos = useCallback((items: Photo[]) => {
+    const byId = new Map<string, Photo>();
+    items.forEach((item) => byId.set(item.id, item));
+    return Array.from(byId.values());
+  }, []);
+
   const fetchPage = useCallback(async (isFirst = false) => {
     if (!tripId) return;
     try {
@@ -87,9 +93,9 @@ const MediaTab: React.FC<MediaTabProps> = ({
       snap.forEach((d) => docs.push({ ...(d.data() as Photo), id: d.id }));
 
       if (isFirst) {
-        setPagedPhotos(docs);
+        setPagedPhotos(dedupePhotos(docs));
       } else {
-        setPagedPhotos((prev) => [...prev, ...docs]);
+        setPagedPhotos((prev) => dedupePhotos([...prev, ...docs]));
       }
 
       const last = snap.docs[snap.docs.length - 1] || null;
@@ -100,12 +106,12 @@ const MediaTab: React.FC<MediaTabProps> = ({
     } finally {
       setLoadingMore(false);
     }
-  }, [tripId, sortBy, sortOrder]);
+  }, [tripId, sortBy, sortOrder, dedupePhotos]);
 
   // Fetch all pages (used when sorting or grouping to ensure operations run across whole collection)
   const fetchAllPages = useCallback(async () => {
-    if (!tripId) return;
-    if (isFetchingAllRef.current) return;
+    if (!tripId) return [];
+    if (isFetchingAllRef.current) return allPhotos ?? dedupePhotos(photos);
     isFetchingAllRef.current = true;
     setLoadingAll(true);
     const runId = ++fetchAllRunIdRef.current;
@@ -113,7 +119,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
     try {
       // choose order field: prefer explicit sortBy, otherwise fall back to groupBy choice
       const orderField = sortBy === 'date' ? 'uploadedAt' : (sortBy === 'size' ? 'size' : 'uploadedBy');
-      const useOrderField = sortBy ? orderField : (groupBy === 'date' ? 'uploadedAt' : 'uploadedBy');
+      const useOrderField = sortBy ? orderField : (groupBy === 'uploadedBy' ? 'uploadedBy' : 'uploadedAt');
 
       const all: Photo[] = [];
       let last: QueryDocumentSnapshot | null = null;
@@ -130,7 +136,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
           // canceled or superseded
           isFetchingAllRef.current = false;
           setLoadingAll(false);
-          return;
+          return [];
         }
 
         if (snap.docs.length < PAGE_SIZE) {
@@ -140,14 +146,17 @@ const MediaTab: React.FC<MediaTabProps> = ({
         }
       }
 
-      setAllPhotos(all);
+      const uniquePhotos = dedupePhotos(all);
+      setAllPhotos(uniquePhotos);
+      return uniquePhotos;
     } catch (err) {
       console.error('Failed to fetch photos for full sort/group', err);
+      return [];
     } finally {
       isFetchingAllRef.current = false;
       setLoadingAll(false);
     }
-  }, [tripId, sortBy, sortOrder, groupBy]);
+  }, [tripId, sortBy, sortOrder, groupBy, allPhotos, photos, dedupePhotos]);
 
   // Initialize first page and watch for new top-level items
   useEffect(() => {
@@ -166,7 +175,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
           if (prev.length === 0 || prev[0].id !== newest.id) {
             // prepend newest doc
             const data = { ...(newest.data() as Photo), id: newest.id };
-            return [data, ...prev];
+            return dedupePhotos([data, ...prev]);
           }
           return prev;
         });
@@ -174,7 +183,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
     });
 
     return () => unsub();
-  }, [tripId, sortBy, sortOrder, fetchPage]);
+  }, [tripId, sortBy, sortOrder, fetchPage, dedupePhotos]);
 
   // When the user toggles sort/group, fetch the entire collection so the view reflects full dataset
   useEffect(() => {
@@ -204,7 +213,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
     // If sorting or grouping is active, prefer the full fetched `allPhotos` list (if present),
     // otherwise fall back to realtime `photos`. Without sort/group, use paged result for efficiency.
     const source = (sortBy || groupBy) ? (allPhotos ?? photos) : (pagedPhotos.length ? pagedPhotos : photos);
-    const sortedPhotos = [...source];
+    const sortedPhotos = dedupePhotos(source);
 
     if (sortBy) {
       sortedPhotos.sort((a, b) => {
@@ -267,8 +276,27 @@ const MediaTab: React.FC<MediaTabProps> = ({
   // Helper to compute currently visible photo ids (used by Select All and counts)
   const getVisibleIds = () => {
     const result = getSortedAndGroupedPhotos();
-    if (Array.isArray(result)) return result.map(p => p.id);
-    return Object.keys(result).reduce((acc: string[], k) => acc.concat(result[k].map(p => p.id)), []);
+    const ids = Array.isArray(result)
+      ? result.map(p => p.id)
+      : Object.keys(result).reduce((acc: string[], k) => acc.concat(result[k].map(p => p.id)), []);
+    return Array.from(new Set(ids));
+  };
+
+  const getKnownAllIds = () => {
+    const source = allPhotos ?? photos;
+    return dedupePhotos(source).map((photo) => photo.id);
+  };
+
+  const handleSelectAllMedia = async () => {
+    const knownAllIds = getKnownAllIds();
+    const allIds = knownAllIds.length > 0 ? knownAllIds : (await fetchAllPages()).map((photo) => photo.id);
+    onSelectAll(Array.from(new Set(allIds)));
+  };
+
+  const getDownloadFilename = (photo: Photo) => {
+    if (photo.name) return photo.name;
+    const extension = photo.type === 'video' ? 'mp4' : 'jpg';
+    return `trip-media-${photo.id}.${extension}`;
   };
 
   // If there are no photos in props AND no paged photos yet, show 'No media'.
@@ -309,11 +337,8 @@ const MediaTab: React.FC<MediaTabProps> = ({
             <Button
               variant="contained"
               startIcon={<DownloadIcon />}
-              onClick={async () => {
-                try { const { UploadManager } = await import('../services/UploadManager'); if (!UploadManager.hasActiveUploads()) { toast.info('Download of media is temporarily disabled'); } } catch { toast.info('Download of media is temporarily disabled'); }
-              }}
+              onClick={onBulkDownload}
               size="small"
-              disabled
             >
               Download Selected ({selectedPhotos.size})
             </Button>
@@ -353,11 +378,10 @@ const MediaTab: React.FC<MediaTabProps> = ({
 
           <Button
             variant={selectionMode ? "outlined" : "contained"}
-            onClick={async () => { try { const { UploadManager } = await import('../services/UploadManager'); if (!UploadManager.hasActiveUploads()) { toast.info('Selection of photos is temporarily disabled'); } } catch { toast.info('Selection of photos is temporarily disabled'); } }}
+            onClick={_onToggleSelectionMode}
             size="small"
-            disabled
           >
-            Select Media (disabled)
+            {selectionMode ? 'Cancel Selection' : 'Select Media'}
           </Button>
         </Box>
       </Box>
@@ -431,14 +455,15 @@ const MediaTab: React.FC<MediaTabProps> = ({
         <Box sx={{ mb: 2 }}>
           <Button
             size="small"
-            onClick={() => onSelectAll(getVisibleIds())}
+            onClick={handleSelectAllMedia}
+            disabled={loadingAll}
             sx={{ mr: 2 }}
           >
-            {selectedPhotos.size === getVisibleIds().length ? 'Deselect All' : 'Select All'}
+            {loadingAll ? 'Loading...' : (selectedPhotos.size > 0 && selectedPhotos.size === getKnownAllIds().length ? 'Deselect All' : 'Select All')}
           </Button>
           {selectedPhotos.size > 0 && (
             <Typography variant="body2" color="text.secondary">
-              {selectedPhotos.size} of {getVisibleIds().length} selected
+              {selectedPhotos.size} of {Math.max(getKnownAllIds().length, getVisibleIds().length)} selected
             </Typography>
           )}
         </Box>
@@ -517,6 +542,17 @@ const MediaTab: React.FC<MediaTabProps> = ({
                         }}
                       />
                     )}
+                    {selectionMode && (
+                      <Box
+                        onClick={() => onPhotoSelect(photo.id)}
+                        sx={{
+                          position: 'absolute',
+                          inset: 0,
+                          cursor: 'pointer',
+                          zIndex: 1,
+                        }}
+                      />
+                    )}
                     {!selectionMode && (
                       <Box
                         sx={{
@@ -533,9 +569,8 @@ const MediaTab: React.FC<MediaTabProps> = ({
                           size="small"
                           onClick={async (e) => {
                             e.stopPropagation();
-                            try { const { UploadManager } = await import('../services/UploadManager'); if (!UploadManager.hasActiveUploads()) { toast.info('Single-file downloads are temporarily disabled'); } } catch { toast.info('Single-file downloads are temporarily disabled'); }
+                            await onDownload(photo.url, getDownloadFilename(photo));
                           } }
-                          disabled
                           sx={{
                             bgcolor: 'rgba(0, 0, 0, 0.6)',
                             color: 'white',
@@ -634,6 +669,17 @@ const MediaTab: React.FC<MediaTabProps> = ({
                             }}
                           />
                         )}
+                        {selectionMode && (
+                          <Box
+                            onClick={() => onPhotoSelect(photo.id)}
+                            sx={{
+                              position: 'absolute',
+                              inset: 0,
+                              cursor: 'pointer',
+                              zIndex: 1,
+                            }}
+                          />
+                        )}
                         {!selectionMode && (
                           <Box
                             sx={{
@@ -648,8 +694,10 @@ const MediaTab: React.FC<MediaTabProps> = ({
                           >
                             <IconButton
                               size="small"
-                              onClick={async (e) => { e.stopPropagation(); try { const { UploadManager } = await import('../services/UploadManager'); if (!UploadManager.hasActiveUploads()) { toast.info('Single-file downloads are temporarily disabled'); } } catch { toast.info('Single-file downloads are temporarily disabled'); } } }
-                              disabled
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                await onDownload(photo.url, getDownloadFilename(photo));
+                              }}
                               sx={{
                                 bgcolor: 'rgba(0, 0, 0, 0.6)',
                                 color: 'white',

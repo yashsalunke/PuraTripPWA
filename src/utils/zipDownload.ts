@@ -8,6 +8,67 @@ async function fetchWithConcurrency(entries: FileEntry[], concurrency = 4, onPro
   let index = 0;
   let done = 0;
 
+  function getStorageInfo(storageUrl: string): { bucket: string; objectPath: string } | null {
+    const storageMatch = storageUrl.match(/https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/([^/]+)\/o\/(.+)$/);
+    if (!storageMatch) return null;
+
+    return {
+      bucket: decodeURIComponent(storageMatch[1]),
+      objectPath: decodeURIComponent(storageMatch[2].split(/[?#]/)[0]),
+    };
+  }
+
+  function getTripIdFromObjectPath(objectPath: string): string | null {
+    const match = objectPath.match(/^trips\/([^/]+)\//);
+    return match ? match[1] : null;
+  }
+
+  async function getAuthHeaders(): Promise<Record<string, string>> {
+    try {
+      const { auth } = await import('../firebase/config');
+      const user = auth.currentUser;
+      if (user) {
+        const token = await user.getIdToken();
+        return { Authorization: `Bearer ${token}` };
+      }
+    } catch (e) {
+      // ignore
+    }
+
+    return {};
+  }
+
+  async function tryFetchProxy(bucket: string, objectPath: string, filename: string) {
+    const params = new URLSearchParams({
+      path: objectPath,
+      bucket,
+      filename: filename || objectPath.split('/').pop() || 'file',
+    });
+    const tripId = getTripIdFromObjectPath(objectPath);
+    if (tripId) params.set('tripId', tripId);
+
+    const headers = await getAuthHeaders();
+    const relativeUrl = `/download?${params.toString()}`;
+    const projectFunctionUrl = `https://us-central1-pura-trip-firebase.cloudfunctions.net/downloadFile?${params.toString()}`;
+    const urls = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+      ? [projectFunctionUrl, relativeUrl]
+      : [relativeUrl, projectFunctionUrl];
+
+    let lastError: any = null;
+    for (const proxyUrl of urls) {
+      try {
+        const proxyRes = await fetch(proxyUrl, { headers });
+        if (!proxyRes.ok) throw { message: `Proxy HTTP ${proxyRes.status}`, status: proxyRes.status };
+        const proxyBuffer = await proxyRes.arrayBuffer();
+        return { buffer: proxyBuffer };
+      } catch (err) {
+        lastError = err;
+      }
+    }
+
+    return { error: lastError };
+  }
+
   async function tryFetch(url: string, filename: string, retries = 2) {
     let lastError: any = null;
     for (let attempt = 0; attempt <= retries; attempt++) {
@@ -30,30 +91,11 @@ async function fetchWithConcurrency(entries: FileEntry[], concurrency = 4, onPro
 
     // If direct fetch failed or returned HTML, and this looks like a Firebase Storage URL, try the server proxy
     try {
-      const storageMatch = url.match(/https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/([^/]+)\/o\/(.+)$/);
-      if (storageMatch) {
-        const objectPath = decodeURIComponent(storageMatch[2].split(/[?#]/)[0]);
-        try {
-          let headers: Record<string, string> = {};
-          try {
-            const { auth } = await import('../firebase/config');
-            const user = auth.currentUser;
-            if (user) {
-              const token = await user.getIdToken();
-              headers = { Authorization: `Bearer ${token}` };
-            }
-          } catch (e) {
-            // ignore
-          }
-
-          const proxyUrl = `/download?path=${encodeURIComponent(objectPath)}&filename=${encodeURIComponent(filename || objectPath.split('/').pop() || 'file')}`;
-          const proxyRes = await fetch(proxyUrl, { headers });
-          if (!proxyRes.ok) throw { message: `Proxy HTTP ${proxyRes.status}`, status: proxyRes.status };
-          const proxyBuffer = await proxyRes.arrayBuffer();
-          return { buffer: proxyBuffer };
-        } catch (err) {
-          lastError = err;
-        }
+      const storageInfo = getStorageInfo(url);
+      if (storageInfo) {
+        const proxyResult = await tryFetchProxy(storageInfo.bucket, storageInfo.objectPath, filename);
+        if ((proxyResult as any).buffer) return proxyResult;
+        lastError = (proxyResult as any).error || lastError;
       }
     } catch (err) {
       // ignore

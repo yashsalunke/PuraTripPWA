@@ -1,7 +1,117 @@
 // Use v1 compatibility layer for existing function styles while upgrading `firebase-functions` package
 const functions = require('firebase-functions/v1');
 const admin = require('firebase-admin');
+const nodemailer = require('nodemailer');
 admin.initializeApp();
+
+let cachedMailTransport = null;
+
+function getRuntimeConfig() {
+  try {
+    return functions.config ? functions.config() : {};
+  } catch (error) {
+    return {};
+  }
+}
+
+function getConfigValue(section, key, envName) {
+  const runtimeConfig = getRuntimeConfig();
+  return process.env[envName] || (runtimeConfig[section] && runtimeConfig[section][key]);
+}
+
+function getEmailSettings() {
+  const host = getConfigValue('smtp', 'host', 'SMTP_HOST');
+  const port = Number(getConfigValue('smtp', 'port', 'SMTP_PORT') || 587);
+  const user = getConfigValue('smtp', 'user', 'SMTP_USER');
+  const pass = getConfigValue('smtp', 'pass', 'SMTP_PASS');
+  const from = getConfigValue('smtp', 'from', 'SMTP_FROM') || user;
+  const secureConfig = getConfigValue('smtp', 'secure', 'SMTP_SECURE');
+  const secure = secureConfig ? secureConfig === 'true' : port === 465;
+
+  if (!host || !user || !pass || !from) {
+    return null;
+  }
+
+  return { host, port, user, pass, from, secure };
+}
+
+function getMailTransport() {
+  if (cachedMailTransport) {
+    return cachedMailTransport;
+  }
+
+  const settings = getEmailSettings();
+  if (!settings) {
+    return null;
+  }
+
+  cachedMailTransport = nodemailer.createTransport({
+    host: settings.host,
+    port: settings.port,
+    secure: settings.secure,
+    auth: {
+      user: settings.user,
+      pass: settings.pass,
+    },
+  });
+
+  return cachedMailTransport;
+}
+
+function escapeHtml(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function getTripUrl(tripId) {
+  const baseUrl = getConfigValue('app', 'base_url', 'APP_BASE_URL');
+  if (!baseUrl || !tripId) {
+    return null;
+  }
+
+  return `${baseUrl.replace(/\/$/, '')}/trip/${encodeURIComponent(tripId)}`;
+}
+
+async function sendNotificationEmail(userEmail, title, message, data = {}) {
+  const transport = getMailTransport();
+  const settings = getEmailSettings();
+
+  if (!transport || !settings) {
+    console.warn('Skipping notification email because SMTP is not configured.');
+    return;
+  }
+
+  const tripUrl = getTripUrl(data.tripId);
+  const safeTitle = escapeHtml(title || 'PuraTrip notification');
+  const safeMessage = escapeHtml(message || '');
+  const text = [
+    title || 'PuraTrip notification',
+    '',
+    message || '',
+    tripUrl ? `Open trip: ${tripUrl}` : '',
+  ].filter(Boolean).join('\n');
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; color: #1f2937; line-height: 1.5;">
+      <h2 style="color: #1976d2; margin: 0 0 12px;">${safeTitle}</h2>
+      <p style="margin: 0 0 16px;">${safeMessage}</p>
+      ${tripUrl ? `<p style="margin: 0 0 16px;"><a href="${escapeHtml(tripUrl)}" style="color: #1976d2;">Open this trip in PuraTrip</a></p>` : ''}
+      <p style="color: #6b7280; font-size: 12px; margin-top: 24px;">You received this because you have a PuraTrip notification.</p>
+    </div>
+  `;
+
+  await transport.sendMail({
+    from: settings.from,
+    to: userEmail,
+    subject: `[PuraTrip] ${title || 'New notification'}`,
+    text,
+    html,
+  });
+}
 
 // Helper function to send notification to users
 async function sendNotificationToUsers(userEmails, title, body, data = {}) {
@@ -42,6 +152,34 @@ async function sendNotificationToUsers(userEmails, title, body, data = {}) {
     // No FCM tokens found
   }
 }
+
+// Send an email whenever an in-app notification document is created
+exports.emailNotificationCreated = functions.firestore
+  .document('notifications/{notificationId}')
+  .onCreate(async (snap) => {
+    const notification = snap.data() || {};
+    const userEmail = notification.userEmail;
+
+    if (!userEmail) {
+      console.warn('Skipping notification email because userEmail is missing.');
+      return;
+    }
+
+    try {
+      await sendNotificationEmail(
+        userEmail,
+        notification.title || 'PuraTrip notification',
+        notification.message || '',
+        {
+          tripId: notification.tripId,
+          type: notification.type,
+          notificationId: snap.id,
+        }
+      );
+    } catch (error) {
+      console.error('Failed to send notification email', error);
+    }
+  });
 
 // Update trip totals when expenses change
 exports.updateTripTotals = functions.firestore
@@ -423,7 +561,9 @@ exports.downloadFile = functions.https.onRequest(async (req, res) => {
 
   const objectPath = req.query.path;
   const filename = req.query.filename || 'download';
-  const tripId = req.query.tripId || null;
+  const bucketName = req.query.bucket || null;
+  const inferredTripMatch = typeof objectPath === 'string' ? objectPath.match(/^trips\/([^/]+)\//) : null;
+  const tripId = req.query.tripId || (inferredTripMatch ? inferredTripMatch[1] : null);
 
   if (!objectPath || typeof objectPath !== 'string') {
     res.status(400).send('Missing or invalid `path` parameter');
@@ -467,7 +607,9 @@ exports.downloadFile = functions.https.onRequest(async (req, res) => {
       }
     }
 
-    const bucket = admin.storage().bucket();
+    const bucket = bucketName && typeof bucketName === 'string'
+      ? admin.storage().bucket(bucketName)
+      : admin.storage().bucket();
     const file = bucket.file(objectPath);
 
     const [exists] = await file.exists();

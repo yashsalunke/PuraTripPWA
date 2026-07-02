@@ -69,6 +69,7 @@ interface Photo {
   uploadedAt: Timestamp;
   type: string;
   size?: number;
+  name?: string;
 }
 
 const TripDetails: React.FC = () => {
@@ -362,7 +363,7 @@ const TripDetails: React.FC = () => {
   const handleBulkDownload = async () => {
     const entries = Array.from(selectedPhotos).map(photoId => {
       const photo = photos.find(p => p.id === photoId);
-      const filename = photo ? (photo.type === 'video' ? `trip-video-${photo.id}.mp4` : `trip-photo-${photo.id}.jpg`) : `${photoId}`;
+      const filename = photo ? (photo.name || (photo.type === 'video' ? `trip-video-${photo.id}.mp4` : `trip-photo-${photo.id}.jpg`)) : `${photoId}`;
       return { url: photo?.url || '', filename };
     }).filter(e => e.url);
 

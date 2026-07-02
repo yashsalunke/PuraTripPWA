@@ -1,0 +1,30 @@
+Create a stunning 30-second marketing ad video for PuraTrip, a modern group travel planning Progressive Web App designed for friends and families who want to coordinate trips, manage shared expenses, and capture memories effortlessly.
+
+Video Direction:
+- Start with vibrant travel imagery: beach sunsets, mountain hikes, city streets, and friends laughing together.
+- Use dynamic transitions to show a group creating a trip, inviting friends, and collaborating instantly.
+- Show the app interface on a phone screen: creating a trip, adding participants, recording expenses, splitting costs, and viewing payment summaries.
+- Highlight media sharing with quick photo uploads, trip memory galleries, and push notifications.
+- Convey ease, trust, and connection through a warm, upbeat tone.
+
+Visual Style:
+- Bright, modern color palette with warm golds and soft blues.
+- Smooth, energetic motion graphics and clean UI overlays.
+- Friendly typography and subtle light flare effects.
+- Mix live-action-style travel footage with app UI screens and animated data flow.
+
+Voiceover Script:
+"Meet PuraTrip — the smarter way to plan group travel. Create trips, invite your friends, split expenses fairly, and capture every moment in one app. From trip planning to payments, PuraTrip keeps everyone in sync so you can spend less time managing and more time making memories. Download PuraTrip and travel together with confidence."
+
+Audio:
+- Upbeat, inspiring background music with a sense of adventure.
+- Light sound effects for taps, notifications, photo uploads, and transitions.
+
+Call to Action:
+- End with a strong CTA overlay: "PuraTrip — Plan together, pay together, travel together. Install now."
+- Include a final frame showing the app icon, website name, and a "Install as PWA" badge.
+
+Notes for Google Omni:
+- Emphasize the product as a Progressive Web App that works on mobile, tablet, and desktop.
+- Make sure the narration feels inclusive, easygoing, and helpful.
+- Keep the messaging focused on group coordination, shared expenses, real-time collaboration, and trip memories.
