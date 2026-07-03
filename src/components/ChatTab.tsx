@@ -30,6 +30,12 @@ interface MentionOption {
   mention: string;
 }
 
+interface RenderPart {
+  text: string;
+  type: 'text' | 'url' | 'mention';
+  display?: string;
+}
+
 const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [newMessage, setNewMessage] = useState('');
@@ -92,10 +98,19 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
     const afterAt = newMessage.substring(mentionStart);
     const spaceIndex = afterAt.indexOf(' ');
     const afterMention = spaceIndex !== -1 ? afterAt.substring(spaceIndex) : '';
-    const newText = beforeAt + '@' + option.mention + ' ' + afterMention;
+    const newText = beforeAt + '@' + option.display + ' ' + afterMention;
     setNewMessage(newText);
     setShowMentions(false);
     setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
+  const mentionExistsInMessage = (message: string, email: string) => {
+    const lowerMessage = message.toLowerCase();
+    const displayName = getUserName(email);
+    return (
+      lowerMessage.includes(`@${email.toLowerCase()}`) ||
+      lowerMessage.includes(`@${displayName.toLowerCase()}`)
+    );
   };
 
   const getMentionTargets = (message: string, candidateEmails: string[]) => {
@@ -104,7 +119,7 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
       return { hasEveryoneMention, mentionedUsers: candidateEmails };
     }
 
-    const mentionedUsers = candidateEmails.filter((email) => message.includes(`@${email}`));
+    const mentionedUsers = candidateEmails.filter((email) => mentionExistsInMessage(message, email));
     return { hasEveryoneMention, mentionedUsers };
   };
 
@@ -158,46 +173,89 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
     setNewMessage('');
   };
 
+  const findMentionAt = (text: string, startIndex: number) => {
+    const mentionCandidates = [
+      { marker: 'everyone', display: 'everyone' },
+      ...userEmails.flatMap((email) => {
+        const displayName = getUserName(email);
+        return [
+          { marker: email, display: displayName },
+          { marker: displayName, display: displayName },
+        ];
+      }),
+    ]
+      .filter((candidate, index, all) =>
+        candidate.marker &&
+        all.findIndex((item) => item.marker.toLowerCase() === candidate.marker.toLowerCase()) === index
+      )
+      .sort((a, b) => b.marker.length - a.marker.length);
+
+    const remaining = text.substring(startIndex + 1).toLowerCase();
+    for (const candidate of mentionCandidates) {
+      const marker = candidate.marker.toLowerCase();
+      if (!remaining.startsWith(marker)) continue;
+
+      const endIndex = startIndex + 1 + candidate.marker.length;
+      const nextChar = text[endIndex];
+      const hasBoundary = !nextChar || /[\s.,!?;:()[\]{}"']/u.test(nextChar);
+      if (hasBoundary) {
+        return {
+          endIndex,
+          display: candidate.display,
+        };
+      }
+    }
+
+    return null;
+  };
+
   const renderMessageText = (text: string) => {
     const urlRegex = /(https?:\/\/[^\s]+)/g;
-    const mentionRegex = /@([^@\s]+)/g;
-
-    const parts: { text: string; type: 'text' | 'url' | 'mention'; mention?: string }[] = [];
-
-    // Find all matches
-    const matches: { index: number; match: string; type: 'url' | 'mention'; mention?: string }[] = [];
-
-    let match;
+    const parts: RenderPart[] = [];
+    const urlMatches: { index: number; match: string }[] = [];
+    let match: RegExpExecArray | null;
     while ((match = urlRegex.exec(text)) !== null) {
-      matches.push({ index: match.index, match: match[0], type: 'url' });
-    }
-    urlRegex.lastIndex = 0;
-
-    while ((match = mentionRegex.exec(text)) !== null) {
-      matches.push({ index: match.index, match: match[0], type: 'mention', mention: match[1] });
+      urlMatches.push({ index: match.index, match: match[0] });
     }
 
-    matches.sort((a, b) => a.index - b.index);
-
-    let lastIndex = 0;
-    for (const m of matches) {
-      if (m.index > lastIndex) {
-        parts.push({ text: text.substring(lastIndex, m.index), type: 'text' });
+    let index = 0;
+    while (index < text.length) {
+      const urlMatch = urlMatches.find((item) => item.index === index);
+      if (urlMatch) {
+        parts.push({ text: urlMatch.match, type: 'url' });
+        index += urlMatch.match.length;
+        continue;
       }
-      parts.push({ text: m.match, type: m.type, mention: m.mention });
-      lastIndex = m.index + m.match.length;
-    }
 
-    if (lastIndex < text.length) {
-      parts.push({ text: text.substring(lastIndex), type: 'text' });
+      if (text[index] === '@') {
+        const mentionMatch = findMentionAt(text, index);
+        if (mentionMatch) {
+          parts.push({
+            text: text.substring(index, mentionMatch.endIndex),
+            type: 'mention',
+            display: mentionMatch.display,
+          });
+          index = mentionMatch.endIndex;
+          continue;
+        }
+      }
+
+      const nextUrlIndex = urlMatches.find((item) => item.index > index)?.index ?? text.length;
+      const nextAtIndex = text.indexOf('@', index + 1);
+      const nextSpecialIndex = Math.min(
+        nextUrlIndex,
+        nextAtIndex === -1 ? text.length : nextAtIndex
+      );
+      const endIndex = nextSpecialIndex > index ? nextSpecialIndex : index + 1;
+      parts.push({ text: text.substring(index, endIndex), type: 'text' });
+      index = endIndex;
     }
 
     return parts.map((part, index) => {
       if (part.type === 'url') {
         return <a key={index} href={part.text} target="_blank" rel="noopener noreferrer" style={{ color: '#1976d2', textDecoration: 'underline' }}>{part.text}</a>;
       } else if (part.type === 'mention') {
-        const display = part.mention === 'everyone' ? 'everyone' : getUserName(part.mention!);
-        return <span key={index} style={{ fontWeight: 'bold', color: '#1976d2' }}>@{display}</span>;
+        return <span key={index} style={{ fontWeight: 'bold', color: '#1976d2' }}>@{part.display}</span>;
       } else {
         return <span key={index}>{part.text}</span>;
       }
