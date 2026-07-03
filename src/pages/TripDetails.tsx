@@ -72,6 +72,13 @@ interface Photo {
   name?: string;
 }
 
+interface DownloadableMedia {
+  id: string;
+  url: string;
+  type: string;
+  name?: string;
+}
+
 const TripDetails: React.FC = () => {
   const navigate = useNavigate();
 
@@ -159,6 +166,12 @@ const TripDetails: React.FC = () => {
         }
       }
     }
+  };
+
+  const getUniqueTripUsers = (emails: Array<string | undefined | null>) => {
+    const tripUserSet = new Set(trip?.users || []);
+    return Array.from(new Set(emails.filter((email): email is string => Boolean(email))))
+      .filter((email) => tripUserSet.has(email));
   };
 
   // Eager one-time fetch to speed up cold loads (direct URL / refresh)
@@ -360,21 +373,34 @@ const TripDetails: React.FC = () => {
     }
   };
 
-  const handleBulkDownload = async () => {
+  const handleBulkDownload = async (selectedMedia?: DownloadableMedia[]) => {
+    const mediaById = new Map((selectedMedia && selectedMedia.length > 0 ? selectedMedia : photos).map((photo) => [photo.id, photo]));
     const entries = Array.from(selectedPhotos).map(photoId => {
-      const photo = photos.find(p => p.id === photoId);
+      const photo = mediaById.get(photoId);
       const filename = photo ? (photo.name || (photo.type === 'video' ? `trip-video-${photo.id}.mp4` : `trip-photo-${photo.id}.jpg`)) : `${photoId}`;
       return { url: photo?.url || '', filename };
     }).filter(e => e.url);
 
-    if (entries.length === 0) return;
+    if (entries.length === 0) {
+      try {
+        if (!UploadManager.hasActiveUploads()) {
+          (await import('react-toastify')).toast.warn('No downloadable media found for the selected items yet. Please try again in a moment.');
+        }
+      } catch {}
+      return;
+    }
+
+    if (entries.length < selectedPhotos.size) {
+      try {
+        if (!UploadManager.hasActiveUploads()) {
+          (await import('react-toastify')).toast.warn(`Preparing ${entries.length} of ${selectedPhotos.size} selected media files. Some items are still loading.`);
+        }
+      } catch {}
+    }
 
     try {
-      // try zipping and downloading as one file
       const { downloadAsZip } = await import('../utils/zipDownload');
-      // show a simple toast to the user (skip if uploads are active)
       try {
-        const UploadManager = (await import('../services/UploadManager')).UploadManager;
         if (!UploadManager.hasActiveUploads()) {
           (await import('react-toastify')).toast.info('Preparing zip file for download...');
         }
@@ -383,9 +409,8 @@ const TripDetails: React.FC = () => {
       await downloadAsZip(entries, `${trip?.name || 'trip-media'}.zip`);
     } catch (err) {
       console.error('Zip download failed, falling back to individual downloads', err);
-      // fallback to individual downloads
-      for (const e of entries) {
-        await handleDownload(e.url, e.filename);
+      for (const entry of entries) {
+        await handleDownload(entry.url, entry.filename);
       }
     }
 
@@ -719,7 +744,7 @@ const TripDetails: React.FC = () => {
     if (!user) return;
 
     const amount = parseFloat(expenseAmount);
-    const recipients = trip.users ? [...trip.users] : [];
+    const recipients = getUniqueTripUsers([expensePaidBy, ...expenseSplitWith]);
     if (editingExpense) {
       // Edit existing
       await updateDoc(doc(db, 'trips', tripId, 'expenses', editingExpense.id), {
@@ -809,7 +834,7 @@ const TripDetails: React.FC = () => {
     if (!user) return;
 
     const amount = parseFloat(paymentAmount);
-    const recipients = trip.users ? [...trip.users] : [];
+    const recipients = getUniqueTripUsers([paymentFromUser, paymentToUser]);
 
     if (editingPayment) {
       // update existing payment

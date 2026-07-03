@@ -98,18 +98,25 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
     setTimeout(() => inputRef.current?.focus(), 0);
   };
 
+  const getMentionTargets = (message: string, candidateEmails: string[]) => {
+    const hasEveryoneMention = /(^|\s)@everyone(?=\s|$)/i.test(message);
+    if (hasEveryoneMention) {
+      return { hasEveryoneMention, mentionedUsers: candidateEmails };
+    }
+
+    const mentionedUsers = candidateEmails.filter((email) => message.includes(`@${email}`));
+    return { hasEveryoneMention, mentionedUsers };
+  };
+
   const sendMessage = async () => {
     if (!newMessage.trim()) return;
 
     const currentUserEmail = auth.currentUser?.email;
     if (!currentUserEmail) return;
 
-    const mentions = [];
-    const mentionRegex = /@([^@\s]+)/g;
-    let match;
-    while ((match = mentionRegex.exec(newMessage)) !== null) {
-      mentions.push(match[1]);
-    }
+    const otherUsers = Object.keys(users).filter(email => email !== currentUserEmail);
+    const { hasEveryoneMention, mentionedUsers } = getMentionTargets(newMessage, otherUsers);
+    const mentions = hasEveryoneMention ? ['everyone'] : mentionedUsers;
 
     await addDoc(collection(db, 'trips', tripId, 'messages'), {
       text: newMessage,
@@ -118,19 +125,16 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
       mentions,
     });
 
-    // Get all trip participants except current user
-    const otherUsers = Object.keys(users).filter(email => email !== currentUserEmail);
-
-    // Create notifications for other users
+    // Create notifications for everyone on normal messages, only mentioned people on direct mentions,
+    // and everyone on @everyone.
     const notificationPromises = [];
-    const mentionedUsers = mentions.filter(m => m !== 'everyone' && otherUsers.includes(m));
+    const notifyUsers = hasEveryoneMention || mentionedUsers.length === 0 ? otherUsers : mentionedUsers;
 
-    // Determine notification type and message for each user
-    for (const userEmail of otherUsers) {
-      const isMentioned = mentionedUsers.includes(userEmail) || mentions.includes('everyone');
+    for (const userEmail of notifyUsers) {
+      const isMentioned = hasEveryoneMention || mentionedUsers.includes(userEmail);
       const notificationType = isMentioned ? 'chat_mention' : 'chat_message';
       const title = isMentioned ? 'You were mentioned in chat' : 'New message in chat';
-      const mentionText = mentions.includes('everyone') ? ' (@everyone)' : '';
+      const mentionText = hasEveryoneMention ? ' (@everyone)' : '';
       
       notificationPromises.push(
         createNotification(

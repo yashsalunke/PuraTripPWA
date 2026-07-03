@@ -153,6 +153,10 @@ async function sendNotificationToUsers(userEmails, title, body, data = {}) {
   }
 }
 
+function uniqueEmails(emails) {
+  return Array.from(new Set((emails || []).filter(Boolean)));
+}
+
 // Send an email whenever an in-app notification document is created
 exports.emailNotificationCreated = functions.firestore
   .document('notifications/{notificationId}')
@@ -224,8 +228,9 @@ exports.notifyExpenseAdded = functions.firestore
       return;
     }
 
-    // Get all users in the trip except the one who added the expense
-    const notifyUsers = tripData.users.filter(email => email !== expenseData.paidBy);
+    // Notify only users involved in this expense: payer and split participants.
+    const involvedUsers = uniqueEmails([expenseData.paidBy, ...(expenseData.splitWith || [])]);
+    const notifyUsers = involvedUsers.filter(email => email !== expenseData.paidBy);
 
     const title = 'New Expense Added';
     const body = `${expenseData.paidBy} added a $${expenseData.amount} expense: ${expenseData.description}`;
@@ -256,8 +261,9 @@ exports.notifyExpenseUpdated = functions.firestore
 
     if (!tripData) return;
 
-    // Get all users in the trip except the one who updated the expense
-    const notifyUsers = tripData.users.filter(email => email !== newData.paidBy);
+    // Notify only users involved in this expense: payer and split participants.
+    const involvedUsers = uniqueEmails([newData.paidBy, ...(newData.splitWith || [])]);
+    const notifyUsers = involvedUsers.filter(email => email !== newData.paidBy);
 
     const title = 'Expense Updated';
     const body = `${newData.paidBy} updated expense: ${newData.description} ($${newData.amount})`;
@@ -398,8 +404,8 @@ exports.notifyPaymentMade = functions.firestore
 
     if (!tripData) return;
 
-    // Notify the recipient that their debt was settled
-    const notifyUsers = [paymentData.toUser];
+    // Notify only users involved in this payment.
+    const notifyUsers = uniqueEmails([paymentData.fromUser, paymentData.toUser]);
     const title = 'Debt Settled';
     const body = `${paymentData.fromUser} paid you $${paymentData.amount}`;
 

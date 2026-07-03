@@ -2,6 +2,28 @@ import { UploadManager } from '../services/UploadManager';
 
 type FileEntry = { url: string; filename: string };
 
+function uniquifyFilenames(entries: FileEntry[]) {
+  const seen = new Map<string, number>();
+
+  return entries.map((entry) => {
+    const rawName = entry.filename || 'media';
+    const count = seen.get(rawName) || 0;
+    seen.set(rawName, count + 1);
+
+    if (count === 0) {
+      return entry;
+    }
+
+    const dotIndex = rawName.lastIndexOf('.');
+    const hasExtension = dotIndex > 0 && dotIndex < rawName.length - 1;
+    const filename = hasExtension
+      ? `${rawName.slice(0, dotIndex)} (${count + 1})${rawName.slice(dotIndex)}`
+      : `${rawName} (${count + 1})`;
+
+    return { ...entry, filename };
+  });
+}
+
 // Simple limited concurrency fetch helper with retries and basic HTML/error detection
 async function fetchWithConcurrency(entries: FileEntry[], concurrency = 4, onProgress?: (done: number, total: number) => void) {
   const results: Array<{ entry: FileEntry; data?: ArrayBuffer; error?: { message: string; status?: number; url?: string; isHtml?: boolean } }> = [];
@@ -132,6 +154,7 @@ async function fetchWithConcurrency(entries: FileEntry[], concurrency = 4, onPro
 
 export async function downloadAsZip(entries: FileEntry[], zipName = 'media.zip', onProgress?: (done: number, total: number) => void) {
   if (!entries || entries.length === 0) return;
+  const uniqueEntries = uniquifyFilenames(entries);
 
   // dynamic import to avoid compile-time missing types and keep bundle small when not used
   const JSZipModule = await import('jszip');
@@ -140,7 +163,7 @@ export async function downloadAsZip(entries: FileEntry[], zipName = 'media.zip',
   const jszip = new JSZip();
 
   // Fetch all files (limited concurrency) and add to zip
-  const fetched = await fetchWithConcurrency(entries, 4, onProgress);
+  const fetched = await fetchWithConcurrency(uniqueEntries, 4, onProgress);
 
   let failed = 0;
   fetched.forEach((r) => {

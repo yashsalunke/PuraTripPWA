@@ -29,7 +29,7 @@ interface MediaTabProps {
   onToggleSelectionMode: () => void;
   onSelectAll: (visibleIds?: string[]) => void;
   onPhotoSelect: (photoId: string) => void;
-  onBulkDownload: () => void;
+  onBulkDownload: (selectedMedia?: Photo[]) => void;
   onSort: (sortType: 'date' | 'size' | 'uploadedBy') => void;
   onGroup: (groupType: 'date' | 'uploadedBy') => void;
   onClearSortAndGroup: () => void;
@@ -111,7 +111,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
   // Fetch all pages (used when sorting or grouping to ensure operations run across whole collection)
   const fetchAllPages = useCallback(async () => {
     if (!tripId) return [];
-    if (isFetchingAllRef.current) return allPhotos ?? dedupePhotos(photos);
+    if (isFetchingAllRef.current) return dedupePhotos([...(allPhotos ?? []), ...photos, ...pagedPhotos]);
     isFetchingAllRef.current = true;
     setLoadingAll(true);
     const runId = ++fetchAllRunIdRef.current;
@@ -156,7 +156,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
       isFetchingAllRef.current = false;
       setLoadingAll(false);
     }
-  }, [tripId, sortBy, sortOrder, groupBy, allPhotos, photos, dedupePhotos]);
+  }, [tripId, sortBy, sortOrder, groupBy, allPhotos, photos, pagedPhotos, dedupePhotos]);
 
   // Initialize first page and watch for new top-level items
   useEffect(() => {
@@ -282,14 +282,23 @@ const MediaTab: React.FC<MediaTabProps> = ({
     return Array.from(new Set(ids));
   };
 
+  const getKnownPhotos = () => {
+    return dedupePhotos([...(allPhotos ?? []), ...photos, ...pagedPhotos]);
+  };
+
   const getKnownAllIds = () => {
-    const source = allPhotos ?? photos;
-    return dedupePhotos(source).map((photo) => photo.id);
+    return getKnownPhotos().map((photo) => photo.id);
+  };
+
+  const getSelectedMedia = () => {
+    const mediaById = new Map(getKnownPhotos().map((photo) => [photo.id, photo]));
+    return Array.from(selectedPhotos)
+      .map((photoId) => mediaById.get(photoId))
+      .filter((photo): photo is Photo => Boolean(photo));
   };
 
   const handleSelectAllMedia = async () => {
-    const knownAllIds = getKnownAllIds();
-    const allIds = knownAllIds.length > 0 ? knownAllIds : (await fetchAllPages()).map((photo) => photo.id);
+    const allIds = (await fetchAllPages()).map((photo) => photo.id);
     onSelectAll(Array.from(new Set(allIds)));
   };
 
@@ -337,10 +346,11 @@ const MediaTab: React.FC<MediaTabProps> = ({
             <Button
               variant="contained"
               startIcon={<DownloadIcon />}
-              onClick={onBulkDownload}
+              onClick={() => onBulkDownload(getSelectedMedia())}
               size="small"
+              disabled={getSelectedMedia().length === 0}
             >
-              Download Selected ({selectedPhotos.size})
+              Download Selected ({getSelectedMedia().length})
             </Button>
           )}
 
