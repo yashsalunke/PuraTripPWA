@@ -5,6 +5,7 @@ import { Send as SendIcon } from '@mui/icons-material';
 import { collection, addDoc, onSnapshot, query, orderBy, Timestamp } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { createNotification } from '../utils/notificationManager';
+import { formatUserNameEmail } from '../utils/userDisplay';
 
 interface Message {
   id: string;
@@ -47,6 +48,7 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const userEmails = Object.keys(users);
+  const getUserLabel = (email: string) => formatUserNameEmail(email, getUserName);
   const mentionOpts: MentionOption[] = [
     { display: 'everyone', mention: 'everyone' },
     ...userEmails.map(email => ({ display: getUserName(email), mention: email })).sort((a, b) => a.display.localeCompare(b.display))
@@ -157,7 +159,7 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
           tripId,
           notificationType,
           title,
-          `${getUserName(currentUserEmail)} ${isMentioned ? 'mentioned you' : 'sent a message'}${mentionText}: "${newMessage.length > 50 ? newMessage.substring(0, 50) + '...' : newMessage}"`,
+          `${getUserLabel(currentUserEmail)} ${isMentioned ? 'mentioned you' : 'sent a message'}${mentionText}: "${newMessage.length > 50 ? newMessage.substring(0, 50) + '...' : newMessage}"`,
           { relatedUser: currentUserEmail }
         )
       );

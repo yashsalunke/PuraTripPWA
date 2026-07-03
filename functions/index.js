@@ -157,6 +157,38 @@ function uniqueEmails(emails) {
   return Array.from(new Set((emails || []).filter(Boolean)));
 }
 
+async function getUserLabel(email) {
+  if (!email) {
+    return 'Someone';
+  }
+
+  try {
+    const usersSnapshot = await admin.firestore()
+      .collection('users')
+      .where('email', '==', email)
+      .limit(1)
+      .get();
+
+    if (!usersSnapshot.empty) {
+      const userData = usersSnapshot.docs[0].data() || {};
+      const name = userData.name || userData.displayName || email;
+      return name && name !== email ? `${name} (${email})` : email;
+    }
+  } catch (error) {
+    console.warn('Failed to fetch user label', email, error);
+  }
+
+  return email;
+}
+
+async function getUserLabels(emails) {
+  const labels = {};
+  await Promise.all(uniqueEmails(emails).map(async (email) => {
+    labels[email] = await getUserLabel(email);
+  }));
+  return labels;
+}
+
 // Send an email whenever an in-app notification document is created
 exports.emailNotificationCreated = functions.firestore
   .document('notifications/{notificationId}')
@@ -232,8 +264,9 @@ exports.notifyExpenseAdded = functions.firestore
     const involvedUsers = uniqueEmails([expenseData.paidBy, ...(expenseData.splitWith || [])]);
     const notifyUsers = involvedUsers.filter(email => email !== expenseData.paidBy);
 
+    const labels = await getUserLabels(involvedUsers);
     const title = 'New Expense Added';
-    const body = `${expenseData.paidBy} added a $${expenseData.amount} expense: ${expenseData.description}`;
+    const body = `${labels[expenseData.paidBy] || expenseData.paidBy} added a $${expenseData.amount} expense: ${expenseData.description}`;
 
     await sendNotificationToUsers(notifyUsers, title, body, {
       type: 'expense_added',
@@ -265,8 +298,9 @@ exports.notifyExpenseUpdated = functions.firestore
     const involvedUsers = uniqueEmails([newData.paidBy, ...(newData.splitWith || [])]);
     const notifyUsers = involvedUsers.filter(email => email !== newData.paidBy);
 
+    const labels = await getUserLabels(involvedUsers);
     const title = 'Expense Updated';
-    const body = `${newData.paidBy} updated expense: ${newData.description} ($${newData.amount})`;
+    const body = `${labels[newData.paidBy] || newData.paidBy} updated expense: ${newData.description} ($${newData.amount})`;
 
     await sendNotificationToUsers(notifyUsers, title, body, {
       type: 'expense_updated',
@@ -299,8 +333,9 @@ exports.notifyPhotoAdded = functions.firestore
     // Get all users in the trip except the one who uploaded the photo
     const notifyUsers = tripData.users.filter(email => email !== photoData.uploadedBy);
 
+    const uploaderLabel = await getUserLabel(photoData.uploadedBy);
     const title = 'New Photo Added';
-    const body = `${photoData.uploadedBy} added a new photo to ${tripData.name}`;
+    const body = `${uploaderLabel} added a new photo to ${tripData.name}`;
 
     await sendNotificationToUsers(notifyUsers, title, body, {
       type: 'photo_added',
@@ -372,8 +407,10 @@ exports.notifyUserAddedToTrip = functions.firestore
 
     // Notify existing users about new member
     const existingUsers = oldUsers;
+    const labels = await getUserLabels(addedUsers);
+    const addedUserLabels = addedUsers.map(email => labels[email] || email).join(', ');
     const title = 'New Member Joined';
-    const body = `${addedUsers.join(', ')} joined ${newData.name}`;
+    const body = `${addedUserLabels} joined ${newData.name}`;
 
     await sendNotificationToUsers(existingUsers, title, body, {
       type: 'user_joined',
@@ -406,8 +443,9 @@ exports.notifyPaymentMade = functions.firestore
 
     // Notify only users involved in this payment.
     const notifyUsers = uniqueEmails([paymentData.fromUser, paymentData.toUser]);
+    const labels = await getUserLabels(notifyUsers);
     const title = 'Debt Settled';
-    const body = `${paymentData.fromUser} paid you $${paymentData.amount}`;
+    const body = `${labels[paymentData.fromUser] || paymentData.fromUser} paid ${labels[paymentData.toUser] || paymentData.toUser} $${paymentData.amount}`;
 
     await sendNotificationToUsers(notifyUsers, title, body, {
       type: 'debt_settled',

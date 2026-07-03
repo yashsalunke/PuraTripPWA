@@ -7,6 +7,7 @@ import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
 import { createNotification } from '../utils/notificationManager';
 import { db, auth } from '../firebase/config';
 import { onAuthStateChanged, type User } from 'firebase/auth';
+import { formatAuthUserNameEmail } from '../utils/userDisplay';
 
 
 interface Trip {
@@ -63,6 +64,7 @@ const Invite: React.FC = () => {
 
         // Notify existing trip members that a new user joined
         try {
+          const joinedUser = formatAuthUserNameEmail(user);
           for (const memberEmail of trip.users || []) {
             if (memberEmail !== user.email) {
               await createNotification(
@@ -70,7 +72,7 @@ const Invite: React.FC = () => {
                 trip.id,
                 'user_joined_trip',
                 'New Member Joined',
-                `${user.email} joined ${trip.name}`
+                `${joinedUser} joined ${trip.name}`
               );
             }
           }

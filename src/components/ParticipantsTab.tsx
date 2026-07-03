@@ -34,9 +34,12 @@ const ParticipantsTab: React.FC<ParticipantsTabProps> = ({
           <Grow in={true} style={{ transformOrigin: '0 0 0' }} timeout={300 + index * 100} key={email}>
             <Card elevation={3} sx={{ borderRadius: 3, transition: 'all 0.3s ease', '&:hover': { elevation: 6, transform: 'translateY(-2px)' } }}>
               <CardContent sx={{ p: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
                   <Avatar sx={{ mr: 3, bgcolor: 'secondary.main', width: 48, height: 48 }}>{getUserName(email)[0].toUpperCase()}</Avatar>
-                  <Typography variant="h6" sx={{ fontWeight: 500 }}>{getUserName(email)}</Typography>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="h6" sx={{ fontWeight: 500, wordBreak: 'break-word' }}>{getUserName(email)}</Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ wordBreak: 'break-all' }}>{email}</Typography>
+                  </Box>
                 </Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   {email === trip.createdBy ? (

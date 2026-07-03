@@ -25,6 +25,7 @@ import { UploadManager } from '../services/UploadManager';
 // Utils
 import { calculateBalances, calculateSettlementSuggestions } from '../utils/tripUtils';
 import { createNotification } from '../utils/notificationManager';
+import { formatUserNameEmail } from '../utils/userDisplay';
 
 interface User {
   email: string;
@@ -134,6 +135,7 @@ const TripDetails: React.FC = () => {
   const [paymentMethodError, setPaymentMethodError] = useState('');
 
   const getUserName = (email: string) => users[email]?.name || email;
+  const getUserLabel = (email: string) => formatUserNameEmail(email, getUserName);
 
   // Create a filtered users object containing only trip participants
   const tripUsers = trip?.users ? trip.users.reduce((acc, email) => {
@@ -486,7 +488,7 @@ const TripDetails: React.FC = () => {
         recipients,
         'payment_deleted',
         'Payment Deleted',
-        `${getUserName(payment.fromUser)} deleted a payment of $${payment.amount.toFixed(2)}`
+        `${getUserLabel(payment.fromUser)} deleted a payment of $${payment.amount.toFixed(2)}`
       );
     }
 
@@ -548,7 +550,7 @@ const TripDetails: React.FC = () => {
         recipients,
         'planner_updated',
         'Trip Plan Updated',
-        `${auth.currentUser?.email?.split('@')[0] || 'A user'} updated the trip plan`
+        `${formatUserNameEmail(auth.currentUser?.email, getUserName)} updated the trip plan`
       );
 
       setPlannerContent(html);
@@ -610,7 +612,7 @@ const TripDetails: React.FC = () => {
         trip.users.filter(u => u !== email),
         'user_removed_from_trip',
         'Member Removed',
-        `${getUserName(email)} was removed from the trip`
+        `${getUserLabel(email)} was removed from the trip`
       );
     } catch (err) {
       console.error(err);
@@ -643,7 +645,7 @@ const TripDetails: React.FC = () => {
         trip.users.filter(u => u !== currentUserEmail),
         'user_removed_from_trip',
         'Member Left',
-        `${getUserName(currentUserEmail)} left the trip`
+        `${getUserLabel(currentUserEmail)} left the trip`
       );
       // Navigate back to home page after leaving
       navigate('/');
@@ -760,7 +762,7 @@ const TripDetails: React.FC = () => {
         recipients,
         'expense_updated',
         'Expense Updated',
-        `${getUserName(expensePaidBy)} updated expense: ${expenseDesc} ($${amount.toFixed(2)})`
+        `${getUserLabel(expensePaidBy)} updated expense: ${expenseDesc} ($${amount.toFixed(2)})`
       );
     } else {
       // Add new
@@ -778,7 +780,7 @@ const TripDetails: React.FC = () => {
         recipients,
         'expense_added',
         'New Expense Added',
-        `${getUserName(expensePaidBy)} added expense: ${expenseDesc} ($${amount.toFixed(2)})`
+        `${getUserLabel(expensePaidBy)} added expense: ${expenseDesc} ($${amount.toFixed(2)})`
       );
     }
 
@@ -817,7 +819,7 @@ const TripDetails: React.FC = () => {
       recipients,
       'expense_deleted',
       'Expense Deleted',
-      `${getUserName(expense.paidBy)} deleted expense: ${expense.description} ($${expense.amount.toFixed(2)})`
+      `${getUserLabel(expense.paidBy)} deleted expense: ${expense.description} ($${expense.amount.toFixed(2)})`
     );
 
     // Update counts (handled by Cloud Function)
@@ -850,7 +852,7 @@ const TripDetails: React.FC = () => {
         recipients,
         'payment_updated',
         'Payment Updated',
-        `${getUserName(paymentFromUser)} updated a payment: $${amount.toFixed(2)}`
+        `${getUserLabel(paymentFromUser)} updated a payment: $${amount.toFixed(2)}`
       );
     } else {
       await addDoc(collection(db, 'trips', tripId, 'payments'), {
@@ -865,7 +867,7 @@ const TripDetails: React.FC = () => {
         recipients,
         'payment_added',
         'Payment Added',
-        `${getUserName(paymentFromUser)} paid ${getUserName(paymentToUser)} $${amount.toFixed(2)}`
+        `${getUserLabel(paymentFromUser)} paid ${getUserLabel(paymentToUser)} $${amount.toFixed(2)}`
       );
     }
 
