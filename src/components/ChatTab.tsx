@@ -211,7 +211,7 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
     return null;
   };
 
-  const renderMessageText = (text: string) => {
+  const renderMessageText = (text: string, isCurrentUser: boolean) => {
     const urlRegex = /(https?:\/\/[^\s]+)/g;
     const parts: RenderPart[] = [];
     const urlMatches: { index: number; match: string }[] = [];
@@ -255,9 +255,36 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
 
     return parts.map((part, index) => {
       if (part.type === 'url') {
-        return <a key={index} href={part.text} target="_blank" rel="noopener noreferrer" style={{ color: '#1976d2', textDecoration: 'underline' }}>{part.text}</a>;
+        return (
+          <a
+            key={index}
+            href={part.text}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              color: isCurrentUser ? 'inherit' : '#1976d2',
+              fontWeight: isCurrentUser ? 700 : undefined,
+              textDecoration: 'underline',
+            }}
+          >
+            {part.text}
+          </a>
+        );
       } else if (part.type === 'mention') {
-        return <span key={index} style={{ fontWeight: 'bold', color: '#1976d2' }}>@{part.display}</span>;
+        return (
+          <span
+            key={index}
+            style={{
+              fontWeight: 'bold',
+              color: isCurrentUser ? 'inherit' : '#1976d2',
+              backgroundColor: isCurrentUser ? 'rgba(255,255,255,0.18)' : 'rgba(25,118,210,0.1)',
+              borderRadius: 4,
+              padding: '0 3px',
+            }}
+          >
+            @{part.display}
+          </span>
+        );
       } else {
         return <span key={index}>{part.text}</span>;
       }
@@ -311,7 +338,7 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
                               {getUserName(msg.sender)}
                             </Typography>
                             <Typography variant="body1" sx={{ wordBreak: 'break-word' }}>
-                              {renderMessageText(msg.text)}
+                              {renderMessageText(msg.text, isCurrentUser)}
                             </Typography>
                             <Typography variant="caption" sx={{ color: isCurrentUser ? 'rgba(255,255,255,0.75)' : 'text.secondary' }}>
                               {msg.timestamp.toDate().toLocaleString()}
