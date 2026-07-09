@@ -888,7 +888,7 @@ const TripDetails: React.FC = () => {
 
   return (
     <>
-      <Box sx={{ flexGrow: 100, backgroundColor: 'background.default', height: '100%' }}>
+      <Box sx={{ minHeight: '100%', backgroundColor: 'background.default' }}>
       <TripHeader
         tripId={tripId}
         tripName={trip.name}
@@ -899,9 +899,6 @@ const TripDetails: React.FC = () => {
         onMenuClose={handleMenuClose}
         tripCreatedBy={trip.createdBy}
       />
-
-      {/* Spacer for fixed AppBar */}
-      <Box sx={{ height: 64 }} />
 
       <Menu anchorEl={expenseMenuAnchor} open={Boolean(expenseMenuAnchor)} onClose={() => setExpenseMenuAnchor(null)}>
         <MenuItem onClick={() => { handleEditExpense(expenseMenuExpense!); setExpenseMenuAnchor(null); }}>
@@ -921,16 +918,36 @@ const TripDetails: React.FC = () => {
         </MenuItem>
       </Menu>
 
-      {/* Content container with padding */}
-      <Box sx={{ px: { xs: 2, md: 4 }, py: 3 }}>
+      <Box sx={{ px: { xs: 2, md: 4 }, py: { xs: 2, md: 3 }, maxWidth: 1440, mx: 'auto' }}>
         <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
-          <Tabs value={tabValue} onChange={(_, newValue) => setTabValue(newValue)} sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}>
-          <Tab icon={<AttachMoneyIcon />} label="Finances" />
-          <Tab icon={<PermMediaIcon />} label="Media" />
-          <Tab icon={<PeopleIcon />} label="Participants" />
-          <Tab icon={<EditIcon />} label="Planner" />
-          <Tab icon={<ChatIcon />} label="Chat" />
-        </Tabs>
+          <Box
+            sx={{
+              bgcolor: 'background.paper',
+              border: 1,
+              borderColor: 'divider',
+              borderRadius: 2,
+              mb: 3,
+              px: 1,
+            }}
+          >
+            <Tabs
+              value={tabValue}
+              onChange={(_, newValue) => setTabValue(newValue)}
+              variant="scrollable"
+              scrollButtons="auto"
+              allowScrollButtonsMobile
+              sx={{
+                minHeight: 56,
+                '& .MuiTabs-indicator': { height: 3, borderRadius: 3 },
+              }}
+            >
+              <Tab icon={<AttachMoneyIcon />} iconPosition="start" label="Finances" />
+              <Tab icon={<PermMediaIcon />} iconPosition="start" label="Media" />
+              <Tab icon={<PeopleIcon />} iconPosition="start" label="People" />
+              <Tab icon={<EditIcon />} iconPosition="start" label="Planner" />
+              <Tab icon={<ChatIcon />} iconPosition="start" label="Chat" />
+            </Tabs>
+          </Box>
 
         {tabValue === 0 && (
           <FinancesTab

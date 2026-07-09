@@ -32,28 +32,38 @@ const getTheme = (mode: 'light' | 'dark') => createTheme({
   palette: {
     mode,
     primary: {
-      main: '#71b3e9',
-      light: '#64B5F6',
-      dark: '#80afde',
+      main: '#2563EB',
+      light: '#60A5FA',
+      dark: '#1D4ED8',
     },
     secondary: {
-      main: mode === 'dark' ? '#FFB74D' : '#FF6F00',
-      light: mode === 'dark' ? '#FFF8E1' : '#FFA726',
-      dark: mode === 'dark' ? '#FF9800' : '#E65100',
+      main: mode === 'dark' ? '#FBBF24' : '#0F766E',
+      light: mode === 'dark' ? '#FDE68A' : '#5EEAD4',
+      dark: mode === 'dark' ? '#D97706' : '#0F5F59',
     },
     background: {
-      default: mode === 'dark' ? '#121212' : '#fafafa',
-      paper: mode === 'dark' ? '#1e1e1e' : '#ffffff',
+      default: mode === 'dark' ? '#0F172A' : '#F4F7FB',
+      paper: mode === 'dark' ? '#111827' : '#FFFFFF',
     },
     text: {
-      primary: mode === 'dark' ? '#64B5F6' : '#1976D2',
-      secondary: mode === 'dark' ? '#90CAF9' : '#42A5F5',
+      primary: mode === 'dark' ? '#E5E7EB' : '#172033',
+      secondary: mode === 'dark' ? '#A7B0C0' : '#64748B',
     },
-    divider: mode === 'dark' ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.12)',
+    divider: mode === 'dark' ? 'rgba(255, 255, 255, 0.10)' : '#E2E8F0',
   },
   typography: {
-    fontFamily: '"Roboto", "Helvetica", "Arial", sans-serif',
+    fontFamily: '"Inter", "Roboto", "Helvetica", "Arial", sans-serif',
+    button: {
+      textTransform: 'none',
+      fontWeight: 700,
+    },
     h4: {
+      fontWeight: 700,
+    },
+    h5: {
+      fontWeight: 700,
+    },
+    h6: {
       fontWeight: 700,
     },
   },
@@ -62,19 +72,23 @@ const getTheme = (mode: 'light' | 'dark') => createTheme({
   },
   components: {
     MuiButton: {
+      defaultProps: {
+        disableElevation: true,
+      },
       styleOverrides: {
         root: {
-          textTransform: 'none',
           fontWeight: 600,
+          borderRadius: 8,
         },
       },
     },
     MuiCard: {
       styleOverrides: {
         root: {
-          boxShadow: mode === 'dark' 
-            ? '0 4px 6px rgba(0, 0, 0, 0.3)' 
-            : '0 4px 6px rgba(0, 0, 0, 0.1)',
+          border: mode === 'dark' ? '1px solid rgba(255,255,255,0.08)' : '1px solid #E2E8F0',
+          boxShadow: mode === 'dark'
+            ? '0 18px 40px rgba(0, 0, 0, 0.35)'
+            : '0 18px 40px rgba(15, 23, 42, 0.08)',
         },
       },
     },
@@ -82,6 +96,26 @@ const getTheme = (mode: 'light' | 'dark') => createTheme({
       styleOverrides: {
         root: {
           backgroundImage: 'none',
+        },
+      },
+    },
+    MuiTextField: {
+      defaultProps: {
+        variant: 'outlined',
+      },
+    },
+    MuiChip: {
+      styleOverrides: {
+        root: {
+          fontWeight: 700,
+        },
+      },
+    },
+    MuiTab: {
+      styleOverrides: {
+        root: {
+          minHeight: 52,
+          fontWeight: 700,
         },
       },
     },
@@ -127,7 +161,7 @@ function App() {
       />
       <DataCacheProvider>
       {/*<UploadProgressPanel />*/}
-      <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }}>
         <Box sx={{ flexGrow: 1 }}>
           <Router>
             <Suspense fallback={<LoadingFallback />}>

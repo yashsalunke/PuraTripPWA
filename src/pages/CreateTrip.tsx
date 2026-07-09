@@ -1,7 +1,7 @@
 // src/pages/CreateTrip.tsx
 import React, { useState, useEffect } from 'react';
-import { Container, Typography, TextField, Button, Box, Chip, Paper, Avatar } from '@mui/material';
-import { Add as AddIcon, Delete as DeleteIcon, GroupAdd as GroupAddIcon, TripOrigin as TripIcon } from '@mui/icons-material';
+import { Container, Typography, TextField, Button, Box, Chip, Card, CardContent, Avatar, Stack } from '@mui/material';
+import { Add as AddIcon, Delete as DeleteIcon, GroupAdd as GroupAddIcon, TripOrigin as TripIcon, ArrowBack as ArrowBackIcon } from '@mui/icons-material';
 import { collection, addDoc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
@@ -48,22 +48,22 @@ const CreateTrip: React.FC = () => {
 
   const handleAddEmail = () => {
     setEmailError('');
-    
+
     if (!newEmail.trim()) {
       setEmailError('Email address is required');
       return;
     }
-    
+
     if (!validateEmail(newEmail)) {
       setEmailError('Please enter a valid email address');
       return;
     }
-    
+
     if (userEmails.includes(newEmail)) {
       setEmailError('This email is already added');
       return;
     }
-    
+
     setUserEmails([...userEmails, newEmail]);
     setNewEmail('');
   };
@@ -76,15 +76,11 @@ const CreateTrip: React.FC = () => {
     e.preventDefault();
     setTripNameError('');
     setEmailError('');
-    
-    let hasErrors = false;
-    
+
     if (!validateTripName(tripName)) {
       setTripNameError('Trip name must be at least 2 characters long');
-      hasErrors = true;
+      return;
     }
-    
-    if (hasErrors) return;
 
     const user = auth.currentUser;
     if (!user) return;
@@ -103,100 +99,105 @@ const CreateTrip: React.FC = () => {
       });
       navigate('/');
     } catch (error) {
-      // Error creating trip
       console.error('Error creating trip: ', error);
     }
   };
 
   return (
-    <Box sx={{ flexGrow: 1, backgroundColor: '#f5f5f5', height: '100%' }}>
+    <Box sx={{ minHeight: '100%', bgcolor: 'background.default' }}>
       <Header />
-      <Container maxWidth="md" sx={{ py: 4 }}>
-        <Paper elevation={3} sx={{ p: 4, borderRadius: 2 }}>
-          <Box display="flex" alignItems="center" mb={3}>
-            <Avatar sx={{ mr: 2, bgcolor: 'primary.main' }}>
-              <TripIcon />
-            </Avatar>
-            <Typography variant="h4" component="h1" sx={{ fontWeight: 'bold' }}>
-              Create New Trip
-            </Typography>
-          </Box>
-          <Box component="form" onSubmit={handleSubmit}>
-            <TextField
-              fullWidth
-              label="Trip Name"
-              value={tripName}
-              onChange={(e) => {
-                setTripName(e.target.value);
-                if (tripNameError) setTripNameError('');
-              }}
-              margin="normal"
-              required
-              variant="outlined"
-              sx={{ mb: 3 }}
-              error={!!tripNameError}
-              helperText={tripNameError}
-            />
-            <Typography variant="h6" gutterBottom sx={{ display: 'flex', alignItems: 'center' }}>
-              <GroupAddIcon sx={{ mr: 1 }} />
-              Invite Members (Optional)
-            </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              You can invite friends later by sharing the trip link
-            </Typography>
-            <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
+      <Container maxWidth="md" sx={{ py: { xs: 3, md: 5 } }}>
+        <Button startIcon={<ArrowBackIcon />} color="inherit" onClick={() => navigate('/')} sx={{ mb: 2 }}>
+          Back to trips
+        </Button>
+
+        <Card>
+          <CardContent sx={{ p: { xs: 3, md: 4 } }}>
+            <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 3 }}>
+              <Avatar sx={{ bgcolor: 'primary.main', width: 56, height: 56 }}>
+                <TripIcon />
+              </Avatar>
+              <Box>
+                <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
+                  New Trip
+                </Typography>
+                <Typography variant="h4" component="h1">
+                  Create a Trip
+                </Typography>
+              </Box>
+            </Stack>
+
+            <Box component="form" onSubmit={handleSubmit}>
               <TextField
                 fullWidth
-                label="Email Address"
-                value={newEmail}
+                label="Trip name"
+                value={tripName}
                 onChange={(e) => {
-                  setNewEmail(e.target.value);
-                  if (emailError) setEmailError('');
+                  setTripName(e.target.value);
+                  if (tripNameError) setTripNameError('');
                 }}
-                variant="outlined"
-                type="email"
-                error={!!emailError}
-                helperText={emailError}
+                margin="normal"
+                required
+                error={!!tripNameError}
+                helperText={tripNameError || 'Give your group a clear name, like Goa Weekend or Europe 2026.'}
               />
-              <Button
-                variant="contained"
-                onClick={handleAddEmail}
-                startIcon={<AddIcon />}
-                sx={{ minWidth: 'auto' }}
-              >
-                Add
+
+              <Box sx={{ mt: 3, mb: 2 }}>
+                <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <GroupAddIcon color="primary" />
+                  Invite Members
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Optional for now. You can also share an invite link after the trip is created.
+                </Typography>
+              </Box>
+
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }}>
+                <TextField
+                  fullWidth
+                  label="Email address"
+                  value={newEmail}
+                  onChange={(e) => {
+                    setNewEmail(e.target.value);
+                    if (emailError) setEmailError('');
+                  }}
+                  type="email"
+                  error={!!emailError}
+                  helperText={emailError}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      handleAddEmail();
+                    }
+                  }}
+                />
+                <Button variant="outlined" onClick={handleAddEmail} startIcon={<AddIcon />} sx={{ minWidth: 112, height: 56 }}>
+                  Add
+                </Button>
+              </Stack>
+
+              {userEmails.length > 0 && (
+                <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mb: 3 }}>
+                  {userEmails.map((email) => (
+                    <Chip
+                      key={email}
+                      label={`${getUserName(email)} (${email})`}
+                      onDelete={() => handleRemoveEmail(email)}
+                      deleteIcon={<DeleteIcon />}
+                      color="primary"
+                      variant="outlined"
+                    />
+                  ))}
+                </Stack>
+              )}
+
+              <Button type="submit" variant="contained" fullWidth size="large">
+                Create Trip
               </Button>
             </Box>
-            <Box sx={{ mb: 3 }}>
-              {userEmails.map((email) => (
-                <Chip
-                  key={email}
-                  label={getUserName(email)}
-                  onDelete={() => handleRemoveEmail(email)}
-                  deleteIcon={<DeleteIcon />}
-                  sx={{ mr: 1, mb: 1, bgcolor: 'primary.light', color: 'white' }}
-                />
-              ))}
-            </Box>
-            <Button
-              type="submit"
-              variant="contained"
-              color="primary"
-              fullWidth
-              size="large"
-              sx={{
-                background: 'linear-gradient(45deg, #2196F3 30%, #21CBF3 90%)',
-                '&:hover': {
-                  background: 'linear-gradient(45deg, #1976D2 30%, #1CB5E0 90%)',
-                },
-              }}
-            >
-              Create Trip
-            </Button>
-          </Box>
-        </Paper>
+          </CardContent>
+        </Card>
       </Container>
-      
     </Box>
   );
 };

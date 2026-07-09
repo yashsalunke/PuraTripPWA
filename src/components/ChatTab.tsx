@@ -1,7 +1,7 @@
 // src/components/ChatTab.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import { Box, TextField, Button, List, ListItem, ListItemText, Typography, Paper, Popper, ListItemButton } from '@mui/material';
-import { Send as SendIcon } from '@mui/icons-material';
+import { Box, TextField, Button, List, ListItem, ListItemText, Typography, Paper, Popper, ListItemButton, Card, CardContent, Avatar, Stack } from '@mui/material';
+import { Send as SendIcon, Chat as ChatIcon } from '@mui/icons-material';
 import { collection, addDoc, onSnapshot, query, orderBy, Timestamp } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { createNotification } from '../utils/notificationManager';
@@ -265,62 +265,103 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
   };
 
   return (
-    <Box sx={{ height: '70vh', display: 'flex', flexDirection: 'column' }}>
-      <Box sx={{ flexGrow: 1, overflowY: 'auto', mb: 2 }}>
-        <List>
-          {messages.map((msg) => (
-            <ListItem key={msg.id} sx={{ px: 0 }}>
-              <Paper sx={{ p: 2, width: '100%' }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
-                  {getUserName(msg.sender)}
-                </Typography>
-                <Typography variant="body1">
-                  {renderMessageText(msg.text)}
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  {msg.timestamp.toDate().toLocaleString()}
-                </Typography>
-              </Paper>
-            </ListItem>
-          ))}
-        </List>
-        <div ref={messagesEndRef} />
+    <Box>
+      <Box sx={{ mb: 3 }}>
+        <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
+          Conversation
+        </Typography>
+        <Typography variant="h5" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <ChatIcon color="primary" />
+          Trip Chat
+        </Typography>
       </Box>
 
-      <Box sx={{ display: 'flex', position: 'relative' }}>
-        <TextField
-          fullWidth
-          variant="outlined"
-          placeholder="Type a message..."
-          value={newMessage}
-          onChange={handleInputChange}
-          onKeyPress={(e) => {
-            if (e.key === 'Enter' && !showMentions) {
-              sendMessage();
-            }
-          }}
-          inputRef={(el) => {
-            inputRef.current = el;
-            setAnchorEl(el);
-          }}
-        />
-        {showMentions && (
-          <Popper open={showMentions} anchorEl={anchorEl} placement="top-start">
-            <Paper sx={{ maxHeight: 200, overflowY: 'auto', width: 200 }}>
-              <List>
-                {mentionOptions.map((option) => (
-                  <ListItemButton key={option.mention} onClick={() => handleMentionSelect(option)}>
-                    <ListItemText primary={`@${option.display}`} />
-                  </ListItemButton>
-                ))}
-              </List>
-            </Paper>
-          </Popper>
-        )}
-        <Button variant="contained" onClick={sendMessage} sx={{ ml: 1 }}>
-          <SendIcon />
-        </Button>
-      </Box>
+      <Card>
+        <CardContent sx={{ p: { xs: 2, md: 3 }, '&:last-child': { pb: { xs: 2, md: 3 } } }}>
+          <Box sx={{ height: { xs: '58vh', md: '64vh' }, display: 'flex', flexDirection: 'column' }}>
+            <Box sx={{ flexGrow: 1, overflowY: 'auto', mb: 2, pr: { xs: 0, sm: 1 } }}>
+              {messages.length === 0 ? (
+                <Paper elevation={0} sx={{ p: 4, textAlign: 'center', border: 1, borderColor: 'divider', borderRadius: 2 }}>
+                  <ChatIcon sx={{ fontSize: 48, color: 'text.secondary', mb: 1 }} />
+                  <Typography variant="h6" color="text.secondary">No messages yet</Typography>
+                  <Typography variant="body2" color="text.secondary">Start the conversation with your trip group.</Typography>
+                </Paper>
+              ) : (
+                <List disablePadding>
+                  {messages.map((msg) => {
+                    const isCurrentUser = msg.sender === auth.currentUser?.email;
+                    return (
+                      <ListItem key={msg.id} sx={{ px: 0, justifyContent: isCurrentUser ? 'flex-end' : 'flex-start' }}>
+                        <Stack direction="row" spacing={1.5} alignItems="flex-start" sx={{ maxWidth: { xs: '100%', md: '78%' }, flexDirection: isCurrentUser ? 'row-reverse' : 'row' }}>
+                          <Avatar sx={{ width: 34, height: 34, bgcolor: isCurrentUser ? 'primary.main' : 'secondary.main' }}>
+                            {getUserName(msg.sender)[0]?.toUpperCase()}
+                          </Avatar>
+                          <Paper
+                            elevation={0}
+                            sx={{
+                              p: 2,
+                              borderRadius: 2,
+                              border: 1,
+                              borderColor: 'divider',
+                              bgcolor: isCurrentUser ? 'primary.main' : 'background.default',
+                              color: isCurrentUser ? 'primary.contrastText' : 'text.primary',
+                            }}
+                          >
+                            <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
+                              {getUserName(msg.sender)}
+                            </Typography>
+                            <Typography variant="body1" sx={{ wordBreak: 'break-word' }}>
+                              {renderMessageText(msg.text)}
+                            </Typography>
+                            <Typography variant="caption" sx={{ color: isCurrentUser ? 'rgba(255,255,255,0.75)' : 'text.secondary' }}>
+                              {msg.timestamp.toDate().toLocaleString()}
+                            </Typography>
+                          </Paper>
+                        </Stack>
+                      </ListItem>
+                    );
+                  })}
+                </List>
+              )}
+              <div ref={messagesEndRef} />
+            </Box>
+
+            <Box sx={{ display: 'flex', position: 'relative', gap: 1 }}>
+              <TextField
+                fullWidth
+                placeholder="Type a message..."
+                value={newMessage}
+                onChange={handleInputChange}
+                onKeyPress={(e) => {
+                  if (e.key === 'Enter' && !showMentions) {
+                    sendMessage();
+                  }
+                }}
+                inputRef={(el) => {
+                  inputRef.current = el;
+                  setAnchorEl(el);
+                }}
+              />
+              {showMentions && (
+                <Popper open={showMentions} anchorEl={anchorEl} placement="top-start">
+                  <Paper sx={{ maxHeight: 220, overflowY: 'auto', width: 240, border: 1, borderColor: 'divider' }}>
+                    <List dense>
+                      {mentionOptions.map((option) => (
+                        <ListItemButton key={option.mention} onClick={() => handleMentionSelect(option)}>
+                          <ListItemText primary={`@${option.display}`} />
+                        </ListItemButton>
+                      ))}
+                    </List>
+                  </Paper>
+                </Popper>
+              )}
+              <Button variant="contained" onClick={sendMessage} sx={{ minWidth: 56 }}>
+                <SendIcon />
+              </Button>
+            </Box>
+          </Box>
+        </CardContent>
+      </Card>
     </Box>
   );
 };

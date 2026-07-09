@@ -2,7 +2,7 @@ import { Box, Link, Stack, Typography } from '@mui/material';
 
 function Footer() {
   return (
-    <Box sx={{ textAlign: 'center', py: 2, bgcolor: 'grey.100' }}>
+    <Box sx={{ textAlign: 'center', py: 2.5, bgcolor: 'background.paper', borderTop: 1, borderColor: 'divider' }}>
       <Stack
         direction="row"
         spacing={2}

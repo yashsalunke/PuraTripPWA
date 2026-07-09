@@ -1,5 +1,5 @@
 import React, { useRef, useEffect } from 'react';
-import { Typography, Box, Card, Button, IconButton } from '@mui/material';
+import { Typography, Box, Card, CardContent, Button, IconButton, Stack, Divider, Tooltip } from '@mui/material';
 import { Edit as EditIcon, FormatBold as FormatBoldIcon, FormatItalic as FormatItalicIcon, FormatUnderlined as FormatUnderlinedIcon, FormatListBulleted as FormatListBulletedIcon, Link as LinkIcon, Highlight as HighlightIcon, Save as SaveIcon, Close as CloseIcon } from '@mui/icons-material';
 
 interface PlannerTabProps {
@@ -52,16 +52,23 @@ const PlannerTab: React.FC<PlannerTabProps> = ({
   return (
     <Box>
       <Box sx={{ mb: 3 }}>
-        <Typography variant="h5" sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
-          <EditIcon sx={{ mr: 2, color: 'primary.main' }} />
-          Trip Planner
-          <Box sx={{ flex: 1 }} />
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} sx={{ mb: 2 }}>
+          <Box>
+            <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
+              Plan
+            </Typography>
+            <Typography variant="h5" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <EditIcon color="primary" />
+              Trip Planner
+            </Typography>
+          </Box>
           {!plannerEditMode ? (
-            <Button size="small" startIcon={<EditIcon />} onClick={onEditModeToggle}>Edit</Button>
+            <Button variant="contained" startIcon={<EditIcon />} onClick={onEditModeToggle}>Edit Plan</Button>
           ) : null}
-        </Typography>
+        </Stack>
 
-        <Card elevation={1} sx={{ p: 2, borderRadius: 2 }}>
+        <Card>
+          <CardContent sx={{ p: { xs: 2.5, md: 3 }, '&:last-child': { pb: { xs: 2.5, md: 3 } } }}>
           {!plannerEditMode ? (
             <Box sx={{ minHeight: 80, direction: 'ltr' }}>
               {plannerContent ? (
@@ -78,23 +85,24 @@ const PlannerTab: React.FC<PlannerTabProps> = ({
                   }}
                 />
               ) : (
-                <Typography color="text.secondary">No planner notes yet. Click Edit to add a plan for this trip.</Typography>
+                <Typography color="text.secondary">No planner notes yet. Add timings, places, links, or group decisions here.</Typography>
               )}
             </Box>
           ) : (
             <Box>
-              <Box sx={{ display: 'flex', gap: 1, mb: 1 }}>
-                <IconButton size="small" onClick={() => execFormat('bold')}><FormatBoldIcon /></IconButton>
-                <IconButton size="small" onClick={() => execFormat('italic')}><FormatItalicIcon /></IconButton>
-                <IconButton size="small" onClick={() => execFormat('underline')}><FormatUnderlinedIcon /></IconButton>
-                <IconButton size="small" onClick={() => execFormat('insertUnorderedList')}><FormatListBulletedIcon /></IconButton>
-                <IconButton size="small" onClick={() => {
+              <Stack direction="row" spacing={0.5} flexWrap="wrap" sx={{ mb: 1 }}>
+                <Tooltip title="Bold"><IconButton size="small" onClick={() => execFormat('bold')}><FormatBoldIcon /></IconButton></Tooltip>
+                <Tooltip title="Italic"><IconButton size="small" onClick={() => execFormat('italic')}><FormatItalicIcon /></IconButton></Tooltip>
+                <Tooltip title="Underline"><IconButton size="small" onClick={() => execFormat('underline')}><FormatUnderlinedIcon /></IconButton></Tooltip>
+                <Tooltip title="Bulleted list"><IconButton size="small" onClick={() => execFormat('insertUnorderedList')}><FormatListBulletedIcon /></IconButton></Tooltip>
+                <Tooltip title="Link"><IconButton size="small" onClick={() => {
                   const url = window.prompt('Enter URL');
                   if (url) execFormat('createLink', url);
-                }}><LinkIcon /></IconButton>
-                <IconButton size="small" onClick={() => execFormat('hiliteColor', 'yellow')}><HighlightIcon /></IconButton>
-              </Box>
-              <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1, minHeight: 120, direction: 'ltr' }}>
+                }}><LinkIcon /></IconButton></Tooltip>
+                <Tooltip title="Highlight"><IconButton size="small" onClick={() => execFormat('hiliteColor', 'yellow')}><HighlightIcon /></IconButton></Tooltip>
+              </Stack>
+              <Divider sx={{ mb: 2 }} />
+              <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2, minHeight: 180, direction: 'ltr', bgcolor: 'background.default' }}>
                 <div
                   ref={plannerRef}
                   contentEditable
@@ -121,7 +129,7 @@ const PlannerTab: React.FC<PlannerTabProps> = ({
                   }}
                 />
               </Box>
-              <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+              <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
                 <Button
                   size="small"
                   variant="contained"
@@ -134,6 +142,7 @@ const PlannerTab: React.FC<PlannerTabProps> = ({
               </Box>
             </Box>
           )}
+          </CardContent>
         </Card>
       </Box>
     </Box>
