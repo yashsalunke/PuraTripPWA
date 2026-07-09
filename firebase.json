@@ -1,8 +1,7 @@
 {
   "functions": {
     "source": "functions",
-    "runtime": "nodejs20",
-    "gen": 1
+    "runtime": "nodejs20"
   },
   "hosting": {
     "site": "puratrip",

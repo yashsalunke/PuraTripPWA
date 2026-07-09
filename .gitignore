@@ -15,6 +15,7 @@ src/firebase
 functions/.env
 functions/.env.*
 functions/.secret.local
+functions/local-smtp-env.backup
 android-tw/.gradle
 android-tw/build
 android-tw/app/build

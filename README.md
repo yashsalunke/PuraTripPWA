@@ -202,16 +202,35 @@ Users can control notifications through their browser settings. The app automati
 
 ## Email Notification Setup
 
-Cloud Functions can also email users whenever an in-app notification is created. Configure SMTP credentials before deploying functions:
+Cloud Functions can also email users whenever an in-app notification is created. Configure SMTP credentials in the `RUNTIME_CONFIG` Secret Manager secret before deploying functions.
+
+If you already have legacy runtime config values, migrate them with:
 
 ```bash
-firebase functions:config:set \
-  smtp.host="smtp.example.com" \
-  smtp.port="587" \
-  smtp.user="your-smtp-user" \
-  smtp.pass="your-smtp-password" \
-  smtp.from="PuraTrip <notifications@example.com>" \
-  app.base_url="https://pura-trip-firebase.web.app"
+firebase functions:config:export
+```
+
+For a fresh setup, create the secret manually:
+
+```bash
+firebase functions:secrets:set RUNTIME_CONFIG
+```
+
+Use this JSON shape for the secret value:
+
+```json
+{
+  "smtp": {
+    "host": "smtp.example.com",
+    "port": "587",
+    "user": "your-smtp-user",
+    "pass": "your-smtp-password",
+    "from": "PuraTrip <notifications@example.com>"
+  },
+  "app": {
+    "base_url": "https://pura-trip-firebase.web.app"
+  }
+}
 ```
 
 Then deploy:

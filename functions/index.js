@@ -1,14 +1,16 @@
 // Use v1 compatibility layer for existing function styles while upgrading `firebase-functions` package
 const functions = require('firebase-functions/v1');
+const { defineJsonSecret } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const nodemailer = require('nodemailer');
 admin.initializeApp();
 
+const runtimeConfigSecret = defineJsonSecret('RUNTIME_CONFIG');
 let cachedMailTransport = null;
 
 function getRuntimeConfig() {
   try {
-    return functions.config ? functions.config() : {};
+    return runtimeConfigSecret.value() || {};
   } catch (error) {
     return {};
   }
@@ -16,7 +18,7 @@ function getRuntimeConfig() {
 
 function getConfigValue(section, key, envName) {
   const runtimeConfig = getRuntimeConfig();
-  return process.env[envName] || (runtimeConfig[section] && runtimeConfig[section][key]);
+  return (runtimeConfig[section] && runtimeConfig[section][key]) || process.env[envName];
 }
 
 function getEmailSettings() {
@@ -190,7 +192,9 @@ async function getUserLabels(emails) {
 }
 
 // Send an email whenever an in-app notification document is created
-exports.emailNotificationCreated = functions.firestore
+exports.emailNotificationCreated = functions
+  .runWith({ secrets: [runtimeConfigSecret] })
+  .firestore
   .document('notifications/{notificationId}')
   .onCreate(async (snap) => {
     const notification = snap.data() || {};
