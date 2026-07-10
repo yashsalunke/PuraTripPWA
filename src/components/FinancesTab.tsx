@@ -258,8 +258,6 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
               Add Payment
             </Button>
           )}
-          </Stack>
-          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" justifyContent={{ xs: 'stretch', sm: 'flex-end' }} sx={{ width: { xs: '100%', sm: 'auto' }, '& .MuiButton-root': { flex: { xs: '1 1 calc(50% - 8px)', sm: '0 0 auto' } }, '& .MuiChip-root': { flex: { xs: '1 1 calc(50% - 8px)', sm: '0 0 auto' }, justifyContent: 'center' } }}>
           
           <Chip icon={<ReceiptLong />} label={`${expenses.length} expenses`} variant="outlined" />
           <Chip icon={<PaymentIcon />} label={`${payments.length} payments`} variant="outlined" />
