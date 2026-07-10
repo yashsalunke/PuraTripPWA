@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Container, Typography, Card, CardContent, Box, Chip, Button, Stack, Avatar, CircularProgress } from '@mui/material';
 import { Photo as PhotoIcon, Receipt as ReceiptIcon, AttachMoney as MoneyIcon, Add as AddIcon, FlightTakeoff as TripIcon } from '@mui/icons-material';
+import { alpha } from '@mui/material/styles';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
@@ -68,10 +69,10 @@ const Home: React.FC = () => {
   return (
     <Box sx={{ minHeight: '100%', bgcolor: 'background.default' }}>
       <Header />
-      <Container maxWidth="xl" sx={{ py: { xs: 3, md: 5 } }}>
+      <Container maxWidth="xl" sx={{ py: { xs: 2.5, md: 5 }, px: { xs: 1.5, sm: 3 } }}>
         <Box
           sx={{
-            mb: 4,
+            mb: { xs: 2.5, md: 4 },
             display: 'flex',
             flexDirection: { xs: 'column', md: 'row' },
             alignItems: { xs: 'flex-start', md: 'center' },
@@ -83,20 +84,20 @@ const Home: React.FC = () => {
             <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
               Dashboard
             </Typography>
-            <Typography variant="h4" component="h1">
+            <Typography variant="h4" component="h1" sx={{ fontSize: { xs: '1.8rem', sm: '2.125rem' } }}>
               Your Trips {trips.length > 0 ? `(${trips.length})` : ''}
             </Typography>
             <Typography color="text.secondary" sx={{ mt: 0.5 }}>
               Plan together, track money clearly, and keep every trip memory in one place.
             </Typography>
           </Box>
-          <Button variant="contained" size="large" startIcon={<AddIcon />} onClick={() => navigate('/create-trip')}>
+          <Button variant="contained" size="large" startIcon={<AddIcon />} onClick={() => navigate('/create-trip')} sx={{ width: { xs: '100%', sm: 'auto' } }}>
             Create Trip
           </Button>
         </Box>
 
         {trips.length > 0 ? (
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))', xl: 'repeat(3, minmax(0, 1fr))' }, gap: 3 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))', xl: 'repeat(3, minmax(0, 1fr))' }, gap: { xs: 2, md: 3 } }}>
             {trips.map((trip) => (
               <Card
                 key={trip.id}
@@ -108,11 +109,11 @@ const Home: React.FC = () => {
                   '&:hover': {
                     transform: 'translateY(-3px)',
                     borderColor: 'primary.light',
-                    boxShadow: '0 24px 60px rgba(37, 99, 235, 0.14)',
+                    boxShadow: (theme) => `0 24px 60px ${alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.22 : 0.14)}`,
                   },
                 }}
               >
-                <CardContent sx={{ p: 3 }}>
+                <CardContent sx={{ p: { xs: 2.25, md: 3 } }}>
                   <Stack direction="row" spacing={2} alignItems="flex-start" sx={{ mb: 2 }}>
                     <Avatar sx={{ bgcolor: 'primary.main', width: 48, height: 48 }}>
                       <TripIcon />

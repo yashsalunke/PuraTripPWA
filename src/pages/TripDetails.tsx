@@ -918,16 +918,20 @@ const TripDetails: React.FC = () => {
         </MenuItem>
       </Menu>
 
-      <Box sx={{ px: { xs: 2, md: 4 }, py: { xs: 2, md: 3 }, maxWidth: 1440, mx: 'auto' }}>
+      <Box sx={{ px: { xs: 1.25, sm: 2, md: 4 }, py: { xs: 1.25, md: 3 }, maxWidth: 1440, mx: 'auto' }}>
         <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
           <Box
             sx={{
               bgcolor: 'background.paper',
               border: 1,
               borderColor: 'divider',
-              borderRadius: 2,
-              mb: 3,
-              px: 1,
+              borderRadius: { xs: 1.5, md: 2 },
+              mb: { xs: 2, md: 3 },
+              px: { xs: 0.5, md: 1 },
+              position: { xs: 'sticky', md: 'static' },
+              top: { xs: 60, md: 'auto' },
+              zIndex: 1000,
+              boxShadow: { xs: 2, md: 0 },
             }}
           >
             <Tabs
@@ -937,8 +941,17 @@ const TripDetails: React.FC = () => {
               scrollButtons="auto"
               allowScrollButtonsMobile
               sx={{
-                minHeight: 56,
+                minHeight: { xs: 50, md: 56 },
                 '& .MuiTabs-indicator': { height: 3, borderRadius: 3 },
+                '& .MuiTab-root': {
+                  minHeight: { xs: 50, md: 56 },
+                  minWidth: { xs: 94, sm: 116 },
+                  px: { xs: 1, sm: 2 },
+                  fontSize: { xs: '0.78rem', sm: '0.875rem' },
+                },
+                '& .MuiTab-iconWrapper': {
+                  mr: { xs: 0.75, sm: 1 },
+                },
               }}
             >
               <Tab icon={<AttachMoneyIcon />} iconPosition="start" label="Finances" />

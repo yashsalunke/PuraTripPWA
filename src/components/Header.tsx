@@ -38,7 +38,7 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
         borderColor: 'divider',
       }}
     >
-      <Toolbar sx={{ minHeight: { xs: 64, md: 72 }, px: { xs: 2, md: 4 }, gap: 2 }}>
+      <Toolbar sx={{ minHeight: { xs: 60, md: 72 }, px: { xs: 1.5, md: 4 }, gap: { xs: 1, md: 2 } }}>
         <Box
           sx={{
             display: 'flex',
@@ -49,9 +49,9 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
           }}
           onClick={handleHomeNavigation}
         >
-          <Avatar src="/ic_launcher.webp" sx={{ width: 40, height: 40, mr: 1.5 }} />
+          <Avatar src="/ic_launcher.webp" sx={{ width: { xs: 36, md: 40 }, height: { xs: 36, md: 40 }, mr: { xs: 1, md: 1.5 } }} />
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant="h6" sx={{ lineHeight: 1.1 }}>
+            <Typography variant="h6" sx={{ lineHeight: 1.1, fontSize: { xs: '1.05rem', sm: '1.25rem' } }}>
               PuraTrip
             </Typography>
             <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', sm: 'block' } }}>
@@ -75,24 +75,24 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
             </Button>
           </Stack>
 
-          <Stack direction="row" spacing={0.5} sx={{ display: { xs: 'flex', md: 'none' } }}>
+          <Stack direction="row" spacing={0.25} sx={{ display: { xs: 'flex', md: 'none' } }}>
             <Tooltip title="Home">
-              <IconButton color="inherit" onClick={handleHomeNavigation}>
+              <IconButton color="inherit" onClick={handleHomeNavigation} size="small" sx={{ width: 38, height: 38 }}>
                 <HomeIcon />
               </IconButton>
             </Tooltip>
             <Tooltip title="New Trip">
-              <IconButton color="primary" onClick={() => navigate('/create-trip')}>
+              <IconButton color="primary" onClick={() => navigate('/create-trip')} size="small" sx={{ width: 38, height: 38 }}>
                 <AddIcon />
               </IconButton>
             </Tooltip>
             <Tooltip title="Support">
-              <IconButton color="inherit" onClick={() => navigate('/support')}>
+              <IconButton color="inherit" onClick={() => navigate('/support')} size="small" sx={{ width: 38, height: 38 }}>
                 <HelpIcon />
               </IconButton>
             </Tooltip>
             <Tooltip title="Sign Out">
-              <IconButton color="inherit" onClick={handleSignOut}>
+              <IconButton color="inherit" onClick={handleSignOut} size="small" sx={{ width: 38, height: 38 }}>
                 <LogoutIcon />
               </IconButton>
             </Tooltip>

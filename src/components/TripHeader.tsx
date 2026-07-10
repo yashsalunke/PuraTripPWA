@@ -41,17 +41,17 @@ const TripHeader: React.FC<TripHeaderProps> = ({
           zIndex: 1100,
         }}
       >
-        <Toolbar sx={{ px: { xs: 2, md: 4 }, minHeight: { xs: 64, md: 72 }, gap: 1.5 }}>
+        <Toolbar sx={{ px: { xs: 1.5, md: 4 }, minHeight: { xs: 60, md: 72 }, gap: { xs: 1, md: 1.5 } }}>
           <Tooltip title="Back to trips">
-            <IconButton edge="start" color="inherit" onClick={() => navigate('/')}>
+            <IconButton edge="start" color="inherit" onClick={() => navigate('/')} size="small" sx={{ width: { xs: 40, md: 44 }, height: { xs: 40, md: 44 } }}>
               <ArrowBackIcon />
             </IconButton>
           </Tooltip>
           <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-            <Typography variant="h6" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <Typography variant="h6" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: { xs: '1.05rem', sm: '1.25rem' } }}>
               {tripName}
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', sm: 'block' } }}>
               Trip workspace
             </Typography>
           </Box>
@@ -59,12 +59,12 @@ const TripHeader: React.FC<TripHeaderProps> = ({
           <Stack direction="row" spacing={0.5} alignItems="center">
             <NotificationCenter tripIdFilter={tripId} />
             <Tooltip title="Share invite">
-              <IconButton color="inherit" onClick={onShare}>
+              <IconButton color="inherit" onClick={onShare} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
                 <ShareIcon />
               </IconButton>
             </Tooltip>
             <Tooltip title="Trip actions">
-              <IconButton color="inherit" onClick={onMenuOpen}>
+              <IconButton color="inherit" onClick={onMenuOpen} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
                 <MoreVertIcon />
               </IconButton>
             </Tooltip>

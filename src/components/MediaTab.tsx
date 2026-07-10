@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { Typography, Box, Button, ImageList, ImageListItem, Checkbox, IconButton, Fade, Paper, Fab, CircularProgress } from '@mui/material';
+import { Typography, Box, Button, ImageList, ImageListItem, Checkbox, IconButton, Fade, Paper, CircularProgress, useMediaQuery } from '@mui/material';
 import { PermMedia as PermMediaIcon, Download as DownloadIcon, Sort as SortIcon, SortByAlpha as SortByAlphaIcon, Group as GroupIcon, Clear as ClearIcon, CloudUpload as CloudUploadIcon } from '@mui/icons-material';
-import { useTheme } from '@mui/material/styles';
+import { alpha, useTheme } from '@mui/material/styles';
 import { UploadManager } from '../services/UploadManager';
 import { collection, query, orderBy, limit, startAfter, getDocs, onSnapshot, QueryDocumentSnapshot } from 'firebase/firestore';
 import type { Query, QuerySnapshot, DocumentData } from 'firebase/firestore';
@@ -54,8 +54,9 @@ const MediaTab: React.FC<MediaTabProps> = ({
   onDownload,
 }) => {
   const theme = useTheme();
-  // Keep upload FAB large on all screens and place it above the footer
-  const fabSize: 'small' | 'medium' | 'large' = 'large';
+  const isSmallScreen = useMediaQuery(theme.breakpoints.down('sm'));
+  const isMediumScreen = useMediaQuery(theme.breakpoints.down('md'));
+  const imageListCols = isSmallScreen ? 2 : isMediumScreen ? 3 : 4;
 
   // Pagination / infinite scroll (stable refs to avoid update loops)
   const PAGE_SIZE = 50;
@@ -308,6 +309,28 @@ const MediaTab: React.FC<MediaTabProps> = ({
     return `trip-media-${photo.id}.${extension}`;
   };
 
+  const uploadInput = (
+    <input
+      style={{ display: 'none' }}
+      id="media-file-input"
+      type="file"
+      accept="image/*,video/*"
+      multiple
+      onChange={(e) => {
+        const files = e.target.files;
+        if (!files) return;
+        Array.from(files).forEach((f) => {
+          try {
+            UploadManager.startUpload(tripId, f);
+          } catch (err) {
+            console.error('Upload start failed', err);
+          }
+        });
+        (e.target as HTMLInputElement).value = '';
+      }}
+    />
+  );
+
   // If there are no photos in props AND no paged photos yet, show 'No media'.
   // If the first page is loading, show a spinner instead.
   if (pagedPhotos.length === 0 && photos.length === 0) {
@@ -322,13 +345,23 @@ const MediaTab: React.FC<MediaTabProps> = ({
     return (
       <Fade in={true}>
         <Paper elevation={2} sx={{ p: 6, textAlign: 'center', borderRadius: 4, bgcolor: 'background.paper', border: '2px dashed', borderColor: 'divider' }}>
+          {uploadInput}
           <PermMediaIcon sx={{ fontSize: 64, color: 'text.secondary', mb: 3 }} />
           <Typography variant="h5" color="text.secondary" sx={{ mb: 2 }}>
             No media yet
           </Typography>
-          <Typography variant="body1" color="text.secondary">
+          <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
             Capture a memory to share with your trip mates!
           </Typography>
+          <label htmlFor="media-file-input">
+            <Button
+              component="span"
+              variant="contained"
+              startIcon={<CloudUploadIcon />}
+            >
+              Upload Media
+            </Button>
+          </label>
         </Paper>
       </Fade>
     );
@@ -336,12 +369,26 @@ const MediaTab: React.FC<MediaTabProps> = ({
 
   return (
     <Box>
-      <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
+      <Box sx={{ mb: { xs: 2, md: 3 }, display: 'flex', alignItems: { xs: 'stretch', sm: 'center' }, justifyContent: 'space-between', flexDirection: { xs: 'column', sm: 'row' }, flexWrap: 'wrap', gap: { xs: 1.5, md: 2 } }}>
         <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', fontWeight: 600 }}>
           <PermMediaIcon sx={{ mr: 2, color: 'primary.main' }} />
           Media (showing {getVisibleIds().length})
         </Typography>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'auto auto auto' }, alignItems: 'center', justifyContent: { xs: 'stretch', sm: 'flex-end' }, gap: 1, width: { xs: '100%', sm: 'auto' } }}>
+          {uploadInput}
+
+          <label htmlFor="media-file-input" style={{ display: 'inline-flex', width: '100%' }}>
+            <Button
+              component="span"
+              variant="contained"
+              startIcon={<CloudUploadIcon />}
+              size="small"
+              fullWidth
+            >
+              Upload
+            </Button>
+          </label>
+
           {selectionMode && selectedPhotos.size > 0 && (
             <Button
               variant="contained"
@@ -349,56 +396,26 @@ const MediaTab: React.FC<MediaTabProps> = ({
               onClick={() => onBulkDownload(getSelectedMedia())}
               size="small"
               disabled={getSelectedMedia().length === 0}
+              sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}
             >
               Download Selected ({getSelectedMedia().length})
             </Button>
           )}
 
-          <input
-            style={{ display: 'none' }}
-            id="media-file-input"
-            type="file"
-            accept="image/*,video/*"
-            multiple
-            onChange={(e) => {
-              const files = e.target.files;
-              if (!files) return;
-              Array.from(files).forEach((f) => {
-                try {
-                  UploadManager.startUpload(tripId, f);
-                } catch (err) {
-                  console.error('Upload start failed', err);
-                }
-              });
-              // reset input
-              (e.target as HTMLInputElement).value = '';
-            }}
-          />
-
-          <label htmlFor="media-file-input">
-            <Button
-              component="span"
-              variant="outlined"
-              startIcon={<CloudUploadIcon />}
-              size="small"
-            >
-              Upload
-            </Button>
-          </label>
-
           <Button
             variant={selectionMode ? "outlined" : "contained"}
             onClick={_onToggleSelectionMode}
             size="small"
+            fullWidth
           >
             {selectionMode ? 'Cancel Selection' : 'Select Media'}
           </Button>
         </Box>
       </Box>
 
-      <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
+      <Box sx={{ mb: { xs: 2, md: 3 }, display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr auto' }, alignItems: 'center', gap: { xs: 1.5, md: 2 } }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-          <Typography variant="body2" sx={{ mr: 1, fontWeight: 500 }}>Sort by:</Typography>
+          <Typography variant="body2" sx={{ width: { xs: '100%', sm: 'auto' }, mr: { sm: 1 }, fontWeight: 700 }}>Sort by</Typography>
           <Button
             size="small"
             variant={sortBy === 'date' ? 'contained' : 'outlined'}
@@ -428,7 +445,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
           </Button>
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-          <Typography variant="body2" sx={{ mr: 1, fontWeight: 500 }}>Group by:</Typography>
+          <Typography variant="body2" sx={{ width: { xs: '100%', sm: 'auto' }, mr: { sm: 1 }, fontWeight: 700 }}>Group by</Typography>
           <Button
             size="small"
             variant={groupBy === 'date' ? 'contained' : 'outlined'}
@@ -491,7 +508,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
                 <Typography variant="body2" color="text.secondary">Loading full list for sort/group...</Typography>
               </Box>
             )}
-            <ImageList variant="masonry" cols={4} gap={16}>
+            <ImageList variant="masonry" cols={imageListCols} gap={isSmallScreen ? 10 : 16}>
               {result.map((photo) => (
                 <ImageListItem key={photo.id} sx={{ borderRadius: 2, overflow: 'hidden', position: 'relative' }}>
                   <Box sx={{ position: 'relative' }}>
@@ -504,9 +521,9 @@ const MediaTab: React.FC<MediaTabProps> = ({
                           top: 8,
                           left: 8,
                           zIndex: 2,
-                          bgcolor: 'rgba(255, 255, 255, 0.8)',
+                          bgcolor: alpha(theme.palette.background.paper, 0.86),
                           '&.Mui-checked': {
-                            bgcolor: 'rgba(25, 118, 210, 0.8)',
+                            bgcolor: alpha(theme.palette.primary.main, 0.86),
                           },
                         }}
                       />
@@ -618,7 +635,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
             {groupKeys.map((groupKey) => (
               <Box key={groupKey} sx={{ mb: 3 }}>
                 <Typography variant="subtitle1" sx={{ mb: 1, fontWeight: 600 }}>{groupKey} ({grouped[groupKey].length})</Typography>
-                <ImageList variant="masonry" cols={4} gap={16}>
+                <ImageList variant="masonry" cols={imageListCols} gap={isSmallScreen ? 10 : 16}>
                   {grouped[groupKey].map((photo) => (
                     <ImageListItem key={photo.id} sx={{ borderRadius: 2, overflow: 'hidden', position: 'relative' }}>
                       <Box sx={{ position: 'relative' }}>
@@ -631,9 +648,9 @@ const MediaTab: React.FC<MediaTabProps> = ({
                               top: 8,
                               left: 8,
                               zIndex: 2,
-                              bgcolor: 'rgba(255, 255, 255, 0.8)',
+                              bgcolor: alpha(theme.palette.background.paper, 0.86),
                               '&.Mui-checked': {
-                                bgcolor: 'rgba(25, 118, 210, 0.8)',
+                                bgcolor: alpha(theme.palette.primary.main, 0.86),
                               },
                             }}
                           />
@@ -729,15 +746,6 @@ const MediaTab: React.FC<MediaTabProps> = ({
           </Box>
         );
       })()}
-
-      {/* Mobile FAB for upload */}
-      <Box sx={{ position: 'fixed', right: 16, bottom: 80, display: 'inline-flex', zIndex: 1400 }}>
-        <label htmlFor="media-file-input">
-          <Fab color="primary" size={fabSize} component="span" aria-label="Upload media">
-            <CloudUploadIcon sx={{ fontSize: 28 }} />
-          </Fab>
-        </label>
-      </Box>
 
     </Box>
   );

@@ -7,7 +7,6 @@ import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import ProtectedRoute from './components/ProtectedRoute';
 import NotificationService from './components/NotificationService';
-import InstallPrompt from './components/InstallPrompt';
 import Footer from './components/Footer';
 import { DataCacheProvider } from './contexts/DataCacheContext';
 
@@ -28,29 +27,66 @@ const LoadingFallback = () => (
   </Box>
 );
 
-const getTheme = (mode: 'light' | 'dark') => createTheme({
-  palette: {
-    mode,
-    primary: {
-      main: '#2563EB',
-      light: '#60A5FA',
-      dark: '#1D4ED8',
+const getTheme = (mode: 'light' | 'dark') => {
+  const isDark = mode === 'dark';
+
+  return createTheme({
+    palette: {
+      mode,
+      primary: {
+        main: isDark ? '#7BA7FF' : '#2457D6',
+        light: isDark ? '#A9C4FF' : '#5E8BFF',
+        dark: isDark ? '#3F6DD8' : '#173EA4',
+        contrastText: isDark ? '#07111F' : '#FFFFFF',
+      },
+      secondary: {
+        main: isDark ? '#5ED6C6' : '#087D73',
+        light: isDark ? '#94E8DC' : '#41B6A8',
+        dark: isDark ? '#238E82' : '#055E56',
+        contrastText: isDark ? '#031816' : '#FFFFFF',
+      },
+      success: {
+        main: isDark ? '#63D471' : '#2E7D32',
+        light: isDark ? '#9BE6A3' : '#81C784',
+        dark: isDark ? '#2D9A3C' : '#1B5E20',
+        contrastText: isDark ? '#07150A' : '#FFFFFF',
+      },
+      error: {
+        main: isDark ? '#FF8A8A' : '#C62828',
+        light: isDark ? '#FFB3B3' : '#EF5350',
+        dark: isDark ? '#D84E4E' : '#8E1B1B',
+        contrastText: isDark ? '#1F0707' : '#FFFFFF',
+      },
+      warning: {
+        main: isDark ? '#FFD166' : '#B26A00',
+        light: isDark ? '#FFE2A3' : '#FFB74D',
+        dark: isDark ? '#C98A17' : '#7A4600',
+        contrastText: isDark ? '#1A1203' : '#FFFFFF',
+      },
+      info: {
+        main: isDark ? '#67D7F0' : '#0277BD',
+        light: isDark ? '#A7EAF7' : '#4FC3F7',
+        dark: isDark ? '#249BB3' : '#015384',
+        contrastText: isDark ? '#03151A' : '#FFFFFF',
+      },
+      background: {
+        default: isDark ? '#10151D' : '#F7F9FC',
+        paper: isDark ? '#171D27' : '#FFFFFF',
+      },
+      text: {
+        primary: isDark ? '#F2F5F9' : '#182230',
+        secondary: isDark ? '#B8C2D0' : '#5B677A',
+        disabled: isDark ? '#7E8999' : '#8993A3',
+      },
+      action: {
+        active: isDark ? '#DDE6F3' : '#3C4656',
+        hover: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(24, 34, 48, 0.06)',
+        selected: isDark ? 'rgba(123, 167, 255, 0.18)' : 'rgba(36, 87, 214, 0.10)',
+        disabled: isDark ? 'rgba(242, 245, 249, 0.34)' : 'rgba(24, 34, 48, 0.32)',
+        disabledBackground: isDark ? 'rgba(242, 245, 249, 0.12)' : 'rgba(24, 34, 48, 0.12)',
+      },
+      divider: isDark ? 'rgba(221, 230, 243, 0.14)' : '#D8E0EA',
     },
-    secondary: {
-      main: mode === 'dark' ? '#FBBF24' : '#0F766E',
-      light: mode === 'dark' ? '#FDE68A' : '#5EEAD4',
-      dark: mode === 'dark' ? '#D97706' : '#0F5F59',
-    },
-    background: {
-      default: mode === 'dark' ? '#0F172A' : '#F4F7FB',
-      paper: mode === 'dark' ? '#111827' : '#FFFFFF',
-    },
-    text: {
-      primary: mode === 'dark' ? '#E5E7EB' : '#172033',
-      secondary: mode === 'dark' ? '#A7B0C0' : '#64748B',
-    },
-    divider: mode === 'dark' ? 'rgba(255, 255, 255, 0.10)' : '#E2E8F0',
-  },
   typography: {
     fontFamily: '"Inter", "Roboto", "Helvetica", "Arial", sans-serif',
     button: {
@@ -70,57 +106,67 @@ const getTheme = (mode: 'light' | 'dark') => createTheme({
   shape: {
     borderRadius: 8,
   },
-  components: {
-    MuiButton: {
-      defaultProps: {
-        disableElevation: true,
+    components: {
+      MuiCssBaseline: {
+        styleOverrides: {
+          body: {
+            backgroundColor: isDark ? '#10151D' : '#F7F9FC',
+            color: isDark ? '#F2F5F9' : '#182230',
+          },
+        },
       },
-      styleOverrides: {
-        root: {
-          fontWeight: 600,
-          borderRadius: 8,
+      MuiButton: {
+        defaultProps: {
+          disableElevation: true,
+        },
+        styleOverrides: {
+          root: {
+            fontWeight: 600,
+            borderRadius: 8,
+          },
+        },
+      },
+      MuiCard: {
+        styleOverrides: {
+          root: {
+            backgroundImage: 'none',
+            border: isDark ? '1px solid rgba(221, 230, 243, 0.14)' : '1px solid #D8E0EA',
+            boxShadow: isDark
+              ? '0 18px 40px rgba(0, 0, 0, 0.42)'
+              : '0 18px 40px rgba(24, 34, 48, 0.08)',
+          },
+        },
+      },
+      MuiPaper: {
+        styleOverrides: {
+          root: {
+            backgroundImage: 'none',
+          },
+        },
+      },
+      MuiTextField: {
+        defaultProps: {
+          variant: 'outlined',
+        },
+      },
+      MuiChip: {
+        styleOverrides: {
+          root: {
+            fontWeight: 700,
+          },
+        },
+      },
+      MuiTab: {
+        styleOverrides: {
+          root: {
+            minHeight: 52,
+            fontWeight: 700,
+          },
         },
       },
     },
-    MuiCard: {
-      styleOverrides: {
-        root: {
-          border: mode === 'dark' ? '1px solid rgba(255,255,255,0.08)' : '1px solid #E2E8F0',
-          boxShadow: mode === 'dark'
-            ? '0 18px 40px rgba(0, 0, 0, 0.35)'
-            : '0 18px 40px rgba(15, 23, 42, 0.08)',
-        },
-      },
-    },
-    MuiPaper: {
-      styleOverrides: {
-        root: {
-          backgroundImage: 'none',
-        },
-      },
-    },
-    MuiTextField: {
-      defaultProps: {
-        variant: 'outlined',
-      },
-    },
-    MuiChip: {
-      styleOverrides: {
-        root: {
-          fontWeight: 700,
-        },
-      },
-    },
-    MuiTab: {
-      styleOverrides: {
-        root: {
-          minHeight: 52,
-          fontWeight: 700,
-        },
-      },
-    },
-  },
-});
+  });
+};
 
 function App() {
   const prefersDarkMode = useMediaQuery('(prefers-color-scheme: dark)');
@@ -130,7 +176,6 @@ function App() {
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <NotificationService />
-      <InstallPrompt />
       <ToastContainer
         position="top-right"
         autoClose={5000}

@@ -236,7 +236,7 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
 
   if (loading) {
     return (
-        <Card sx={{ mb: 4, background: 'linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%)' }} >
+        <Card sx={{ mb: 4, bgcolor: 'background.paper' }} >
         <CardContent>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <Typography variant="h6">Payments Summary</Typography>
@@ -251,7 +251,7 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
   }
 
   return (
-    <Card  sx={{ mb: 4, background: 'linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%)' }}>
+    <Card  sx={{ mb: 4, bgcolor: 'background.paper' }}>
       <CardContent>
         <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', fontWeight: 600 }}>
@@ -280,7 +280,7 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
                 {displayOweList.map(({ email, amount }) => (
                   <Box key={email} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                      <Avatar sx={{ width: 32, height: 32, mr: 2, bgcolor: 'error.light' }}>
+                      <Avatar sx={{ width: 32, height: 32, mr: 2, bgcolor: 'error.main', color: 'error.contrastText' }}>
                         {getUserName(email).charAt(0).toUpperCase()}
                       </Avatar>
                       <Box>
@@ -316,7 +316,7 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
                 {displayOwedList.map(({ email, amount }) => (
                   <Box key={email} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                      <Avatar sx={{ width: 32, height: 32, mr: 2, bgcolor: 'success.light' }}>
+                      <Avatar sx={{ width: 32, height: 32, mr: 2, bgcolor: 'success.main', color: 'success.contrastText' }}>
                         {getUserName(email).charAt(0).toUpperCase()}
                       </Avatar>
                       <Box>

@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Box, TextField, Button, List, ListItem, ListItemText, Typography, Paper, Popper, ListItemButton, Card, CardContent, Avatar, Stack } from '@mui/material';
 import { Send as SendIcon, Chat as ChatIcon } from '@mui/icons-material';
+import { alpha, useTheme } from '@mui/material/styles';
 import { collection, addDoc, onSnapshot, query, orderBy, Timestamp } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { createNotification } from '../utils/notificationManager';
@@ -38,6 +39,7 @@ interface RenderPart {
 }
 
 const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
+  const theme = useTheme();
   const [messages, setMessages] = useState<Message[]>([]);
   const [newMessage, setNewMessage] = useState('');
   const [mentionOptions, setMentionOptions] = useState<MentionOption[]>([]);
@@ -262,7 +264,7 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
             target="_blank"
             rel="noopener noreferrer"
             style={{
-              color: isCurrentUser ? 'inherit' : '#1976d2',
+              color: isCurrentUser ? 'inherit' : theme.palette.primary.main,
               fontWeight: isCurrentUser ? 700 : undefined,
               textDecoration: 'underline',
             }}
@@ -276,8 +278,8 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
             key={index}
             style={{
               fontWeight: 'bold',
-              color: isCurrentUser ? 'inherit' : '#1976d2',
-              backgroundColor: isCurrentUser ? 'rgba(255,255,255,0.18)' : 'rgba(25,118,210,0.1)',
+              color: isCurrentUser ? 'inherit' : theme.palette.primary.main,
+              backgroundColor: isCurrentUser ? 'rgba(255,255,255,0.18)' : alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.22 : 0.12),
               borderRadius: 4,
               padding: '0 3px',
             }}
@@ -293,22 +295,22 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
 
   return (
     <Box>
-      <Box sx={{ mb: 3 }}>
+      <Box sx={{ mb: { xs: 2, md: 3 } }}>
         <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
           Conversation
         </Typography>
-        <Typography variant="h5" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography variant="h5" sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: { xs: '1.35rem', sm: '1.5rem' } }}>
           <ChatIcon color="primary" />
           Trip Chat
         </Typography>
       </Box>
 
       <Card>
-        <CardContent sx={{ p: { xs: 2, md: 3 }, '&:last-child': { pb: { xs: 2, md: 3 } } }}>
-          <Box sx={{ height: { xs: '58vh', md: '64vh' }, display: 'flex', flexDirection: 'column' }}>
+        <CardContent sx={{ p: { xs: 1.25, sm: 2, md: 3 }, '&:last-child': { pb: { xs: 1.25, sm: 2, md: 3 } } }}>
+          <Box sx={{ height: { xs: 'calc(100dvh - 250px)', sm: '58vh', md: '64vh' }, minHeight: { xs: 420, sm: 480 }, display: 'flex', flexDirection: 'column' }}>
             <Box sx={{ flexGrow: 1, overflowY: 'auto', mb: 2, pr: { xs: 0, sm: 1 } }}>
               {messages.length === 0 ? (
-                <Paper elevation={0} sx={{ p: 4, textAlign: 'center', border: 1, borderColor: 'divider', borderRadius: 2 }}>
+                <Paper elevation={0} sx={{ p: { xs: 3, md: 4 }, textAlign: 'center', border: 1, borderColor: 'divider', borderRadius: 2 }}>
                   <ChatIcon sx={{ fontSize: 48, color: 'text.secondary', mb: 1 }} />
                   <Typography variant="h6" color="text.secondary">No messages yet</Typography>
                   <Typography variant="body2" color="text.secondary">Start the conversation with your trip group.</Typography>
@@ -318,15 +320,15 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
                   {messages.map((msg) => {
                     const isCurrentUser = msg.sender === auth.currentUser?.email;
                     return (
-                      <ListItem key={msg.id} sx={{ px: 0, justifyContent: isCurrentUser ? 'flex-end' : 'flex-start' }}>
-                        <Stack direction="row" spacing={1.5} alignItems="flex-start" sx={{ maxWidth: { xs: '100%', md: '78%' }, flexDirection: isCurrentUser ? 'row-reverse' : 'row' }}>
-                          <Avatar sx={{ width: 34, height: 34, bgcolor: isCurrentUser ? 'primary.main' : 'secondary.main' }}>
+                      <ListItem key={msg.id} sx={{ px: 0, py: { xs: 0.75, sm: 1 }, justifyContent: isCurrentUser ? 'flex-end' : 'flex-start' }}>
+                        <Stack direction="row" spacing={{ xs: 1, sm: 1.5 }} alignItems="flex-start" sx={{ maxWidth: { xs: '100%', md: '78%' }, flexDirection: isCurrentUser ? 'row-reverse' : 'row' }}>
+                          <Avatar sx={{ width: { xs: 30, sm: 34 }, height: { xs: 30, sm: 34 }, bgcolor: isCurrentUser ? 'primary.main' : 'secondary.main', fontSize: '0.875rem' }}>
                             {getUserName(msg.sender)[0]?.toUpperCase()}
                           </Avatar>
                           <Paper
                             elevation={0}
                             sx={{
-                              p: 2,
+                              p: { xs: 1.4, sm: 2 },
                               borderRadius: 2,
                               border: 1,
                               borderColor: 'divider',
@@ -337,7 +339,7 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
                             <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                               {getUserName(msg.sender)}
                             </Typography>
-                            <Typography variant="body1" sx={{ wordBreak: 'break-word' }}>
+                            <Typography variant="body1" sx={{ wordBreak: 'break-word', fontSize: { xs: '0.95rem', sm: '1rem' } }}>
                               {renderMessageText(msg.text, isCurrentUser)}
                             </Typography>
                             <Typography variant="caption" sx={{ color: isCurrentUser ? 'rgba(255,255,255,0.75)' : 'text.secondary' }}>
@@ -353,7 +355,7 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
               <div ref={messagesEndRef} />
             </Box>
 
-            <Box sx={{ display: 'flex', position: 'relative', gap: 1 }}>
+            <Box sx={{ display: 'flex', position: 'relative', gap: 1, alignItems: 'stretch' }}>
               <TextField
                 fullWidth
                 placeholder="Type a message..."
@@ -382,7 +384,7 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
                   </Paper>
                 </Popper>
               )}
-              <Button variant="contained" onClick={sendMessage} sx={{ minWidth: 56 }}>
+              <Button variant="contained" onClick={sendMessage} sx={{ minWidth: { xs: 48, sm: 56 }, px: { xs: 1.25, sm: 2 } }}>
                 <SendIcon />
               </Button>
             </Box>
