@@ -1,5 +1,5 @@
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-import { lazy, Suspense } from 'react';
+import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { useMediaQuery, Box, CircularProgress } from '@mui/material';
 import CssBaseline from '@mui/material/CssBaseline';
@@ -9,6 +9,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import NotificationService from './components/NotificationService';
 import Footer from './components/Footer';
 import { DataCacheProvider } from './contexts/DataCacheContext';
+import { updateSeo } from './utils/seo';
 
 // Lazy load pages for code splitting
 const Login = lazy(() => import('./pages/Login'));
@@ -168,6 +169,16 @@ const getTheme = (mode: 'light' | 'dark') => {
   });
 };
 
+const SeoManager = () => {
+  const location = useLocation();
+
+  useEffect(() => {
+    updateSeo(location.pathname);
+  }, [location.pathname]);
+
+  return null;
+};
+
 function App() {
   const prefersDarkMode = useMediaQuery('(prefers-color-scheme: dark)');
   const theme = getTheme(prefersDarkMode ? 'dark' : 'light');
@@ -209,6 +220,7 @@ function App() {
       <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }}>
         <Box sx={{ flexGrow: 1 }}>
           <Router>
+            <SeoManager />
             <Suspense fallback={<LoadingFallback />}>
               <Routes>
                 <Route path="/login" element={<Login />} />
