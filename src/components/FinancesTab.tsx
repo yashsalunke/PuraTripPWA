@@ -259,8 +259,8 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
             </Button>
           )}
           
-          <Chip icon={<ReceiptLong />} label={`${expenses.length} expenses`} variant="outlined" />
-          <Chip icon={<PaymentIcon />} label={`${payments.length} payments`} variant="outlined" />
+          <Chip sx={{alignSelf: 'center'}} icon={<ReceiptLong />} label={`${expenses.length} expenses`} variant="outlined" />
+          <Chip sx={{alignSelf: 'center'}} icon={<PaymentIcon />} label={`${payments.length} payments`} variant="outlined" />
         </Stack>
       </Stack>
 
