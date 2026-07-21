@@ -1,10 +1,12 @@
 // src/components/Header.tsx
 import React from 'react';
 import { AppBar, Toolbar, Typography, Box, Avatar, Stack, Tooltip, IconButton } from '@mui/material';
-import { Home as HomeIcon, AccountCircle as AccountIcon } from '@mui/icons-material';
+import { Home as HomeIcon, AccountCircle as AccountIcon, AdminPanelSettings as AdminIcon } from '@mui/icons-material';
+import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import NotificationCenter from './NotificationCenter';
+import { isAdminEmail } from '../utils/admin';
 
 interface HeaderProps {
   tripIdFilter?: string;
@@ -12,12 +14,30 @@ interface HeaderProps {
 
 const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
   const navigate = useNavigate();
+  const [showAdmin, setShowAdmin] = React.useState(false);
 
   const handleHomeNavigation = () => {
     navigate('/');
   };
 
   const currentUser = auth.currentUser;
+
+  React.useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        setShowAdmin(false);
+        return;
+      }
+
+      try {
+        setShowAdmin(await isAdminEmail(user.email));
+      } catch {
+        setShowAdmin(false);
+      }
+    });
+
+    return unsubscribe;
+  }, []);
 
   return (
     <AppBar
@@ -54,6 +74,13 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
 
         <Stack direction="row" spacing={1} alignItems="center">
           <NotificationCenter tripIdFilter={tripIdFilter} />
+          {showAdmin && (
+            <Tooltip title="Admin">
+              <IconButton color="inherit" onClick={() => navigate('/admin')} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
+                <AdminIcon />
+              </IconButton>
+            </Tooltip>
+          )}
           <Tooltip title="Profile">
             <IconButton color="inherit" onClick={() => navigate('/profile')} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
               <Avatar src={currentUser?.photoURL || undefined} sx={{ width: 30, height: 30, bgcolor: 'secondary.main' }}>

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { Typography, Box, Button, ImageList, ImageListItem, Checkbox, IconButton, Fade, Paper, CircularProgress, useMediaQuery } from '@mui/material';
+import { Typography, Box, Button, ImageList, ImageListItem, Checkbox, IconButton, Fade, Paper, CircularProgress, useMediaQuery, Chip, Stack } from '@mui/material';
 import { PermMedia as PermMediaIcon, Download as DownloadIcon, Sort as SortIcon, SortByAlpha as SortByAlphaIcon, Group as GroupIcon, Clear as ClearIcon, CloudUpload as CloudUploadIcon } from '@mui/icons-material';
 import { alpha, useTheme } from '@mui/material/styles';
 import { UploadManager } from '../services/UploadManager';
@@ -21,6 +21,7 @@ interface Photo {
 interface MediaTabProps {
   tripId: string;
   photos: Photo[];
+  totalMediaCount?: number;
   selectionMode: boolean;
   selectedPhotos: Set<string>;
   sortBy: 'date' | 'size' | 'uploadedBy' | null;
@@ -39,6 +40,7 @@ interface MediaTabProps {
 const MediaTab: React.FC<MediaTabProps> = ({
   tripId,
   photos,
+  totalMediaCount: tripTotalMediaCount,
   selectionMode,
   selectedPhotos,
   sortBy,
@@ -309,6 +311,10 @@ const MediaTab: React.FC<MediaTabProps> = ({
     return `trip-media-${photo.id}.${extension}`;
   };
 
+  const visibleMediaCount = getVisibleIds().length;
+  const totalMediaCount = Math.max(tripTotalMediaCount ?? 0, photos.length, pagedPhotos.length, allPhotos?.length ?? 0);
+
+
   const uploadInput = (
     <input
       style={{ display: 'none' }}
@@ -370,10 +376,16 @@ const MediaTab: React.FC<MediaTabProps> = ({
   return (
     <Box>
       <Box sx={{ mb: { xs: 2, md: 3 }, display: 'flex', alignItems: { xs: 'stretch', sm: 'center' }, justifyContent: 'space-between', flexDirection: { xs: 'column', sm: 'row' }, flexWrap: 'wrap', gap: { xs: 1.5, md: 2 } }}>
-        <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', fontWeight: 600 }}>
-          <PermMediaIcon sx={{ mr: 2, color: 'primary.main' }} />
-          Media (showing {getVisibleIds().length})
-        </Typography>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'flex-start', sm: 'center' }}>
+          <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', fontWeight: 600 }}>
+            <PermMediaIcon sx={{ mr: 2, color: 'primary.main' }} />
+            Media
+          </Typography>
+          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+            <Chip size="small" color="primary" variant="outlined" label={`All media: ${totalMediaCount}`} />
+            <Chip size="small" color="secondary" variant="outlined" label={`Showing: ${visibleMediaCount}`} />
+          </Stack>
+        </Stack>
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'auto auto auto' }, alignItems: 'center', justifyContent: { xs: 'stretch', sm: 'flex-end' }, gap: 1, width: { xs: '100%', sm: 'auto' } }}>
           {uploadInput}
 

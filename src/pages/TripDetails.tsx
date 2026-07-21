@@ -1039,6 +1039,7 @@ const TripDetails: React.FC = () => {
           <MediaTab
             tripId={tripId!}
             photos={photos}
+            totalMediaCount={trip.photoCount || photos.length}
             selectionMode={selectionMode}
             selectedPhotos={selectedPhotos}
             sortBy={sortBy}
