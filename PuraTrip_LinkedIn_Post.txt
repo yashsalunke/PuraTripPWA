@@ -1,0 +1,45 @@
+Planning a group trip should feel exciting, not scattered across five different apps.
+
+That was the idea behind PuraTrip, a Progressive Web App I built to make group travel planning, expense tracking, media sharing, and trip communication easier from one place.
+
+Most group trips start with energy, but coordination quickly becomes messy:
+
+• Trip plans live in one chat thread
+• Expenses are tracked somewhere else
+• Photos are shared across different apps
+• Payment updates get buried
+• New members need repeated context
+• Someone always has to remind the group who paid for what
+
+PuraTrip brings these moving parts together into one shared trip workspace.
+
+With PuraTrip, a group can:
+
+• Create a trip and invite members
+• Plan the itinerary collaboratively
+• Track shared expenses
+• Split costs across selected participants
+• Record payments and settlements
+• See who owes whom
+• Share photos, videos, and files
+• Chat inside the trip
+• Receive real-time notifications
+• Install the app as a PWA on mobile or desktop
+
+One of the biggest benefits is clarity. Everyone in the trip can see the same information in real time, which reduces confusion and avoids the usual back-and-forth of asking:
+
+"Who paid?"
+"How much do I owe?"
+"Where are the photos?"
+"What was the plan again?"
+
+PuraTrip is useful for friends, families, weekend getaways, college trips, team outings, and any group that needs shared planning with transparent expense management.
+
+I recently added profile support with mobile number linking, verified phone numbers, and profile photos, making it easier for users to identify and add trip members.
+
+Try PuraTrip here:
+https://puratrip.web.app/
+
+I would love to hear feedback from people who plan group trips often. What is the most painful part of coordinating travel with friends or family?
+
+#PuraTrip #TravelTech #GroupTravel #TripPlanning #ExpenseManagement #PWA #ReactJS #Firebase #TypeScript #WebDevelopment #ProductDevelopment

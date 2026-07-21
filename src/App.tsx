@@ -17,6 +17,7 @@ const Home = lazy(() => import('./pages/Home'));
 const CreateTrip = lazy(() => import('./pages/CreateTrip'));
 const TripDetails = lazy(() => import('./pages/TripDetails'));
 const Invite = lazy(() => import('./pages/Invite'));
+const Profile = lazy(() => import('./pages/Profile'));
 const Support = lazy(() => import('./pages/Support'));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
 const TermsOfService = lazy(() => import('./pages/TermsOfService'));
@@ -229,6 +230,7 @@ function App() {
                 <Route path="/privacy-policy" element={<PrivacyPolicy />} />
                 <Route path="/terms-of-service" element={<TermsOfService />} />
                 <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
+                <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
                 <Route path="/create-trip" element={<ProtectedRoute><CreateTrip /></ProtectedRoute>} />
                 <Route path="/trip/:tripId" element={<ProtectedRoute><TripDetails /></ProtectedRoute>} />
               </Routes>

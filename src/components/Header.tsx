@@ -1,7 +1,7 @@
 // src/components/Header.tsx
 import React from 'react';
 import { AppBar, Toolbar, Typography, Button, Box, Avatar, Stack, Tooltip, IconButton } from '@mui/material';
-import { Add as AddIcon, HelpOutline as HelpIcon, Logout as LogoutIcon, Home as HomeIcon } from '@mui/icons-material';
+import { Add as AddIcon, HelpOutline as HelpIcon, Logout as LogoutIcon, Home as HomeIcon, AccountCircle as AccountIcon } from '@mui/icons-material';
 import { signOut } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
@@ -26,6 +26,8 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
   const handleHomeNavigation = () => {
     navigate('/');
   };
+
+  const currentUser = auth.currentUser;
 
   return (
     <AppBar
@@ -62,6 +64,13 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
 
         <Stack direction="row" spacing={1} alignItems="center">
           <NotificationCenter tripIdFilter={tripIdFilter} />
+          <Tooltip title="Profile">
+            <IconButton color="inherit" onClick={() => navigate('/profile')} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
+              <Avatar src={currentUser?.photoURL || undefined} sx={{ width: 30, height: 30, bgcolor: 'secondary.main' }}>
+                {currentUser?.displayName?.[0]?.toUpperCase() || currentUser?.email?.[0]?.toUpperCase() || <AccountIcon fontSize="small" />}
+              </Avatar>
+            </IconButton>
+          </Tooltip>
 
           <Stack direction="row" spacing={1} sx={{ display: { xs: 'none', md: 'flex' } }}>
             <Button startIcon={<AddIcon />} variant="contained" onClick={() => navigate('/create-trip')}>

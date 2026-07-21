@@ -1,9 +1,9 @@
 // src/pages/Home.tsx
 import React, { useEffect, useState } from 'react';
-import { Container, Typography, Card, CardContent, Box, Chip, Button, Stack, Avatar, CircularProgress } from '@mui/material';
-import { Photo as PhotoIcon, Receipt as ReceiptIcon, AttachMoney as MoneyIcon, Add as AddIcon, FlightTakeoff as TripIcon } from '@mui/icons-material';
+import { Container, Typography, Card, CardContent, Box, Chip, Button, Stack, Avatar, CircularProgress, Alert } from '@mui/material';
+import { Photo as PhotoIcon, Receipt as ReceiptIcon, AttachMoney as MoneyIcon, Add as AddIcon, FlightTakeoff as TripIcon, PhoneIphone as PhoneIcon } from '@mui/icons-material';
 import { alpha } from '@mui/material/styles';
-import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, doc, getDoc } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import { onAuthStateChanged, type User } from 'firebase/auth';
@@ -24,6 +24,7 @@ interface Trip {
 const Home: React.FC = () => {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [user, setUser] = useState<User | null>(null);
+  const [phoneLinked, setPhoneLinked] = useState(true);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -58,6 +59,17 @@ const Home: React.FC = () => {
     return () => unsubscribe();
   }, [user]);
 
+  useEffect(() => {
+    if (!user) return;
+
+    const loadProfileStatus = async () => {
+      const userDoc = await getDoc(doc(db, 'users', user.uid));
+      setPhoneLinked(Boolean(userDoc.exists() && userDoc.data().phoneLinked));
+    };
+
+    loadProfileStatus();
+  }, [user]);
+
   if (!user) {
     return (
       <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
@@ -70,6 +82,21 @@ const Home: React.FC = () => {
     <Box sx={{ minHeight: '100%', bgcolor: 'background.default' }}>
       <Header />
       <Container maxWidth="xl" sx={{ py: { xs: 2.5, md: 5 }, px: { xs: 1.5, sm: 3 } }}>
+        {!phoneLinked && (
+          <Alert
+            severity="warning"
+            icon={<PhoneIcon />}
+            action={
+              <Button color="inherit" size="small" onClick={() => navigate('/profile')}>
+                Link Now
+              </Button>
+            }
+            sx={{ mb: { xs: 2, md: 3 } }}
+          >
+            Link and verify your mobile number so other trip members can add you by phone number.
+          </Alert>
+        )}
+
         <Box
           sx={{
             mb: { xs: 2.5, md: 4 },

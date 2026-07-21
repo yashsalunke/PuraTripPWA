@@ -3,7 +3,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { Typography, Box, Tabs, Tab, Menu, MenuItem } from '@mui/material';
 import { AttachMoney as AttachMoneyIcon, PermMedia as PermMediaIcon, People as PeopleIcon, Edit as EditIcon, Delete as DeleteIcon, Chat as ChatIcon } from '@mui/icons-material';
 import { useParams,useNavigate } from 'react-router-dom';
-import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, arrayRemove, getDoc, getDocs, limit } from 'firebase/firestore';
+import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { useDataCache } from '../contexts/DataCacheContext';
 //import AdSenseAd from '../components/AdSenseAd';
@@ -26,10 +26,14 @@ import { UploadManager } from '../services/UploadManager';
 import { calculateBalances, calculateSettlementSuggestions } from '../utils/tripUtils';
 import { createNotification } from '../utils/notificationManager';
 import { formatUserNameEmail } from '../utils/userDisplay';
+import { findUserByPhoneNumber, looksLikePhoneNumber } from '../utils/profile';
 
 interface User {
   email: string;
   name: string;
+  photoURL?: string;
+  phoneNumber?: string;
+  phoneLinked?: boolean;
 }
 
 interface Trip {
@@ -136,6 +140,7 @@ const TripDetails: React.FC = () => {
 
   const getUserName = (email: string) => users[email]?.name || email;
   const getUserLabel = (email: string) => formatUserNameEmail(email, getUserName);
+  const validateEmail = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
   // Create a filtered users object containing only trip participants
   const tripUsers = trip?.users ? trip.users.reduce((acc, email) => {
@@ -261,7 +266,13 @@ const TripDetails: React.FC = () => {
       snapshot.forEach((doc) => {
         const userData = doc.data();
         if (userData.email) {
-          usersData[userData.email] = { email: userData.email, name: userData.name || userData.email };
+          usersData[userData.email] = {
+            email: userData.email,
+            name: userData.name || userData.email,
+            photoURL: userData.photoURL,
+            phoneNumber: userData.phoneNumber,
+            phoneLinked: userData.phoneLinked,
+          };
         }
       });
       setUsers(usersData);
@@ -583,6 +594,47 @@ const TripDetails: React.FC = () => {
       plannerRef.current.dir = 'ltr';
     }
     setPlannerEditMode(false);
+  };
+
+  const handleAddParticipant = async (contact: string): Promise<string | void> => {
+    if (!tripId || !trip) return;
+
+    const currentUserEmail = auth.currentUser?.email;
+    if (currentUserEmail !== trip.createdBy) {
+      throw new Error('Only the trip creator can add participants.');
+    }
+
+    const value = contact.trim();
+    let emailToAdd = value;
+
+    if (looksLikePhoneNumber(value) && !validateEmail(value)) {
+      const linkedUser = await findUserByPhoneNumber(value);
+
+      if (!linkedUser?.email) {
+        throw new Error('This number is not linked to any account.');
+      }
+
+      emailToAdd = linkedUser.email;
+    } else if (!validateEmail(value)) {
+      throw new Error('Please enter a valid email address or linked mobile number.');
+    }
+
+    if (trip.users.includes(emailToAdd)) {
+      throw new Error('This user is already in the trip.');
+    }
+
+    await updateDoc(doc(db, 'trips', tripId), {
+      users: arrayUnion(emailToAdd),
+    });
+
+    await notifyTrip(
+      [...trip.users, emailToAdd],
+      'user_added_to_trip',
+      'Member Added',
+      `${getUserLabel(emailToAdd)} was added to ${trip.name}`
+    );
+
+    return emailToAdd;
   };
 
   const handleRemoveParticipant = async (email: string) => {
@@ -1009,7 +1061,9 @@ const TripDetails: React.FC = () => {
         {tabValue === 2 && (
           <ParticipantsTab
             trip={trip}
+            users={users}
             getUserName={getUserName}
+            onAddParticipant={handleAddParticipant}
             onRemoveParticipant={handleRemoveParticipant}
             onLeaveTrip={handleLeaveTrip}
           />
