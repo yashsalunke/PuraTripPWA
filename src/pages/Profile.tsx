@@ -17,10 +17,11 @@ import {
   ArrowBack as ArrowBackIcon,
   CheckCircle as CheckCircleIcon,
   CloudUpload as CloudUploadIcon,
+  Logout as LogoutIcon,
   PhoneIphone as PhoneIcon,
   Save as SaveIcon,
 } from '@mui/icons-material';
-import { PhoneAuthProvider, RecaptchaVerifier, onAuthStateChanged, updatePhoneNumber, updateProfile, type User } from 'firebase/auth';
+import { PhoneAuthProvider, RecaptchaVerifier, onAuthStateChanged, signOut, updatePhoneNumber, updateProfile, type User } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { useNavigate } from 'react-router-dom';
@@ -242,6 +243,15 @@ const Profile: React.FC = () => {
     }
   };
 
+  const handleSignOut = async () => {
+    try {
+      await signOut(auth);
+      navigate('/login', { replace: true });
+    } catch (err) {
+      setError((err as Error).message || 'Could not sign out. Please try again.');
+    }
+  };
+
   if (loading) {
     return (
       <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
@@ -349,6 +359,20 @@ const Profile: React.FC = () => {
               <Button variant="contained" size="large" startIcon={<SaveIcon />} onClick={handleSaveProfile} disabled={saving}>
                 {saving ? 'Saving...' : 'Save Profile'}
               </Button>
+
+              <Divider />
+
+              <Box>
+                <Typography variant="h6" sx={{ mb: 0.5 }}>
+                  Account Actions
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  Sign out from this device when you are done using PuraTrip.
+                </Typography>
+                <Button variant="outlined" color="error" startIcon={<LogoutIcon />} onClick={handleSignOut}>
+                  Sign Out
+                </Button>
+              </Box>
             </Stack>
           </CardContent>
         </Card>

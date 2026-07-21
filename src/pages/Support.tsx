@@ -1,212 +1,204 @@
 import React from 'react';
 import {
-  Container,
-  Typography,
   Box,
+  Button,
   Card,
   CardContent,
+  Chip,
+  Container,
+  Divider,
   List,
   ListItem,
   ListItemIcon,
   ListItemText,
-  Button,
-  Chip,
-  Divider
+  Stack,
+  Typography,
 } from '@mui/material';
 import {
-  Email as EmailIcon,
-  Info as InfoIcon,
+  AccountCircle as AccountIcon,
+  CloudUpload as UploadIcon,
   ContactMail as ContactMailIcon,
-  Web as WebIcon
+  Email as EmailIcon,
+  Groups as GroupsIcon,
+  HelpOutline as HelpIcon,
+  InstallMobile as InstallIcon,
+  Notifications as NotificationsIcon,
+  PhoneIphone as PhoneIcon,
+  ReceiptLong as ExpenseIcon,
+  TravelExplore as TravelIcon,
+  Web as WebIcon,
 } from '@mui/icons-material';
 import Header from '../components/Header';
 
+const supportEmail = 'puratripapp@gmail.com';
+const appUrl = 'https://puratrip.web.app/';
+
+const helpTopics = [
+  {
+    icon: <AccountIcon color="primary" />,
+    title: 'Account and login',
+    description: 'Sign in securely with Google. Existing users who linked a verified mobile number can also use OTP login.',
+  },
+  {
+    icon: <PhoneIcon color="primary" />,
+    title: 'Mobile number linking',
+    description: 'Verify your phone number from Profile so others can add you to trips using your linked mobile number.',
+  },
+  {
+    icon: <TravelIcon color="primary" />,
+    title: 'Trips and invites',
+    description: 'Create a trip, invite members, join using invite links, and keep the group workspace organized.',
+  },
+  {
+    icon: <ExpenseIcon color="primary" />,
+    title: 'Expenses and settlements',
+    description: 'Add shared expenses, split costs across selected members, record payments, and review balances.',
+  },
+  {
+    icon: <UploadIcon color="primary" />,
+    title: 'Media uploads',
+    description: 'Upload trip photos, videos, and files so memories stay connected to the trip.',
+  },
+  {
+    icon: <NotificationsIcon color="primary" />,
+    title: 'Notifications',
+    description: 'Receive updates for trip activity, expenses, payments, chat, media uploads, and member changes.',
+  },
+];
+
+const requestChecklist = [
+  'Your PuraTrip account email address',
+  'A clear description of the issue or question',
+  'Trip name or invite link, if the issue is related to a specific trip',
+  'Device type, operating system, and browser',
+  'Screenshots or screen recording if something looks wrong',
+  'Steps to reproduce the issue',
+];
+
 const Support: React.FC = () => {
   const handleEmailClick = () => {
-    window.location.href = 'mailto:puratripapp@gmail.com?subject=PuraTrip Support Request';
+    window.location.href = `mailto:${supportEmail}?subject=PuraTrip Support Request`;
   };
 
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default' }}>
       <Header />
-      <Container maxWidth="md" sx={{ py: 4 }}>
-        {/* Header Section */}
-        <Box sx={{ textAlign: 'center', mb: 4 }}>
-          <Typography variant="h3" component="h1" gutterBottom color="primary">
+      <Container maxWidth="lg" sx={{ py: { xs: 3, md: 5 }, px: { xs: 1.5, sm: 3 } }}>
+        <Box sx={{ textAlign: 'center', mb: { xs: 3, md: 4 } }}>
+          <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
+            Help Center
+          </Typography>
+          <Typography variant="h3" component="h1" gutterBottom sx={{ fontSize: { xs: '2rem', md: '3rem' } }}>
             PuraTrip Support
           </Typography>
-          <Typography variant="h6" color="text.secondary">
-            Get help with your trip planning and expense management
+          <Typography variant="h6" color="text.secondary" sx={{ maxWidth: 760, mx: 'auto' }}>
+            Get help with trip planning, shared expenses, mobile verification, media uploads, notifications, and account access.
           </Typography>
         </Box>
 
-        {/* App Details Section */}
-        <Card sx={{ mb: 4 }}>
-          <CardContent>
-            <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-              <InfoIcon color="primary" sx={{ mr: 1 }} />
-              <Typography variant="h5" component="h2">
-                About PuraTrip
-              </Typography>
-            </Box>
-            <Typography variant="body1" paragraph>
-              PuraTrip is a comprehensive Progressive Web App designed to make group travel planning
-              and expense management effortless. Whether you're organizing a weekend getaway with friends
-              or a family vacation, PuraTrip helps you coordinate every aspect of your trip from start to finish.
-            </Typography>
-
-            <Typography variant="h6" gutterBottom sx={{ mt: 3 }}>
-              Key Features:
-            </Typography>
-            <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 2 }}>
-              <Box sx={{ flex: 1 }}>
-                <List dense>
-                  <ListItem>
-                    <ListItemIcon>
-                      <Chip label="🗺️" size="small" />
-                    </ListItemIcon>
-                    <ListItemText primary="Trip Planning & Coordination" />
-                  </ListItem>
-                  <ListItem>
-                    <ListItemIcon>
-                      <Chip label="💰" size="small" />
-                    </ListItemIcon>
-                    <ListItemText primary="Smart Expense Management" />
-                  </ListItem>
-                  <ListItem>
-                    <ListItemIcon>
-                      <Chip label="📸" size="small" />
-                    </ListItemIcon>
-                    <ListItemText primary="Media Sharing" />
-                  </ListItem>
-                  <ListItem>
-                    <ListItemIcon>
-                      <Chip label="👥" size="small" />
-                    </ListItemIcon>
-                    <ListItemText primary="Participant Management" />
-                  </ListItem>
-                </List>
+        <Card sx={{ mb: 3 }}>
+          <CardContent sx={{ p: { xs: 3, md: 4 } }}>
+            <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} alignItems={{ xs: 'stretch', md: 'center' }} justifyContent="space-between">
+              <Box>
+                <Typography variant="h5" component="h2" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <ContactMailIcon color="primary" />
+                  Contact Support
+                </Typography>
+                <Typography color="text.secondary" sx={{ maxWidth: 720 }}>
+                  If something is not working as expected or you need help with your account, send a support request and include the details below.
+                </Typography>
               </Box>
-              <Box sx={{ flex: 1 }}>
-                <List dense>
-                  <ListItem>
-                    <ListItemIcon>
-                      <Chip label="🔔" size="small" />
-                    </ListItemIcon>
-                    <ListItemText primary="Smart Notifications" />
-                  </ListItem>
-                  <ListItem>
-                    <ListItemIcon>
-                      <Chip label="📱" size="small" />
-                    </ListItemIcon>
-                    <ListItemText primary="Progressive Web App" />
-                  </ListItem>
-                  <ListItem>
-                    <ListItemIcon>
-                      <Chip label="🔒" size="small" />
-                    </ListItemIcon>
-                    <ListItemText primary="Secure Google Authentication" />
-                  </ListItem>
-                  <ListItem>
-                    <ListItemIcon>
-                      <Chip label="⚡" size="small" />
-                    </ListItemIcon>
-                    <ListItemText primary="Real-time Collaboration" />
-                  </ListItem>
-                </List>
-              </Box>
-            </Box>
-          </CardContent>
-        </Card>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+                <Button variant="contained" size="large" startIcon={<EmailIcon />} onClick={handleEmailClick}>
+                  Email Support
+                </Button>
+                <Button variant="outlined" size="large" startIcon={<WebIcon />} href={appUrl} target="_blank" rel="noopener noreferrer">
+                  Open App
+                </Button>
+              </Stack>
+            </Stack>
 
-        {/* Contact Section */}
-        <Card sx={{ mb: 4 }}>
-          <CardContent>
-            <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-              <ContactMailIcon color="primary" sx={{ mr: 1 }} />
-              <Typography variant="h5" component="h2">
-                Contact Support
-              </Typography>
-            </Box>
-
-            <Typography variant="body1" paragraph>
-              Need help with PuraTrip? Our support team is here to assist you. Whether you have questions
-              about features, need technical help, or want to report an issue, we're just an email away.
-            </Typography>
-
-            <Box sx={{ bgcolor: 'grey.50', p: 3, borderRadius: 2, mb: 3 }}>
-              <Typography variant="h6" gutterBottom color="primary">
-                📧 Email Support
-              </Typography>
-              <Typography variant="body1" sx={{ mb: 2 }}>
-                Send us an email at: <strong>puratripapp@gmail.com</strong>
-              </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                When contacting support, please include:
-              </Typography>
-              <List dense>
-                <ListItem>
-                  <ListItemText primary="• A clear description of your issue or question" />
-                </ListItem>
-                <ListItem>
-                  <ListItemText primary="• Your device type and browser (if applicable)" />
-                </ListItem>
-                <ListItem>
-                  <ListItemText primary="• Screenshots if you're experiencing a visual issue" />
-                </ListItem>
-                <ListItem>
-                  <ListItemText primary="• Steps to reproduce the problem" />
-                </ListItem>
-              </List>
-            </Box>
-
-            <Button
-              variant="contained"
-              size="large"
-              startIcon={<EmailIcon />}
-              onClick={handleEmailClick}
-              sx={{ mr: 2 }}
-            >
-              Email Support
-            </Button>
-
-            
-          </CardContent>
-        </Card>
-
-        {/* Technical Details */}
-        <Card>
-          <CardContent>
-            <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-              <WebIcon color="primary" sx={{ mr: 1 }} />
-              <Typography variant="h5" component="h2">
-                Technical Information
-              </Typography>
-            </Box>
+            <Divider sx={{ my: 3 }} />
 
             <Typography variant="h6" gutterBottom>
-              Technology Stack:
+              Include these details
             </Typography>
-            <Box sx={{ mb: 3 }}>
-              <Chip label="React.js" sx={{ mr: 1, mb: 1 }} />
-              <Chip label="TypeScript" sx={{ mr: 1, mb: 1 }} />
-              <Chip label="Material-UI" sx={{ mr: 1, mb: 1 }} />
-              <Chip label="Firebase" sx={{ mr: 1, mb: 1 }} />
-              <Chip label="Vite" sx={{ mr: 1, mb: 1 }} />
-              <Chip label="PWA" sx={{ mr: 1, mb: 1 }} />
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' }, gap: 1 }}>
+              {requestChecklist.map((item) => (
+                <Stack key={item} direction="row" spacing={1.25} alignItems="center">
+                  <HelpIcon color="primary" fontSize="small" />
+                  <Typography variant="body2">{item}</Typography>
+                </Stack>
+              ))}
             </Box>
+          </CardContent>
+        </Card>
+
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' }, gap: 3, mb: 3 }}>
+          {helpTopics.map((topic) => (
+            <Card key={topic.title} sx={{ height: '100%' }}>
+              <CardContent sx={{ p: { xs: 2.5, md: 3 } }}>
+                <Stack direction="row" spacing={1.5} alignItems="flex-start">
+                  <Box sx={{ mt: 0.25 }}>{topic.icon}</Box>
+                  <Box>
+                    <Typography variant="h6" component="h2">
+                      {topic.title}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      {topic.description}
+                    </Typography>
+                  </Box>
+                </Stack>
+              </CardContent>
+            </Card>
+          ))}
+        </Box>
+
+        <Card>
+          <CardContent sx={{ p: { xs: 3, md: 4 } }}>
+            <Typography variant="h5" component="h2" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+              <GroupsIcon color="primary" />
+              About PuraTrip
+            </Typography>
+            <Typography paragraph>
+              PuraTrip is a Progressive Web App for group travel planning and transparent expense management. It helps groups plan together,
+              split shared costs, record payments, share trip media, chat with participants, and receive real-time updates.
+            </Typography>
+
+            <Typography variant="h6" gutterBottom>
+              App details
+            </Typography>
+            <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mb: 3 }}>
+              <Chip icon={<InstallIcon />} label="Installable PWA" />
+              <Chip label="React" />
+              <Chip label="TypeScript" />
+              <Chip label="Material UI" />
+              <Chip label="Firebase" />
+              <Chip label="Mobile OTP verification" />
+            </Stack>
 
             <Divider sx={{ my: 2 }} />
 
-            <Typography variant="h6" gutterBottom>
-              Version Information:
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              • Current Version: 1.0.0<br/>
-              • Last Updated: January 2026<br/>
-              • Platform: Progressive Web App<br/>
-              • Compatibility: Modern browsers with PWA support
-            </Typography>
+            <List dense disablePadding>
+              <ListItem disableGutters>
+                <ListItemIcon>
+                  <WebIcon color="primary" />
+                </ListItemIcon>
+                <ListItemText primary="App link" secondary={appUrl} />
+              </ListItem>
+              <ListItem disableGutters>
+                <ListItemIcon>
+                  <EmailIcon color="primary" />
+                </ListItemIcon>
+                <ListItemText primary="Support email" secondary={supportEmail} />
+              </ListItem>
+              <ListItem disableGutters>
+                <ListItemIcon>
+                  <InstallIcon color="primary" />
+                </ListItemIcon>
+                <ListItemText primary="Platform" secondary="Progressive Web App for modern mobile and desktop browsers" />
+              </ListItem>
+            </List>
           </CardContent>
         </Card>
       </Container>

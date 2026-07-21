@@ -1,8 +1,7 @@
 // src/components/Header.tsx
 import React from 'react';
-import { AppBar, Toolbar, Typography, Button, Box, Avatar, Stack, Tooltip, IconButton } from '@mui/material';
-import { Add as AddIcon, HelpOutline as HelpIcon, Logout as LogoutIcon, Home as HomeIcon, AccountCircle as AccountIcon } from '@mui/icons-material';
-import { signOut } from 'firebase/auth';
+import { AppBar, Toolbar, Typography, Box, Avatar, Stack, Tooltip, IconButton } from '@mui/material';
+import { Home as HomeIcon, AccountCircle as AccountIcon } from '@mui/icons-material';
 import { auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import NotificationCenter from './NotificationCenter';
@@ -13,15 +12,6 @@ interface HeaderProps {
 
 const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
   const navigate = useNavigate();
-
-  const handleSignOut = async () => {
-    try {
-      await signOut(auth);
-      navigate('/login');
-    } catch (error) {
-      console.error('Error signing out:', error);
-    }
-  };
 
   const handleHomeNavigation = () => {
     navigate('/');
@@ -72,37 +62,10 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
             </IconButton>
           </Tooltip>
 
-          <Stack direction="row" spacing={1} sx={{ display: { xs: 'none', md: 'flex' } }}>
-            <Button startIcon={<AddIcon />} variant="contained" onClick={() => navigate('/create-trip')}>
-              New Trip
-            </Button>
-            <Button startIcon={<HelpIcon />} variant="outlined" onClick={() => navigate('/support')}>
-              Support
-            </Button>
-            <Button startIcon={<LogoutIcon />} color="inherit" onClick={handleSignOut}>
-              Sign Out
-            </Button>
-          </Stack>
-
           <Stack direction="row" spacing={0.25} sx={{ display: { xs: 'flex', md: 'none' } }}>
             <Tooltip title="Home">
               <IconButton color="inherit" onClick={handleHomeNavigation} size="small" sx={{ width: 38, height: 38 }}>
                 <HomeIcon />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="New Trip">
-              <IconButton color="primary" onClick={() => navigate('/create-trip')} size="small" sx={{ width: 38, height: 38 }}>
-                <AddIcon />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="Support">
-              <IconButton color="inherit" onClick={() => navigate('/support')} size="small" sx={{ width: 38, height: 38 }}>
-                <HelpIcon />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="Sign Out">
-              <IconButton color="inherit" onClick={handleSignOut} size="small" sx={{ width: 38, height: 38 }}>
-                <LogoutIcon />
               </IconButton>
             </Tooltip>
           </Stack>

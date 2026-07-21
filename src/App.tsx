@@ -218,9 +218,9 @@ function App() {
       />
       <DataCacheProvider>
       {/*<UploadProgressPanel />*/}
-      <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }}>
-        <Box sx={{ flexGrow: 1 }}>
-          <Router>
+      <Router>
+        <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }}>
+          <Box sx={{ flexGrow: 1 }}>
             <SeoManager />
             <Suspense fallback={<LoadingFallback />}>
               <Routes>
@@ -235,10 +235,10 @@ function App() {
                 <Route path="/trip/:tripId" element={<ProtectedRoute><TripDetails /></ProtectedRoute>} />
               </Routes>
             </Suspense>
-          </Router>
+          </Box>
+          <Footer />
         </Box>
-        <Footer />
-        </Box>
+      </Router>
         </DataCacheProvider>
     </ThemeProvider>
   );
