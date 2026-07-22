@@ -4,7 +4,8 @@ import { Typography, Box, Tabs, Tab, Menu, MenuItem } from '@mui/material';
 import { AttachMoney as AttachMoneyIcon, PermMedia as PermMediaIcon, People as PeopleIcon, Edit as EditIcon, Delete as DeleteIcon, Chat as ChatIcon } from '@mui/icons-material';
 import { useParams,useNavigate } from 'react-router-dom';
 import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit } from 'firebase/firestore';
-import { db, auth } from '../firebase/config';
+import { db, auth, storage } from '../firebase/config';
+import { ref as storageRef, deleteObject } from 'firebase/storage';
 import { useDataCache } from '../contexts/DataCacheContext';
 //import AdSenseAd from '../components/AdSenseAd';
 
@@ -75,6 +76,7 @@ interface Photo {
   type: string;
   size?: number;
   name?: string;
+  storagePath?: string;
 }
 
 interface DownloadableMedia {
@@ -82,6 +84,7 @@ interface DownloadableMedia {
   url: string;
   type: string;
   name?: string;
+  storagePath?: string;
 }
 
 const TripDetails: React.FC = () => {
@@ -386,13 +389,38 @@ const TripDetails: React.FC = () => {
     }
   };
 
+  const resolveSelectedMedia = async (selectedMedia?: DownloadableMedia[]) => {
+    if (!tripId || selectedPhotos.size === 0) return [];
+
+    const selectedIds = Array.from(selectedPhotos);
+    const mediaById = new Map(
+      [...photos, ...(selectedMedia ?? [])].map((photo) => [photo.id, photo])
+    );
+
+    if (selectedIds.every((photoId) => mediaById.has(photoId))) {
+      return selectedIds
+        .map((photoId) => mediaById.get(photoId))
+        .filter((photo): photo is DownloadableMedia => Boolean(photo));
+    }
+
+    const snapshot = await getDocs(collection(db, 'trips', tripId, 'photos'));
+    snapshot.forEach((docSnap) => {
+      if (selectedPhotos.has(docSnap.id)) {
+        mediaById.set(docSnap.id, { ...(docSnap.data() as DownloadableMedia), id: docSnap.id });
+      }
+    });
+
+    return selectedIds
+      .map((photoId) => mediaById.get(photoId))
+      .filter((photo): photo is DownloadableMedia => Boolean(photo));
+  };
+
   const handleBulkDownload = async (selectedMedia?: DownloadableMedia[]) => {
-    const mediaById = new Map((selectedMedia && selectedMedia.length > 0 ? selectedMedia : photos).map((photo) => [photo.id, photo]));
-    const entries = Array.from(selectedPhotos).map(photoId => {
-      const photo = mediaById.get(photoId);
-      const filename = photo ? (photo.name || (photo.type === 'video' ? `trip-video-${photo.id}.mp4` : `trip-photo-${photo.id}.jpg`)) : `${photoId}`;
-      return { url: photo?.url || '', filename };
-    }).filter(e => e.url);
+    const selectedItems = await resolveSelectedMedia(selectedMedia);
+    const entries = selectedItems.map(photo => {
+      const filename = photo.name || (photo.type === 'video' ? `trip-video-${photo.id}.mp4` : `trip-photo-${photo.id}.jpg`);
+      return { url: photo.url || '', filename };
+    }).filter((entry) => entry.url);
 
     if (entries.length === 0) {
       try {
@@ -431,17 +459,66 @@ const TripDetails: React.FC = () => {
     setSelectionMode(false);
   };
 
-  const handleSort = (sortType: 'date' | 'size' | 'uploadedBy') => {
-    if (sortBy === sortType) {
-      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
-    } else {
-      setSortBy(sortType);
-      setSortOrder('desc');
+  const handleBulkDelete = async (selectedMedia?: DownloadableMedia[]) => {
+    if (!tripId || selectedPhotos.size === 0) return;
+
+    const selectedItems = await resolveSelectedMedia(selectedMedia);
+
+    if (selectedItems.length === 0) {
+      try {
+        if (!UploadManager.hasActiveUploads()) {
+          (await import('react-toastify')).toast.warn('No deletable media found for the selected items yet. Please try again in a moment.');
+        }
+      } catch {}
+      return;
+    }
+
+    const label = selectedItems.length === 1 ? 'this media item' : `${selectedItems.length} media items`;
+    const confirmDelete = window.confirm(`Delete ${label}? This cannot be undone.`);
+    if (!confirmDelete) return;
+
+    try {
+      await Promise.all(selectedItems.map(async (photo) => {
+        const pathOrUrl = photo.storagePath || photo.url;
+        if (pathOrUrl) {
+          try {
+            await deleteObject(storageRef(storage, pathOrUrl));
+          } catch (error) {
+            const code = (error as { code?: string })?.code;
+            if (code !== 'storage/object-not-found') {
+              console.warn('Failed to delete media object from storage', error);
+            }
+          }
+        }
+
+        await deleteDoc(doc(db, 'trips', tripId, 'photos', photo.id));
+      }));
+
+      setSelectedPhotos(new Set());
+      setSelectionMode(false);
+
+      try {
+        if (!UploadManager.hasActiveUploads()) {
+          (await import('react-toastify')).toast.success(`Deleted ${selectedItems.length} media item${selectedItems.length === 1 ? '' : 's'}.`);
+        }
+      } catch {}
+    } catch (error) {
+      console.error('Failed to delete selected media', error);
+      try {
+        if (!UploadManager.hasActiveUploads()) {
+          (await import('react-toastify')).toast.error('Failed to delete selected media. Please try again.');
+        }
+      } catch {}
     }
   };
 
+  const handleSort = (sortType: 'date' | 'size' | 'uploadedBy') => {
+    setSortOrder((currentSortOrder) => sortBy === sortType && currentSortOrder === 'desc' ? 'asc' : 'desc');
+    setSortBy(sortType);
+  };
+
   const handleGroup = (groupType: 'date' | 'uploadedBy') => {
-    setGroupBy(groupBy === groupType ? null : groupType);
+    setGroupBy((currentGroupBy) => currentGroupBy === groupType ? null : groupType);
   };
 
   const handleClearSortAndGroup = () => {
@@ -1039,7 +1116,7 @@ const TripDetails: React.FC = () => {
           <MediaTab
             tripId={tripId!}
             photos={photos}
-            totalMediaCount={trip.photoCount || photos.length}
+            totalMediaCount={Math.max(trip.photoCount || 0, photos.length)}
             selectionMode={selectionMode}
             selectedPhotos={selectedPhotos}
             sortBy={sortBy}
@@ -1052,6 +1129,7 @@ const TripDetails: React.FC = () => {
             onSelectAll={handleSelectAll}
             onPhotoSelect={handlePhotoSelect}
             onBulkDownload={handleBulkDownload}
+            onBulkDelete={handleBulkDelete}
             onSort={handleSort}
             onGroup={handleGroup}
             onClearSortAndGroup={handleClearSortAndGroup}

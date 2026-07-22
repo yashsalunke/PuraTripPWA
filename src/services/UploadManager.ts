@@ -196,6 +196,7 @@ class UploadManagerClass {
           // store metadata in Firestore
           await addDoc(collection(db, 'trips', tripId, 'photos'), {
             url: downloadURL,
+            storagePath: uploadPath,
             uploadedBy: (await import('../firebase/config')).auth.currentUser?.email || null,
             uploadedAt: Timestamp.now(),
             type: file.type.startsWith('video') ? 'video' : 'photo',

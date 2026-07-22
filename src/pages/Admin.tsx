@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Accordion,
   AccordionDetails,
@@ -11,29 +11,79 @@ import {
   Chip,
   CircularProgress,
   Container,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Divider,
+  IconButton,
   Stack,
+  TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import {
   AdminPanelSettings as AdminIcon,
   ArrowBack as ArrowBackIcon,
+  FormatBold as BoldIcon,
+  FormatItalic as ItalicIcon,
+  FormatListBulleted as BulletListIcon,
+  FormatListNumbered as NumberedListIcon,
+  FormatUnderlined as UnderlineIcon,
   ExpandMore as ExpandMoreIcon,
   Groups as GroupsIcon,
   PermMedia as MediaIcon,
   ReceiptLong as ExpenseIcon,
   Chat as ChatIcon,
+  Code as CodeIcon,
   Payment as PaymentIcon,
+  Send as SendIcon,
   Visibility as VisibilityIcon,
 } from '@mui/icons-material';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { collection, getDocs } from 'firebase/firestore';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
-import { auth, db } from '../firebase/config';
+import { auth, db, firebaseApp } from '../firebase/config';
 import { isAdminEmail } from '../utils/admin';
 
 type FirestoreRecord = Record<string, unknown>;
+
+const isValidEmailAddress = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+
+const sanitizeBroadcastHtml = (html: string): string =>
+  String(html || '')
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\s(?:href|src)\s*=\s*("|')\s*javascript:[\s\S]*?\1/gi, '');
+
+const withDefaultInlineStyle = (tagName: string, attrs: string, style: string): string => {
+  if (/\sstyle\s*=/i.test(attrs || '')) {
+    return `<${tagName}${attrs}>`;
+  }
+
+  return `<${tagName}${attrs || ''} style="${style}">`;
+};
+
+const formatBroadcastHtmlForEmail = (html: string): string =>
+  sanitizeBroadcastHtml(html)
+    .replace(/<h1([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('h1', attrs, 'margin: 0 0 18px; color: #0f172a; font-family: Arial, sans-serif; font-size: 26px; line-height: 1.25; font-weight: 700;'))
+    .replace(/<h2([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('h2', attrs, 'margin: 26px 0 14px; color: #0f172a; font-family: Arial, sans-serif; font-size: 22px; line-height: 1.3; font-weight: 700;'))
+    .replace(/<h3([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('h3', attrs, 'margin: 24px 0 10px; color: #111827; font-family: Arial, sans-serif; font-size: 17px; line-height: 1.4; font-weight: 700;'))
+    .replace(/<p([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('p', attrs, 'margin: 0 0 16px; color: #1f2937; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
+    .replace(/<ul([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('ul', attrs, 'margin: 0 0 20px; padding-left: 24px; color: #1f2937; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
+    .replace(/<ol([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('ol', attrs, 'margin: 0 0 20px; padding-left: 24px; color: #1f2937; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
+    .replace(/<li([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('li', attrs, 'margin: 0 0 10px; color: #1f2937; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
+    .replace(/<blockquote([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('blockquote', attrs, 'margin: 18px 0; padding: 14px 18px; border-left: 4px solid #38bdf8; background: #f0f9ff; color: #164e63; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
+    .replace(/<a([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('a', attrs, 'color: #0f7db8; text-decoration: underline; font-weight: 600;'));
+
+const getPlainTextFromHtml = (html: string): string =>
+  String(html || '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .trim();
 
 interface AdminTripData {
   id: string;
@@ -88,6 +138,7 @@ const JsonBlock: React.FC<{ data: unknown }> = ({ data }) => (
 
 const Admin: React.FC = () => {
   const navigate = useNavigate();
+  const broadcastEditorRef = useRef<HTMLDivElement | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [checkingAccess, setCheckingAccess] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -95,6 +146,15 @@ const Admin: React.FC = () => {
   const [trips, setTrips] = useState<AdminTripData[]>([]);
   const [users, setUsers] = useState<FirestoreRecord[]>([]);
   const [error, setError] = useState('');
+  const [broadcastOpen, setBroadcastOpen] = useState(false);
+  const [broadcastSubject, setBroadcastSubject] = useState('');
+  const [broadcastHtml, setBroadcastHtml] = useState('');
+  const [broadcastSourceHtml, setBroadcastSourceHtml] = useState('');
+  const [broadcastTestMode, setBroadcastTestMode] = useState(false);
+  const [broadcastTestRecipients, setBroadcastTestRecipients] = useState('');
+  const [broadcastSending, setBroadcastSending] = useState(false);
+  const [broadcastMessage, setBroadcastMessage] = useState('');
+  const [broadcastError, setBroadcastError] = useState('');
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -182,6 +242,88 @@ const Admin: React.FC = () => {
     );
   }, [trips]);
 
+  const handleFormat = (command: string) => {
+    document.execCommand(command);
+  };
+
+  const setBroadcastEditorHtml = (html: string) => {
+    setBroadcastHtml(html);
+    if (broadcastEditorRef.current) {
+      broadcastEditorRef.current.innerHTML = html;
+    }
+  };
+
+  const handleApplySourceHtml = () => {
+    setBroadcastError('');
+    setBroadcastMessage('');
+
+    const formattedHtml = formatBroadcastHtmlForEmail(broadcastSourceHtml);
+    if (!getPlainTextFromHtml(formattedHtml)) {
+      setBroadcastError('Paste valid HTML content before applying it.');
+      return;
+    }
+
+    setBroadcastEditorHtml(formattedHtml);
+    setBroadcastMessage('HTML formatted with email-safe spacing.');
+  };
+
+  const handleSendBroadcast = async () => {
+    setBroadcastError('');
+    setBroadcastMessage('');
+
+    const htmlBodyToSend = broadcastHtml.trim() || broadcastSourceHtml.trim();
+    const bodyText = getPlainTextFromHtml(htmlBodyToSend);
+    if (!broadcastSubject.trim()) {
+      setBroadcastError('Subject is required.');
+      return;
+    }
+
+    if (!bodyText) {
+      setBroadcastError('Message body is required.');
+      return;
+    }
+
+    const testRecipients = broadcastTestRecipients
+      .split(/[\s,;]+/)
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean);
+
+    if (broadcastTestMode && testRecipients.length === 0) {
+      setBroadcastError('Enter at least one test recipient email address.');
+      return;
+    }
+
+    if (broadcastTestMode) {
+      const invalidRecipients = testRecipients.filter((email) => !isValidEmailAddress(email));
+      if (invalidRecipients.length > 0) {
+        setBroadcastError(`Check these email addresses: ${invalidRecipients.join(', ')}`);
+        return;
+      }
+    }
+
+    try {
+      setBroadcastSending(true);
+      const functions = getFunctions(firebaseApp);
+      const sendBroadcast = httpsCallable(functions, 'sendAdminBroadcastEmail');
+      const result = await sendBroadcast({
+        subject: broadcastSubject.trim(),
+        htmlBody: htmlBodyToSend,
+        testRecipients: broadcastTestMode ? testRecipients : [],
+      });
+      const data = result.data as { sent?: number; failed?: number; total?: number; mode?: string };
+      const modeLabel = data.mode === 'test' ? 'Test email' : 'Email broadcast';
+      setBroadcastMessage(`${modeLabel} complete. Sent ${data.sent || 0} of ${data.total || 0}. Failed: ${data.failed || 0}.`);
+      setBroadcastSubject('');
+      setBroadcastEditorHtml('');
+      setBroadcastSourceHtml('');
+      setBroadcastTestRecipients('');
+    } catch (err) {
+      setBroadcastError((err as Error).message || 'Could not send broadcast email.');
+    } finally {
+      setBroadcastSending(false);
+    }
+  };
+
   if (checkingAccess) {
     return (
       <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
@@ -227,9 +369,14 @@ const Admin: React.FC = () => {
               Signed in as {user?.email}. Viewing all trip and user data available to admins.
             </Typography>
           </Box>
-          <Button variant="outlined" onClick={() => window.location.reload()}>
-            Refresh
-          </Button>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ width: { xs: '100%', md: 'auto' } }}>
+            <Button variant="contained" startIcon={<SendIcon />} onClick={() => setBroadcastOpen(true)}>
+              Email All Users
+            </Button>
+            <Button variant="outlined" onClick={() => window.location.reload()}>
+              Refresh
+            </Button>
+          </Stack>
         </Stack>
 
         {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
@@ -344,6 +491,140 @@ const Admin: React.FC = () => {
           </Stack>
         )}
       </Container>
+
+      <Dialog open={broadcastOpen} onClose={() => !broadcastSending && setBroadcastOpen(false)} fullWidth maxWidth="md">
+        <DialogTitle>Email All Users</DialogTitle>
+        <DialogContent dividers>
+          <Stack spacing={2}>
+            {broadcastError && <Alert severity="error">{broadcastError}</Alert>}
+            {broadcastMessage && <Alert severity="success">{broadcastMessage}</Alert>}
+            <TextField
+              label="Subject"
+              value={broadcastSubject}
+              onChange={(event) => setBroadcastSubject(event.target.value)}
+              fullWidth
+              required
+              helperText="Email subject lines are plain text. This subject is also shown as a formatted title inside the email."
+            />
+            <Box>
+              <TextField
+                label="Paste HTML code"
+                value={broadcastSourceHtml}
+                onChange={(event) => setBroadcastSourceHtml(event.target.value)}
+                fullWidth
+                multiline
+                minRows={4}
+                placeholder="<p>Paste your formatted email HTML here</p>"
+              />
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'center' }} sx={{ mt: 1 }}>
+                <Button variant="outlined" startIcon={<CodeIcon />} onClick={handleApplySourceHtml}>
+                  Format HTML Into Message
+                </Button>
+                <Typography variant="caption" color="text.secondary">
+                  This converts pasted HTML into the formatted message below.
+                </Typography>
+              </Stack>
+            </Box>
+            <Box>
+              <Button
+                variant={broadcastTestMode ? 'contained' : 'outlined'}
+                aria-pressed={broadcastTestMode}
+                onClick={() => {
+                  setBroadcastTestMode((current) => !current);
+                  setBroadcastError('');
+                  setBroadcastMessage('');
+                }}
+              >
+                {broadcastTestMode ? 'Test Mode On' : 'Test Send'}
+              </Button>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                Test mode sends only to the email addresses you enter below. Turn it off to send to all users.
+              </Typography>
+            </Box>
+            {broadcastTestMode && (
+              <TextField
+                label="Test recipient email addresses"
+                value={broadcastTestRecipients}
+                onChange={(event) => setBroadcastTestRecipients(event.target.value)}
+                fullWidth
+                multiline
+                minRows={2}
+                helperText="Separate multiple email addresses with commas, spaces, semicolons, or new lines."
+              />
+            )}
+            <Box>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                Message
+              </Typography>
+              <Stack direction="row" spacing={0.5} sx={{ mb: 1 }}>
+                <Tooltip title="Bold">
+                  <IconButton size="small" onClick={() => handleFormat('bold')}>
+                    <BoldIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title="Italic">
+                  <IconButton size="small" onClick={() => handleFormat('italic')}>
+                    <ItalicIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title="Underline">
+                  <IconButton size="small" onClick={() => handleFormat('underline')}>
+                    <UnderlineIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title="Bulleted list">
+                  <IconButton size="small" onClick={() => handleFormat('insertUnorderedList')}>
+                    <BulletListIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title="Numbered list">
+                  <IconButton size="small" onClick={() => handleFormat('insertOrderedList')}>
+                    <NumberedListIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              </Stack>
+              <Box
+                ref={broadcastEditorRef}
+                contentEditable
+                suppressContentEditableWarning
+                onInput={(event) => setBroadcastHtml(event.currentTarget.innerHTML)}
+                onPaste={() => {
+                  window.setTimeout(() => {
+                    const editor = document.getElementById('admin-broadcast-editor');
+                    setBroadcastHtml(editor?.innerHTML || '');
+                  }, 0);
+                }}
+                id="admin-broadcast-editor"
+                sx={{
+                  bgcolor: 'background.default',
+                  border: 1,
+                  borderColor: 'divider',
+                  borderRadius: 1,
+                  minHeight: 220,
+                  outline: 'none',
+                  overflow: 'auto',
+                  p: 2,
+                  '&:focus': {
+                    borderColor: 'primary.main',
+                    boxShadow: (theme) => `0 0 0 2px ${theme.palette.action.selected}`,
+                  },
+                }}
+              />
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                You can paste formatted text from another editor. Scripts and unsafe tags are removed before sending.
+              </Typography>
+            </Box>
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, py: 2 }}>
+          <Button onClick={() => setBroadcastOpen(false)} disabled={broadcastSending}>
+            Close
+          </Button>
+          <Button variant="contained" startIcon={<SendIcon />} onClick={handleSendBroadcast} disabled={broadcastSending}>
+            {broadcastSending ? 'Sending...' : broadcastTestMode ? 'Send Test' : 'Submit and Send'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };

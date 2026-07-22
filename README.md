@@ -228,7 +228,8 @@ Use this JSON shape for the secret value:
     "from": "PuraTrip <notifications@example.com>"
   },
   "app": {
-    "base_url": "https://pura-trip-firebase.web.app"
+    //"base_url": "https://pura-trip-firebase.web.app"
+    "base_url": "https://puratrip.web.app"
   }
 }
 ```
@@ -246,6 +247,6 @@ You can use any SMTP provider, including Gmail app passwords, SendGrid SMTP, Mai
 
 ## Deep Link Invitation
 
-Users can join trips via URLs like: `https://pura-trip-firebase.web.app/invite/:tripId`
+Users can join trips via URLs like: `https://puratrip.web.app/invite/:tripId`
 
 The app handles authentication and automatically adds the user to the trip.

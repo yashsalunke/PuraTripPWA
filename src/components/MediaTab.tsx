@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { Typography, Box, Button, ImageList, ImageListItem, Checkbox, IconButton, Fade, Paper, CircularProgress, useMediaQuery, Chip, Stack } from '@mui/material';
-import { PermMedia as PermMediaIcon, Download as DownloadIcon, Sort as SortIcon, SortByAlpha as SortByAlphaIcon, Group as GroupIcon, Clear as ClearIcon, CloudUpload as CloudUploadIcon } from '@mui/icons-material';
+import { PermMedia as PermMediaIcon, Download as DownloadIcon, Sort as SortIcon, SortByAlpha as SortByAlphaIcon, Group as GroupIcon, Clear as ClearIcon, CloudUpload as CloudUploadIcon, Delete as DeleteIcon } from '@mui/icons-material';
 import { alpha, useTheme } from '@mui/material/styles';
 import { UploadManager } from '../services/UploadManager';
 import { collection, query, orderBy, limit, startAfter, getDocs, onSnapshot, QueryDocumentSnapshot } from 'firebase/firestore';
@@ -16,6 +16,7 @@ interface Photo {
   type: string;
   size?: number;
   name?: string;
+  storagePath?: string;
 }
 
 interface MediaTabProps {
@@ -31,6 +32,7 @@ interface MediaTabProps {
   onSelectAll: (visibleIds?: string[]) => void;
   onPhotoSelect: (photoId: string) => void;
   onBulkDownload: (selectedMedia?: Photo[]) => void;
+  onBulkDelete: (selectedMedia?: Photo[]) => void;
   onSort: (sortType: 'date' | 'size' | 'uploadedBy') => void;
   onGroup: (groupType: 'date' | 'uploadedBy') => void;
   onClearSortAndGroup: () => void;
@@ -50,6 +52,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
   onSelectAll,
   onPhotoSelect,
   onBulkDownload,
+  onBulkDelete,
   onSort,
   onGroup,
   onClearSortAndGroup,
@@ -73,6 +76,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
   const [loadingAll, setLoadingAll] = useState(false);
   const isFetchingAllRef = useRef(false);
   const fetchAllRunIdRef = useRef(0);
+  const previousPhotoIdsRef = useRef<Set<string>>(new Set());
 
   const dedupePhotos = useCallback((items: Photo[]) => {
     const byId = new Map<string, Photo>();
@@ -84,12 +88,11 @@ const MediaTab: React.FC<MediaTabProps> = ({
     if (!tripId) return;
     try {
       setLoadingMore(true);
-      const orderField = sortBy === 'date' ? 'uploadedAt' : (sortBy === 'size' ? 'size' : 'uploadedBy');
       const q = isFirst
-        ? query(collection(db, 'trips', tripId, 'photos'), orderBy(orderField, sortOrder), limit(PAGE_SIZE))
+        ? query(collection(db, 'trips', tripId, 'photos'), orderBy('uploadedAt', 'desc'), limit(PAGE_SIZE))
         : (lastDocRef.current
-            ? query(collection(db, 'trips', tripId, 'photos'), orderBy(orderField, sortOrder), startAfter(lastDocRef.current), limit(PAGE_SIZE))
-            : query(collection(db, 'trips', tripId, 'photos'), orderBy(orderField, sortOrder), limit(PAGE_SIZE)));
+            ? query(collection(db, 'trips', tripId, 'photos'), orderBy('uploadedAt', 'desc'), startAfter(lastDocRef.current), limit(PAGE_SIZE))
+            : query(collection(db, 'trips', tripId, 'photos'), orderBy('uploadedAt', 'desc'), limit(PAGE_SIZE)));
 
       const snap = await getDocs(q);
       const docs: Photo[] = [];
@@ -109,36 +112,28 @@ const MediaTab: React.FC<MediaTabProps> = ({
     } finally {
       setLoadingMore(false);
     }
-  }, [tripId, sortBy, sortOrder, dedupePhotos]);
+  }, [tripId, dedupePhotos]);
 
   // Fetch all pages (used when sorting or grouping to ensure operations run across whole collection)
   const fetchAllPages = useCallback(async () => {
     if (!tripId) return [];
-    if (isFetchingAllRef.current) return dedupePhotos([...(allPhotos ?? []), ...photos, ...pagedPhotos]);
     isFetchingAllRef.current = true;
     setLoadingAll(true);
     const runId = ++fetchAllRunIdRef.current;
 
     try {
-      // choose order field: prefer explicit sortBy, otherwise fall back to groupBy choice
-      const orderField = sortBy === 'date' ? 'uploadedAt' : (sortBy === 'size' ? 'size' : 'uploadedBy');
-      const useOrderField = sortBy ? orderField : (groupBy === 'uploadedBy' ? 'uploadedBy' : 'uploadedAt');
-
       const all: Photo[] = [];
       let last: QueryDocumentSnapshot | null = null;
       let more = true;
       while (more) {
         const q: Query<DocumentData> = last
-          ? query(collection(db, 'trips', tripId, 'photos'), orderBy(useOrderField, sortOrder), startAfter(last), limit(PAGE_SIZE))
-          : query(collection(db, 'trips', tripId, 'photos'), orderBy(useOrderField, sortOrder), limit(PAGE_SIZE));
+          ? query(collection(db, 'trips', tripId, 'photos'), orderBy('uploadedAt', 'desc'), startAfter(last), limit(PAGE_SIZE))
+          : query(collection(db, 'trips', tripId, 'photos'), orderBy('uploadedAt', 'desc'), limit(PAGE_SIZE));
 
         const snap: QuerySnapshot<DocumentData> = await getDocs(q);
         snap.forEach((d: QueryDocumentSnapshot<DocumentData>) => all.push({ ...(d.data() as Photo), id: d.id }));
 
         if (fetchAllRunIdRef.current !== runId) {
-          // canceled or superseded
-          isFetchingAllRef.current = false;
-          setLoadingAll(false);
           return [];
         }
 
@@ -156,10 +151,26 @@ const MediaTab: React.FC<MediaTabProps> = ({
       console.error('Failed to fetch photos for full sort/group', err);
       return [];
     } finally {
-      isFetchingAllRef.current = false;
-      setLoadingAll(false);
+      if (fetchAllRunIdRef.current === runId) {
+        isFetchingAllRef.current = false;
+        setLoadingAll(false);
+      }
     }
-  }, [tripId, sortBy, sortOrder, groupBy, allPhotos, photos, pagedPhotos, dedupePhotos]);
+  }, [tripId, dedupePhotos]);
+
+  useEffect(() => {
+    const currentPhotoIds = new Set(photos.map((photo) => photo.id));
+    const previousPhotoIds = previousPhotoIdsRef.current;
+    const removedPhotoIds = Array.from(previousPhotoIds).filter((photoId) => !currentPhotoIds.has(photoId));
+
+    if (removedPhotoIds.length > 0) {
+      const removedSet = new Set(removedPhotoIds);
+      setPagedPhotos((prev) => prev.filter((photo) => !removedSet.has(photo.id)));
+      setAllPhotos((prev) => prev ? prev.filter((photo) => !removedSet.has(photo.id)) : prev);
+    }
+
+    previousPhotoIdsRef.current = currentPhotoIds;
+  }, [photos]);
 
   // Initialize first page and watch for new top-level items
   useEffect(() => {
@@ -186,7 +197,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
     });
 
     return () => unsub();
-  }, [tripId, sortBy, sortOrder, fetchPage, dedupePhotos]);
+  }, [tripId, fetchPage, dedupePhotos]);
 
   // When the user toggles sort/group, fetch the entire collection so the view reflects full dataset
   useEffect(() => {
@@ -407,10 +418,24 @@ const MediaTab: React.FC<MediaTabProps> = ({
               startIcon={<DownloadIcon />}
               onClick={() => onBulkDownload(getSelectedMedia())}
               size="small"
-              disabled={getSelectedMedia().length === 0}
+              disabled={selectedPhotos.size === 0}
               sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}
             >
-              Download Selected ({getSelectedMedia().length})
+              Download Selected ({selectedPhotos.size})
+            </Button>
+          )}
+
+          {selectionMode && selectedPhotos.size > 0 && (
+            <Button
+              variant="contained"
+              color="error"
+              startIcon={<DeleteIcon />}
+              onClick={() => onBulkDelete(getSelectedMedia())}
+              size="small"
+              disabled={selectedPhotos.size === 0}
+              sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}
+            >
+              Delete Selected ({selectedPhotos.size})
             </Button>
           )}
 
