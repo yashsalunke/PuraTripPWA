@@ -10,5 +10,7 @@
 			"path": "../../../android-tw"
 		}
 	],
-	"settings": {}
+	"settings": {
+		"java.configuration.updateBuildConfiguration": "interactive"
+	}
 }
