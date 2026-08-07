@@ -1,5 +1,0 @@
-PuraTrip is now available on Android.
-
-Plan trips, manage shared expenses, chat with your group, upload and download trip media, and stay updated with notifications in one place.
-
-This first Android release includes the complete PuraTrip experience with performance and reliability improvements for mobile use.

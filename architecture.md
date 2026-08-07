@@ -120,7 +120,7 @@ public/
 - vite-plugin-pwa
 - Web App Manifest
 - Service Worker support
-- Android TWA project under android-tw/
+- Android TWA project under the shared android-tw/ folder
 
 ### Utility / Developer tooling
 - ESLint
