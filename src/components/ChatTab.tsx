@@ -1,10 +1,12 @@
 // src/components/ChatTab.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import { Box, TextField, Button, List, ListItem, ListItemText, Typography, Paper, Popper, ListItemButton } from '@mui/material';
-import { Send as SendIcon } from '@mui/icons-material';
+import { Box, TextField, Button, List, ListItem, ListItemText, Typography, Paper, Popper, ListItemButton, Card, CardContent, Avatar, Stack } from '@mui/material';
+import { Send as SendIcon, Chat as ChatIcon } from '@mui/icons-material';
+import { alpha, useTheme } from '@mui/material/styles';
 import { collection, addDoc, onSnapshot, query, orderBy, Timestamp } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { createNotification } from '../utils/notificationManager';
+import { formatUserNameEmail } from '../utils/userDisplay';
 
 interface Message {
   id: string;
@@ -30,7 +32,14 @@ interface MentionOption {
   mention: string;
 }
 
+interface RenderPart {
+  text: string;
+  type: 'text' | 'url' | 'mention';
+  display?: string;
+}
+
 const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
+  const theme = useTheme();
   const [messages, setMessages] = useState<Message[]>([]);
   const [newMessage, setNewMessage] = useState('');
   const [mentionOptions, setMentionOptions] = useState<MentionOption[]>([]);
@@ -41,6 +50,7 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const userEmails = Object.keys(users);
+  const getUserLabel = (email: string) => formatUserNameEmail(email, getUserName);
   const mentionOpts: MentionOption[] = [
     { display: 'everyone', mention: 'everyone' },
     ...userEmails.map(email => ({ display: getUserName(email), mention: email })).sort((a, b) => a.display.localeCompare(b.display))
@@ -92,10 +102,29 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
     const afterAt = newMessage.substring(mentionStart);
     const spaceIndex = afterAt.indexOf(' ');
     const afterMention = spaceIndex !== -1 ? afterAt.substring(spaceIndex) : '';
-    const newText = beforeAt + '@' + option.mention + ' ' + afterMention;
+    const newText = beforeAt + '@' + option.display + ' ' + afterMention;
     setNewMessage(newText);
     setShowMentions(false);
     setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
+  const mentionExistsInMessage = (message: string, email: string) => {
+    const lowerMessage = message.toLowerCase();
+    const displayName = getUserName(email);
+    return (
+      lowerMessage.includes(`@${email.toLowerCase()}`) ||
+      lowerMessage.includes(`@${displayName.toLowerCase()}`)
+    );
+  };
+
+  const getMentionTargets = (message: string, candidateEmails: string[]) => {
+    const hasEveryoneMention = /(^|\s)@everyone(?=\s|$)/i.test(message);
+    if (hasEveryoneMention) {
+      return { hasEveryoneMention, mentionedUsers: candidateEmails };
+    }
+
+    const mentionedUsers = candidateEmails.filter((email) => mentionExistsInMessage(message, email));
+    return { hasEveryoneMention, mentionedUsers };
   };
 
   const sendMessage = async () => {
@@ -104,12 +133,9 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
     const currentUserEmail = auth.currentUser?.email;
     if (!currentUserEmail) return;
 
-    const mentions = [];
-    const mentionRegex = /@([^@\s]+)/g;
-    let match;
-    while ((match = mentionRegex.exec(newMessage)) !== null) {
-      mentions.push(match[1]);
-    }
+    const otherUsers = Object.keys(users).filter(email => email !== currentUserEmail);
+    const { hasEveryoneMention, mentionedUsers } = getMentionTargets(newMessage, otherUsers);
+    const mentions = hasEveryoneMention ? ['everyone'] : mentionedUsers;
 
     await addDoc(collection(db, 'trips', tripId, 'messages'), {
       text: newMessage,
@@ -118,19 +144,16 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
       mentions,
     });
 
-    // Get all trip participants except current user
-    const otherUsers = Object.keys(users).filter(email => email !== currentUserEmail);
-
-    // Create notifications for other users
+    // Create notifications for everyone on normal messages, only mentioned people on direct mentions,
+    // and everyone on @everyone.
     const notificationPromises = [];
-    const mentionedUsers = mentions.filter(m => m !== 'everyone' && otherUsers.includes(m));
+    const notifyUsers = hasEveryoneMention || mentionedUsers.length === 0 ? otherUsers : mentionedUsers;
 
-    // Determine notification type and message for each user
-    for (const userEmail of otherUsers) {
-      const isMentioned = mentionedUsers.includes(userEmail) || mentions.includes('everyone');
+    for (const userEmail of notifyUsers) {
+      const isMentioned = hasEveryoneMention || mentionedUsers.includes(userEmail);
       const notificationType = isMentioned ? 'chat_mention' : 'chat_message';
       const title = isMentioned ? 'You were mentioned in chat' : 'New message in chat';
-      const mentionText = mentions.includes('everyone') ? ' (@everyone)' : '';
+      const mentionText = hasEveryoneMention ? ' (@everyone)' : '';
       
       notificationPromises.push(
         createNotification(
@@ -138,7 +161,7 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
           tripId,
           notificationType,
           title,
-          `${getUserName(currentUserEmail)} ${isMentioned ? 'mentioned you' : 'sent a message'}${mentionText}: "${newMessage.length > 50 ? newMessage.substring(0, 50) + '...' : newMessage}"`,
+          `${getUserLabel(currentUserEmail)} ${isMentioned ? 'mentioned you' : 'sent a message'}${mentionText}: "${newMessage.length > 50 ? newMessage.substring(0, 50) + '...' : newMessage}"`,
           { relatedUser: currentUserEmail }
         )
       );
@@ -154,46 +177,116 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
     setNewMessage('');
   };
 
-  const renderMessageText = (text: string) => {
-    const urlRegex = /(https?:\/\/[^\s]+)/g;
-    const mentionRegex = /@([^@\s]+)/g;
+  const findMentionAt = (text: string, startIndex: number) => {
+    const mentionCandidates = [
+      { marker: 'everyone', display: 'everyone' },
+      ...userEmails.flatMap((email) => {
+        const displayName = getUserName(email);
+        return [
+          { marker: email, display: displayName },
+          { marker: displayName, display: displayName },
+        ];
+      }),
+    ]
+      .filter((candidate, index, all) =>
+        candidate.marker &&
+        all.findIndex((item) => item.marker.toLowerCase() === candidate.marker.toLowerCase()) === index
+      )
+      .sort((a, b) => b.marker.length - a.marker.length);
 
-    const parts: { text: string; type: 'text' | 'url' | 'mention'; mention?: string }[] = [];
+    const remaining = text.substring(startIndex + 1).toLowerCase();
+    for (const candidate of mentionCandidates) {
+      const marker = candidate.marker.toLowerCase();
+      if (!remaining.startsWith(marker)) continue;
 
-    // Find all matches
-    const matches: { index: number; match: string; type: 'url' | 'mention'; mention?: string }[] = [];
-
-    let match;
-    while ((match = urlRegex.exec(text)) !== null) {
-      matches.push({ index: match.index, match: match[0], type: 'url' });
-    }
-    urlRegex.lastIndex = 0;
-
-    while ((match = mentionRegex.exec(text)) !== null) {
-      matches.push({ index: match.index, match: match[0], type: 'mention', mention: match[1] });
-    }
-
-    matches.sort((a, b) => a.index - b.index);
-
-    let lastIndex = 0;
-    for (const m of matches) {
-      if (m.index > lastIndex) {
-        parts.push({ text: text.substring(lastIndex, m.index), type: 'text' });
+      const endIndex = startIndex + 1 + candidate.marker.length;
+      const nextChar = text[endIndex];
+      const hasBoundary = !nextChar || /[\s.,!?;:()[\]{}"']/u.test(nextChar);
+      if (hasBoundary) {
+        return {
+          endIndex,
+          display: candidate.display,
+        };
       }
-      parts.push({ text: m.match, type: m.type, mention: m.mention });
-      lastIndex = m.index + m.match.length;
     }
 
-    if (lastIndex < text.length) {
-      parts.push({ text: text.substring(lastIndex), type: 'text' });
+    return null;
+  };
+
+  const renderMessageText = (text: string, isCurrentUser: boolean) => {
+    const urlRegex = /(https?:\/\/[^\s]+)/g;
+    const parts: RenderPart[] = [];
+    const urlMatches: { index: number; match: string }[] = [];
+    let match: RegExpExecArray | null;
+    while ((match = urlRegex.exec(text)) !== null) {
+      urlMatches.push({ index: match.index, match: match[0] });
+    }
+
+    let index = 0;
+    while (index < text.length) {
+      const urlMatch = urlMatches.find((item) => item.index === index);
+      if (urlMatch) {
+        parts.push({ text: urlMatch.match, type: 'url' });
+        index += urlMatch.match.length;
+        continue;
+      }
+
+      if (text[index] === '@') {
+        const mentionMatch = findMentionAt(text, index);
+        if (mentionMatch) {
+          parts.push({
+            text: text.substring(index, mentionMatch.endIndex),
+            type: 'mention',
+            display: mentionMatch.display,
+          });
+          index = mentionMatch.endIndex;
+          continue;
+        }
+      }
+
+      const nextUrlIndex = urlMatches.find((item) => item.index > index)?.index ?? text.length;
+      const nextAtIndex = text.indexOf('@', index + 1);
+      const nextSpecialIndex = Math.min(
+        nextUrlIndex,
+        nextAtIndex === -1 ? text.length : nextAtIndex
+      );
+      const endIndex = nextSpecialIndex > index ? nextSpecialIndex : index + 1;
+      parts.push({ text: text.substring(index, endIndex), type: 'text' });
+      index = endIndex;
     }
 
     return parts.map((part, index) => {
       if (part.type === 'url') {
-        return <a key={index} href={part.text} target="_blank" rel="noopener noreferrer" style={{ color: '#1976d2', textDecoration: 'underline' }}>{part.text}</a>;
+        return (
+          <a
+            key={index}
+            href={part.text}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              color: isCurrentUser ? 'inherit' : theme.palette.primary.main,
+              fontWeight: isCurrentUser ? 700 : undefined,
+              textDecoration: 'underline',
+            }}
+          >
+            {part.text}
+          </a>
+        );
       } else if (part.type === 'mention') {
-        const display = part.mention === 'everyone' ? 'everyone' : getUserName(part.mention!);
-        return <span key={index} style={{ fontWeight: 'bold', color: '#1976d2' }}>@{display}</span>;
+        return (
+          <span
+            key={index}
+            style={{
+              fontWeight: 'bold',
+              color: isCurrentUser ? 'inherit' : theme.palette.primary.main,
+              backgroundColor: isCurrentUser ? 'rgba(255,255,255,0.18)' : alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.22 : 0.12),
+              borderRadius: 4,
+              padding: '0 3px',
+            }}
+          >
+            @{part.display}
+          </span>
+        );
       } else {
         return <span key={index}>{part.text}</span>;
       }
@@ -201,62 +294,103 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
   };
 
   return (
-    <Box sx={{ height: '70vh', display: 'flex', flexDirection: 'column' }}>
-      <Box sx={{ flexGrow: 1, overflowY: 'auto', mb: 2 }}>
-        <List>
-          {messages.map((msg) => (
-            <ListItem key={msg.id} sx={{ px: 0 }}>
-              <Paper sx={{ p: 2, width: '100%' }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
-                  {getUserName(msg.sender)}
-                </Typography>
-                <Typography variant="body1">
-                  {renderMessageText(msg.text)}
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  {msg.timestamp.toDate().toLocaleString()}
-                </Typography>
-              </Paper>
-            </ListItem>
-          ))}
-        </List>
-        <div ref={messagesEndRef} />
+    <Box>
+      <Box sx={{ mb: { xs: 2, md: 3 } }}>
+        <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
+          Conversation
+        </Typography>
+        <Typography variant="h5" sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: { xs: '1.35rem', sm: '1.5rem' } }}>
+          <ChatIcon color="primary" />
+          Trip Chat
+        </Typography>
       </Box>
 
-      <Box sx={{ display: 'flex', position: 'relative' }}>
-        <TextField
-          fullWidth
-          variant="outlined"
-          placeholder="Type a message..."
-          value={newMessage}
-          onChange={handleInputChange}
-          onKeyPress={(e) => {
-            if (e.key === 'Enter' && !showMentions) {
-              sendMessage();
-            }
-          }}
-          inputRef={(el) => {
-            inputRef.current = el;
-            setAnchorEl(el);
-          }}
-        />
-        {showMentions && (
-          <Popper open={showMentions} anchorEl={anchorEl} placement="top-start">
-            <Paper sx={{ maxHeight: 200, overflowY: 'auto', width: 200 }}>
-              <List>
-                {mentionOptions.map((option) => (
-                  <ListItemButton key={option.mention} onClick={() => handleMentionSelect(option)}>
-                    <ListItemText primary={`@${option.display}`} />
-                  </ListItemButton>
-                ))}
-              </List>
-            </Paper>
-          </Popper>
-        )}
-        <Button variant="contained" onClick={sendMessage} sx={{ ml: 1 }}>
-          <SendIcon />
-        </Button>
-      </Box>
+      <Card>
+        <CardContent sx={{ p: { xs: 1.25, sm: 2, md: 3 }, '&:last-child': { pb: { xs: 1.25, sm: 2, md: 3 } } }}>
+          <Box sx={{ height: { xs: 'calc(100dvh - 250px)', sm: '58vh', md: '64vh' }, minHeight: { xs: 420, sm: 480 }, display: 'flex', flexDirection: 'column' }}>
+            <Box sx={{ flexGrow: 1, overflowY: 'auto', mb: 2, pr: { xs: 0, sm: 1 } }}>
+              {messages.length === 0 ? (
+                <Paper elevation={0} sx={{ p: { xs: 3, md: 4 }, textAlign: 'center', border: 1, borderColor: 'divider', borderRadius: 2 }}>
+                  <ChatIcon sx={{ fontSize: 48, color: 'text.secondary', mb: 1 }} />
+                  <Typography variant="h6" color="text.secondary">No messages yet</Typography>
+                  <Typography variant="body2" color="text.secondary">Start the conversation with your trip group.</Typography>
+                </Paper>
+              ) : (
+                <List disablePadding>
+                  {messages.map((msg) => {
+                    const isCurrentUser = msg.sender === auth.currentUser?.email;
+                    return (
+                      <ListItem key={msg.id} sx={{ px: 0, py: { xs: 0.75, sm: 1 }, justifyContent: isCurrentUser ? 'flex-end' : 'flex-start' }}>
+                        <Stack direction="row" spacing={{ xs: 1, sm: 1.5 }} alignItems="flex-start" sx={{ maxWidth: { xs: '100%', md: '78%' }, flexDirection: isCurrentUser ? 'row-reverse' : 'row' }}>
+                          <Avatar sx={{ width: { xs: 30, sm: 34 }, height: { xs: 30, sm: 34 }, bgcolor: isCurrentUser ? 'primary.main' : 'secondary.main', fontSize: '0.875rem' }}>
+                            {getUserName(msg.sender)[0]?.toUpperCase()}
+                          </Avatar>
+                          <Paper
+                            elevation={0}
+                            sx={{
+                              p: { xs: 1.4, sm: 2 },
+                              borderRadius: 2,
+                              border: 1,
+                              borderColor: 'divider',
+                              bgcolor: isCurrentUser ? 'primary.main' : 'background.default',
+                              color: isCurrentUser ? 'primary.contrastText' : 'text.primary',
+                            }}
+                          >
+                            <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
+                              {getUserName(msg.sender)}
+                            </Typography>
+                            <Typography variant="body1" sx={{ wordBreak: 'break-word', fontSize: { xs: '0.95rem', sm: '1rem' } }}>
+                              {renderMessageText(msg.text, isCurrentUser)}
+                            </Typography>
+                            <Typography variant="caption" sx={{ color: isCurrentUser ? 'rgba(255,255,255,0.75)' : 'text.secondary' }}>
+                              {msg.timestamp.toDate().toLocaleString()}
+                            </Typography>
+                          </Paper>
+                        </Stack>
+                      </ListItem>
+                    );
+                  })}
+                </List>
+              )}
+              <div ref={messagesEndRef} />
+            </Box>
+
+            <Box sx={{ display: 'flex', position: 'relative', gap: 1, alignItems: 'stretch' }}>
+              <TextField
+                fullWidth
+                placeholder="Type a message..."
+                value={newMessage}
+                onChange={handleInputChange}
+                onKeyPress={(e) => {
+                  if (e.key === 'Enter' && !showMentions) {
+                    sendMessage();
+                  }
+                }}
+                inputRef={(el) => {
+                  inputRef.current = el;
+                  setAnchorEl(el);
+                }}
+              />
+              {showMentions && (
+                <Popper open={showMentions} anchorEl={anchorEl} placement="top-start">
+                  <Paper sx={{ maxHeight: 220, overflowY: 'auto', width: 240, border: 1, borderColor: 'divider' }}>
+                    <List dense>
+                      {mentionOptions.map((option) => (
+                        <ListItemButton key={option.mention} onClick={() => handleMentionSelect(option)}>
+                          <ListItemText primary={`@${option.display}`} />
+                        </ListItemButton>
+                      ))}
+                    </List>
+                  </Paper>
+                </Popper>
+              )}
+              <Button variant="contained" onClick={sendMessage} sx={{ minWidth: { xs: 48, sm: 56 }, px: { xs: 1.25, sm: 2 } }}>
+                <SendIcon />
+              </Button>
+            </Box>
+          </Box>
+        </CardContent>
+      </Card>
     </Box>
   );
 };

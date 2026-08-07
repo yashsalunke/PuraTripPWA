@@ -1,7 +1,303 @@
 // Use v1 compatibility layer for existing function styles while upgrading `firebase-functions` package
 const functions = require('firebase-functions/v1');
+const { defineJsonSecret } = require('firebase-functions/params');
 const admin = require('firebase-admin');
+const nodemailer = require('nodemailer');
 admin.initializeApp();
+
+const runtimeConfigSecret = defineJsonSecret('RUNTIME_CONFIG');
+let cachedMailTransport = null;
+const DEFAULT_APP_BASE_URL = 'https://puratrip.web.app/';
+const LEGACY_APP_BASE_URLS = new Set([
+  'https://pura-trip-firebase.web.app',
+  'https://pura-trip-firebase.web.app/',
+]);
+
+function getRuntimeConfig() {
+  try {
+    return runtimeConfigSecret.value() || {};
+  } catch (error) {
+    return {};
+  }
+}
+
+function getConfigValue(section, key, envName) {
+  const runtimeConfig = getRuntimeConfig();
+  return (runtimeConfig[section] && runtimeConfig[section][key]) || process.env[envName];
+}
+
+function getAppBaseUrl() {
+  const configuredUrl = String(getConfigValue('app', 'base_url', 'APP_BASE_URL') || '').trim();
+  if (!configuredUrl || LEGACY_APP_BASE_URLS.has(configuredUrl)) {
+    return DEFAULT_APP_BASE_URL;
+  }
+
+  return configuredUrl;
+}
+
+function getEmailSettings() {
+  const host = getConfigValue('smtp', 'host', 'SMTP_HOST');
+  const port = Number(getConfigValue('smtp', 'port', 'SMTP_PORT') || 587);
+  const user = getConfigValue('smtp', 'user', 'SMTP_USER');
+  const pass = getConfigValue('smtp', 'pass', 'SMTP_PASS');
+  const from = getConfigValue('smtp', 'from', 'SMTP_FROM') || user;
+  const secureConfig = getConfigValue('smtp', 'secure', 'SMTP_SECURE');
+  const secure = secureConfig ? secureConfig === 'true' : port === 465;
+
+  if (!host || !user || !pass || !from) {
+    return null;
+  }
+
+  return { host, port, user, pass, from, secure };
+}
+
+function getMailTransport() {
+  if (cachedMailTransport) {
+    return cachedMailTransport;
+  }
+
+  const settings = getEmailSettings();
+  if (!settings) {
+    return null;
+  }
+
+  cachedMailTransport = nodemailer.createTransport({
+    host: settings.host,
+    port: settings.port,
+    secure: settings.secure,
+    auth: {
+      user: settings.user,
+      pass: settings.pass,
+    },
+  });
+
+  return cachedMailTransport;
+}
+
+function escapeHtml(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function sanitizeRichHtml(html) {
+  const input = String(html || '');
+  return input
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\s(?:href|src)\s*=\s*("|')\s*javascript:[\s\S]*?\1/gi, '')
+    .replace(/<(\/?)(?!p\b|br\b|strong\b|b\b|em\b|i\b|u\b|ul\b|ol\b|li\b|a\b|h1\b|h2\b|h3\b|blockquote\b|div\b|span\b)[^>]*>/gi, '')
+    .replace(/<(a)([^>]*)>/gi, (match, tag, attrs) => {
+      const hrefMatch = attrs.match(/\shref\s*=\s*("|')([^"']+)\1/i);
+      const href = hrefMatch ? hrefMatch[2] : '';
+      if (!href || !/^https?:\/\//i.test(href)) {
+        return '<a>';
+      }
+      return `<${tag} href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">`;
+    });
+}
+
+function withDefaultInlineStyle(tagName, attrs, style) {
+  if (/\sstyle\s*=/i.test(attrs || '')) {
+    return `<${tagName}${attrs}>`;
+  }
+
+  return `<${tagName}${attrs || ''} style="${style}">`;
+}
+
+function formatBroadcastHtml(html) {
+  const safeHtml = sanitizeRichHtml(html).trim();
+  if (!safeHtml) return '';
+
+  return safeHtml
+    .replace(/<h1([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('h1', attrs, 'margin: 0 0 18px; color: #0f172a; font-family: Arial, sans-serif; font-size: 26px; line-height: 1.25; font-weight: 700;'))
+    .replace(/<h2([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('h2', attrs, 'margin: 26px 0 14px; color: #0f172a; font-family: Arial, sans-serif; font-size: 22px; line-height: 1.3; font-weight: 700;'))
+    .replace(/<h3([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('h3', attrs, 'margin: 24px 0 10px; color: #111827; font-family: Arial, sans-serif; font-size: 17px; line-height: 1.4; font-weight: 700;'))
+    .replace(/<p([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('p', attrs, 'margin: 0 0 16px; color: #1f2937; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
+    .replace(/<div([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('div', attrs, 'color: #1f2937; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
+    .replace(/<ul([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('ul', attrs, 'margin: 0 0 20px; padding-left: 24px; color: #1f2937; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
+    .replace(/<ol([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('ol', attrs, 'margin: 0 0 20px; padding-left: 24px; color: #1f2937; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
+    .replace(/<li([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('li', attrs, 'margin: 0 0 10px; color: #1f2937; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
+    .replace(/<blockquote([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('blockquote', attrs, 'margin: 18px 0; padding: 14px 18px; border-left: 4px solid #38bdf8; background: #f0f9ff; color: #164e63; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
+    .replace(/<a([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('a', attrs, 'color: #0f7db8; text-decoration: underline; font-weight: 600;'));
+}
+
+function renderBroadcastTextBlock(tagName, content) {
+  const cleanedContent = String(content || '').trim();
+  if (!cleanedContent) return '';
+
+  const textStyle = 'font-family: Arial, sans-serif; color: #1f2937; font-size: 15px; line-height: 24px; font-weight: normal !important;';
+
+  if (tagName === 'h1') {
+    return emailRow(cleanedContent, 'padding: 0 0 18px;', 'font-family: Arial, sans-serif; color: #0f172a; font-size: 26px; line-height: 33px; font-weight: 700;');
+  }
+
+  if (tagName === 'h2') {
+    return emailRow(cleanedContent, 'padding: 22px 0 14px;', 'font-family: Arial, sans-serif; color: #0f172a; font-size: 22px; line-height: 29px; font-weight: 700;');
+  }
+
+  if (tagName === 'h3') {
+    return emailRow(cleanedContent, 'padding: 18px 0 8px;', 'font-family: Arial, sans-serif; color: #111827; font-size: 17px; line-height: 24px; font-weight: 700;');
+  }
+
+  if (tagName === 'blockquote') {
+    return `
+      <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse;">
+        <tr>
+          <td style="padding: 12px 0 18px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse; background: #f0f9ff; border-left: 4px solid #38bdf8;">
+              <tr>
+                <td style="padding: 14px 18px; font-family: Arial, sans-serif; color: #164e63; font-size: 15px; line-height: 24px;">${cleanedContent}</td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+    `;
+  }
+
+  if (tagName === 'ul' || tagName === 'ol') {
+    const items = [];
+    const itemPattern = /<li(?:\s[^>]*)?>([\s\S]*?)<\/li>/gi;
+    let itemMatch;
+    let index = 1;
+
+    while ((itemMatch = itemPattern.exec(cleanedContent)) !== null) {
+      const marker = tagName === 'ol' ? `${index}.` : '&bull;';
+      items.push(`
+        <tr>
+          <td valign="top" width="22" style="padding: 0 8px 10px 0; ${textStyle}">${marker}</td>
+          <td valign="top" style="padding: 0 0 10px; ${textStyle}"><span style="font-weight: normal !important;">${itemMatch[1].trim()}</span></td>
+        </tr>
+      `);
+      index++;
+    }
+
+    if (items.length === 0) return '';
+
+    return `
+      <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse;">
+        <tr>
+          <td style="padding: 0 0 12px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse;">
+              ${items.join('')}
+            </table>
+          </td>
+        </tr>
+      </table>
+    `;
+  }
+
+  return emailRow(`<span style="font-weight: normal !important;">${cleanedContent}</span>`, 'padding: 0 0 16px;', textStyle);
+}
+
+function emailRow(content, cellStyle, textStyle) {
+  return `
+    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse;">
+      <tr>
+        <td style="${cellStyle}">
+          <div style="${textStyle}">${content}</div>
+        </td>
+      </tr>
+    </table>
+  `;
+}
+
+function htmlToText(html) {
+  return String(html || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n\n')
+    .replace(/<\/div>/gi, '\n')
+    .replace(/<\/li>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;/g, "'")
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function isValidEmailAddress(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || ''));
+}
+
+async function isAdminUserEmail(email) {
+  if (!email) return false;
+
+  const normalizedEmail = String(email).trim();
+  if (!normalizedEmail) return false;
+
+  const exactMatch = await admin.firestore()
+    .collection('admin')
+    .where('email', '==', normalizedEmail)
+    .limit(1)
+    .get();
+
+  if (!exactMatch.empty) return true;
+
+  const lowercaseEmail = normalizedEmail.toLowerCase();
+  if (lowercaseEmail === normalizedEmail) return false;
+
+  const lowercaseMatch = await admin.firestore()
+    .collection('admin')
+    .where('email', '==', lowercaseEmail)
+    .limit(1)
+    .get();
+
+  return !lowercaseMatch.empty;
+}
+
+function getTripUrl(tripId) {
+  if (!tripId) {
+    return null;
+  }
+
+  return `${getAppBaseUrl().replace(/\/$/, '')}/trip/${encodeURIComponent(tripId)}`;
+}
+
+async function sendNotificationEmail(userEmail, title, message, data = {}) {
+  const transport = getMailTransport();
+  const settings = getEmailSettings();
+
+  if (!transport || !settings) {
+    console.warn('Skipping notification email because SMTP is not configured.');
+    return;
+  }
+
+  const tripUrl = getTripUrl(data.tripId);
+  const safeTitle = escapeHtml(title || 'PuraTrip notification');
+  const safeMessage = escapeHtml(message || '');
+  const text = [
+    title || 'PuraTrip notification',
+    '',
+    message || '',
+    tripUrl ? `Open trip: ${tripUrl}` : '',
+  ].filter(Boolean).join('\n');
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; color: #1f2937; line-height: 1.5;">
+      <h2 style="color: #1976d2; margin: 0 0 12px;">${safeTitle}</h2>
+      <p style="margin: 0 0 16px;">${safeMessage}</p>
+      ${tripUrl ? `<p style="margin: 0 0 16px;"><a href="${escapeHtml(tripUrl)}" style="color: #1976d2;">Open this trip in PuraTrip</a></p>` : ''}
+      <p style="color: #6b7280; font-size: 12px; margin-top: 24px;">You received this because you have a PuraTrip notification.</p>
+    </div>
+  `;
+
+  await transport.sendMail({
+    from: settings.from,
+    to: userEmail,
+    subject: `[PuraTrip] ${title || 'New notification'}`,
+    text,
+    html,
+  });
+}
 
 // Helper function to send notification to users
 async function sendNotificationToUsers(userEmails, title, body, data = {}) {
@@ -42,6 +338,215 @@ async function sendNotificationToUsers(userEmails, title, body, data = {}) {
     // No FCM tokens found
   }
 }
+
+async function sendBroadcastEmail(userEmail, subject, htmlBody) {
+  const transport = getMailTransport();
+  const settings = getEmailSettings();
+
+  if (!transport || !settings) {
+    throw new Error('SMTP is not configured.');
+  }
+
+  const appUrl = getAppBaseUrl();
+  const safeSubject = String(subject || 'PuraTrip update').trim().slice(0, 140);
+  const safeHtmlBody = formatBroadcastHtml(htmlBody);
+  const html = `
+    <!doctype html>
+    <html>
+      <body style="margin: 0; padding: 0; background: #f5f7fb;">
+        <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse; background: #f5f7fb;">
+          <tr>
+            <td align="center" style="padding: 28px 12px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse; max-width: 640px; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden;">
+                <tr>
+                  <td style="padding: 26px 32px 18px; background: #0f7db8;">
+                    <div style="font-family: Arial, sans-serif; color: #ffffff; font-size: 24px; line-height: 1.2; font-weight: 700;">PuraTrip</div>
+                    <div style="font-family: Arial, sans-serif; color: #dff5ff; font-size: 13px; line-height: 1.5; margin-top: 6px;">Group travel planning, made easier.</div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 30px 32px 10px; font-family: Arial, sans-serif; color: #1f2937;">
+                    ${renderBroadcastTextBlock('h1', escapeHtml(safeSubject))}
+                    ${safeHtmlBody}
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 8px 32px 28px; font-family: Arial, sans-serif;">
+                    <a href="${escapeHtml(appUrl)}" style="display: inline-block; background: #0f7db8; color: #ffffff; text-decoration: none; border-radius: 8px; padding: 12px 18px; font-size: 15px; line-height: 1.2; font-weight: 700;">Open PuraTrip</a>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 18px 32px 24px; background: #f8fafc; border-top: 1px solid #e5e7eb; font-family: Arial, sans-serif; color: #64748b; font-size: 12px; line-height: 1.55;">
+                    You received this because you have a PuraTrip account.
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>
+  `;
+
+  await transport.sendMail({
+    from: settings.from,
+    to: userEmail,
+    subject: `[PuraTrip] ${safeSubject}`,
+    text: htmlToText(`${safeHtmlBody}\n\nOpen PuraTrip: ${appUrl}`),
+    html,
+  });
+}
+
+function uniqueEmails(emails) {
+  return Array.from(new Set((emails || []).filter(Boolean)));
+}
+
+async function getUserLabel(email) {
+  if (!email) {
+    return 'Someone';
+  }
+
+  try {
+    const usersSnapshot = await admin.firestore()
+      .collection('users')
+      .where('email', '==', email)
+      .limit(1)
+      .get();
+
+    if (!usersSnapshot.empty) {
+      const userData = usersSnapshot.docs[0].data() || {};
+      const name = userData.name || userData.displayName || email;
+      return name && name !== email ? `${name} (${email})` : email;
+    }
+  } catch (error) {
+    console.warn('Failed to fetch user label', email, error);
+  }
+
+  return email;
+}
+
+async function getUserLabels(emails) {
+  const labels = {};
+  await Promise.all(uniqueEmails(emails).map(async (email) => {
+    labels[email] = await getUserLabel(email);
+  }));
+  return labels;
+}
+
+// Send an email whenever an in-app notification document is created
+exports.emailNotificationCreated = functions
+  .runWith({ secrets: [runtimeConfigSecret] })
+  .firestore
+  .document('notifications/{notificationId}')
+  .onCreate(async (snap) => {
+    const notification = snap.data() || {};
+    const userEmail = notification.userEmail;
+
+    if (!userEmail) {
+      console.warn('Skipping notification email because userEmail is missing.');
+      return;
+    }
+
+    try {
+      await sendNotificationEmail(
+        userEmail,
+        notification.title || 'PuraTrip notification',
+        notification.message || '',
+        {
+          tripId: notification.tripId,
+          type: notification.type,
+          notificationId: snap.id,
+        }
+      );
+    } catch (error) {
+      console.error('Failed to send notification email', error);
+    }
+  });
+
+exports.sendAdminBroadcastEmail = functions
+  .runWith({ secrets: [runtimeConfigSecret], timeoutSeconds: 540, memory: '512MB' })
+  .https
+  .onCall(async (data, context) => {
+    if (!context.auth) {
+      throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated.');
+    }
+
+    const callerEmail = context.auth.token.email;
+    const callerIsAdmin = await isAdminUserEmail(callerEmail);
+    if (!callerIsAdmin) {
+      throw new functions.https.HttpsError('permission-denied', 'Only admins can send broadcast emails.');
+    }
+
+    const subject = String(data && data.subject ? data.subject : '').trim();
+    const htmlBody = String(data && data.htmlBody ? data.htmlBody : '').trim();
+    const plainBody = htmlToText(htmlBody);
+
+    if (!subject || subject.length < 3) {
+      throw new functions.https.HttpsError('invalid-argument', 'Subject is required.');
+    }
+
+    if (!plainBody || plainBody.length < 3) {
+      throw new functions.https.HttpsError('invalid-argument', 'Message body is required.');
+    }
+
+    const testRecipients = Array.isArray(data && data.testRecipients)
+      ? uniqueEmails(data.testRecipients.map((email) => String(email || '').trim().toLowerCase()))
+      : [];
+
+    const invalidTestRecipients = testRecipients.filter((email) => !isValidEmailAddress(email));
+    if (invalidTestRecipients.length > 0) {
+      throw new functions.https.HttpsError('invalid-argument', `Invalid test recipient email address: ${invalidTestRecipients[0]}`);
+    }
+
+    let emails = testRecipients;
+    if (emails.length === 0) {
+      const usersSnapshot = await admin.firestore().collection('users').get();
+      emails = uniqueEmails(usersSnapshot.docs.map((doc) => {
+        const userData = doc.data() || {};
+        return userData.email;
+      }));
+    }
+
+    if (emails.length === 0) {
+      return { sent: 0, failed: 0, total: 0 };
+    }
+
+    let sent = 0;
+    let failed = 0;
+    const failures = [];
+
+    for (const email of emails) {
+      try {
+        await sendBroadcastEmail(email, subject, htmlBody);
+        sent++;
+      } catch (error) {
+        failed++;
+        failures.push({ email, error: error.message || 'Unknown error' });
+        console.error('Failed to send broadcast email', email, error);
+      }
+    }
+
+    await admin.firestore().collection('adminBroadcasts').add({
+      subject,
+      htmlBody: sanitizeRichHtml(htmlBody),
+      textBody: plainBody,
+      sent,
+      failed,
+      total: emails.length,
+      mode: testRecipients.length > 0 ? 'test' : 'all',
+      failures: failures.slice(0, 50),
+      createdBy: callerEmail || null,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+
+    return {
+      sent,
+      failed,
+      total: emails.length,
+      mode: testRecipients.length > 0 ? 'test' : 'all',
+      failures: failures.slice(0, 10),
+    };
+  });
 
 // Update trip totals when expenses change
 exports.updateTripTotals = functions.firestore
@@ -86,11 +591,13 @@ exports.notifyExpenseAdded = functions.firestore
       return;
     }
 
-    // Get all users in the trip except the one who added the expense
-    const notifyUsers = tripData.users.filter(email => email !== expenseData.paidBy);
+    // Notify only users involved in this expense: payer and split participants.
+    const involvedUsers = uniqueEmails([expenseData.paidBy, ...(expenseData.splitWith || [])]);
+    const notifyUsers = involvedUsers.filter(email => email !== expenseData.paidBy);
 
+    const labels = await getUserLabels(involvedUsers);
     const title = 'New Expense Added';
-    const body = `${expenseData.paidBy} added a $${expenseData.amount} expense: ${expenseData.description}`;
+    const body = `${labels[expenseData.paidBy] || expenseData.paidBy} added a $${expenseData.amount} expense: ${expenseData.description}`;
 
     await sendNotificationToUsers(notifyUsers, title, body, {
       type: 'expense_added',
@@ -118,11 +625,13 @@ exports.notifyExpenseUpdated = functions.firestore
 
     if (!tripData) return;
 
-    // Get all users in the trip except the one who updated the expense
-    const notifyUsers = tripData.users.filter(email => email !== newData.paidBy);
+    // Notify only users involved in this expense: payer and split participants.
+    const involvedUsers = uniqueEmails([newData.paidBy, ...(newData.splitWith || [])]);
+    const notifyUsers = involvedUsers.filter(email => email !== newData.paidBy);
 
+    const labels = await getUserLabels(involvedUsers);
     const title = 'Expense Updated';
-    const body = `${newData.paidBy} updated expense: ${newData.description} ($${newData.amount})`;
+    const body = `${labels[newData.paidBy] || newData.paidBy} updated expense: ${newData.description} ($${newData.amount})`;
 
     await sendNotificationToUsers(notifyUsers, title, body, {
       type: 'expense_updated',
@@ -155,8 +664,9 @@ exports.notifyPhotoAdded = functions.firestore
     // Get all users in the trip except the one who uploaded the photo
     const notifyUsers = tripData.users.filter(email => email !== photoData.uploadedBy);
 
+    const uploaderLabel = await getUserLabel(photoData.uploadedBy);
     const title = 'New Photo Added';
-    const body = `${photoData.uploadedBy} added a new photo to ${tripData.name}`;
+    const body = `${uploaderLabel} added a new photo to ${tripData.name}`;
 
     await sendNotificationToUsers(notifyUsers, title, body, {
       type: 'photo_added',
@@ -228,8 +738,10 @@ exports.notifyUserAddedToTrip = functions.firestore
 
     // Notify existing users about new member
     const existingUsers = oldUsers;
+    const labels = await getUserLabels(addedUsers);
+    const addedUserLabels = addedUsers.map(email => labels[email] || email).join(', ');
     const title = 'New Member Joined';
-    const body = `${addedUsers.join(', ')} joined ${newData.name}`;
+    const body = `${addedUserLabels} joined ${newData.name}`;
 
     await sendNotificationToUsers(existingUsers, title, body, {
       type: 'user_joined',
@@ -260,10 +772,11 @@ exports.notifyPaymentMade = functions.firestore
 
     if (!tripData) return;
 
-    // Notify the recipient that their debt was settled
-    const notifyUsers = [paymentData.toUser];
+    // Notify only users involved in this payment.
+    const notifyUsers = uniqueEmails([paymentData.fromUser, paymentData.toUser]);
+    const labels = await getUserLabels(notifyUsers);
     const title = 'Debt Settled';
-    const body = `${paymentData.fromUser} paid you $${paymentData.amount}`;
+    const body = `${labels[paymentData.fromUser] || paymentData.fromUser} paid ${labels[paymentData.toUser] || paymentData.toUser} $${paymentData.amount}`;
 
     await sendNotificationToUsers(notifyUsers, title, body, {
       type: 'debt_settled',
@@ -423,7 +936,9 @@ exports.downloadFile = functions.https.onRequest(async (req, res) => {
 
   const objectPath = req.query.path;
   const filename = req.query.filename || 'download';
-  const tripId = req.query.tripId || null;
+  const bucketName = req.query.bucket || null;
+  const inferredTripMatch = typeof objectPath === 'string' ? objectPath.match(/^trips\/([^/]+)\//) : null;
+  const tripId = req.query.tripId || (inferredTripMatch ? inferredTripMatch[1] : null);
 
   if (!objectPath || typeof objectPath !== 'string') {
     res.status(400).send('Missing or invalid `path` parameter');
@@ -467,7 +982,9 @@ exports.downloadFile = functions.https.onRequest(async (req, res) => {
       }
     }
 
-    const bucket = admin.storage().bucket();
+    const bucket = bucketName && typeof bucketName === 'string'
+      ? admin.storage().bucket(bucketName)
+      : admin.storage().bucket();
     const file = bucket.file(objectPath);
 
     const [exists] = await file.exists();

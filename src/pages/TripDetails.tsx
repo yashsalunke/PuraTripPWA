@@ -3,8 +3,9 @@ import React, { useEffect, useState, useRef } from 'react';
 import { Typography, Box, Tabs, Tab, Menu, MenuItem } from '@mui/material';
 import { AttachMoney as AttachMoneyIcon, PermMedia as PermMediaIcon, People as PeopleIcon, Edit as EditIcon, Delete as DeleteIcon, Chat as ChatIcon } from '@mui/icons-material';
 import { useParams,useNavigate } from 'react-router-dom';
-import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, arrayRemove, getDoc, getDocs, limit } from 'firebase/firestore';
-import { db, auth } from '../firebase/config';
+import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit } from 'firebase/firestore';
+import { db, auth, storage } from '../firebase/config';
+import { ref as storageRef, deleteObject } from 'firebase/storage';
 import { useDataCache } from '../contexts/DataCacheContext';
 //import AdSenseAd from '../components/AdSenseAd';
 
@@ -25,10 +26,15 @@ import { UploadManager } from '../services/UploadManager';
 // Utils
 import { calculateBalances, calculateSettlementSuggestions } from '../utils/tripUtils';
 import { createNotification } from '../utils/notificationManager';
+import { formatUserNameEmail } from '../utils/userDisplay';
+import { findUserByPhoneNumber, looksLikePhoneNumber } from '../utils/profile';
 
 interface User {
   email: string;
   name: string;
+  photoURL?: string;
+  phoneNumber?: string;
+  phoneLinked?: boolean;
 }
 
 interface Trip {
@@ -69,6 +75,16 @@ interface Photo {
   uploadedAt: Timestamp;
   type: string;
   size?: number;
+  name?: string;
+  storagePath?: string;
+}
+
+interface DownloadableMedia {
+  id: string;
+  url: string;
+  type: string;
+  name?: string;
+  storagePath?: string;
 }
 
 const TripDetails: React.FC = () => {
@@ -126,6 +142,8 @@ const TripDetails: React.FC = () => {
   const [paymentMethodError, setPaymentMethodError] = useState('');
 
   const getUserName = (email: string) => users[email]?.name || email;
+  const getUserLabel = (email: string) => formatUserNameEmail(email, getUserName);
+  const validateEmail = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
   // Create a filtered users object containing only trip participants
   const tripUsers = trip?.users ? trip.users.reduce((acc, email) => {
@@ -158,6 +176,12 @@ const TripDetails: React.FC = () => {
         }
       }
     }
+  };
+
+  const getUniqueTripUsers = (emails: Array<string | undefined | null>) => {
+    const tripUserSet = new Set(trip?.users || []);
+    return Array.from(new Set(emails.filter((email): email is string => Boolean(email))))
+      .filter((email) => tripUserSet.has(email));
   };
 
   // Eager one-time fetch to speed up cold loads (direct URL / refresh)
@@ -245,7 +269,13 @@ const TripDetails: React.FC = () => {
       snapshot.forEach((doc) => {
         const userData = doc.data();
         if (userData.email) {
-          usersData[userData.email] = { email: userData.email, name: userData.name || userData.email };
+          usersData[userData.email] = {
+            email: userData.email,
+            name: userData.name || userData.email,
+            photoURL: userData.photoURL,
+            phoneNumber: userData.phoneNumber,
+            phoneLinked: userData.phoneLinked,
+          };
         }
       });
       setUsers(usersData);
@@ -359,21 +389,59 @@ const TripDetails: React.FC = () => {
     }
   };
 
-  const handleBulkDownload = async () => {
-    const entries = Array.from(selectedPhotos).map(photoId => {
-      const photo = photos.find(p => p.id === photoId);
-      const filename = photo ? (photo.type === 'video' ? `trip-video-${photo.id}.mp4` : `trip-photo-${photo.id}.jpg`) : `${photoId}`;
-      return { url: photo?.url || '', filename };
-    }).filter(e => e.url);
+  const resolveSelectedMedia = async (selectedMedia?: DownloadableMedia[]) => {
+    if (!tripId || selectedPhotos.size === 0) return [];
 
-    if (entries.length === 0) return;
+    const selectedIds = Array.from(selectedPhotos);
+    const mediaById = new Map(
+      [...photos, ...(selectedMedia ?? [])].map((photo) => [photo.id, photo])
+    );
+
+    if (selectedIds.every((photoId) => mediaById.has(photoId))) {
+      return selectedIds
+        .map((photoId) => mediaById.get(photoId))
+        .filter((photo): photo is DownloadableMedia => Boolean(photo));
+    }
+
+    const snapshot = await getDocs(collection(db, 'trips', tripId, 'photos'));
+    snapshot.forEach((docSnap) => {
+      if (selectedPhotos.has(docSnap.id)) {
+        mediaById.set(docSnap.id, { ...(docSnap.data() as DownloadableMedia), id: docSnap.id });
+      }
+    });
+
+    return selectedIds
+      .map((photoId) => mediaById.get(photoId))
+      .filter((photo): photo is DownloadableMedia => Boolean(photo));
+  };
+
+  const handleBulkDownload = async (selectedMedia?: DownloadableMedia[]) => {
+    const selectedItems = await resolveSelectedMedia(selectedMedia);
+    const entries = selectedItems.map(photo => {
+      const filename = photo.name || (photo.type === 'video' ? `trip-video-${photo.id}.mp4` : `trip-photo-${photo.id}.jpg`);
+      return { url: photo.url || '', filename };
+    }).filter((entry) => entry.url);
+
+    if (entries.length === 0) {
+      try {
+        if (!UploadManager.hasActiveUploads()) {
+          (await import('react-toastify')).toast.warn('No downloadable media found for the selected items yet. Please try again in a moment.');
+        }
+      } catch {}
+      return;
+    }
+
+    if (entries.length < selectedPhotos.size) {
+      try {
+        if (!UploadManager.hasActiveUploads()) {
+          (await import('react-toastify')).toast.warn(`Preparing ${entries.length} of ${selectedPhotos.size} selected media files. Some items are still loading.`);
+        }
+      } catch {}
+    }
 
     try {
-      // try zipping and downloading as one file
       const { downloadAsZip } = await import('../utils/zipDownload');
-      // show a simple toast to the user (skip if uploads are active)
       try {
-        const UploadManager = (await import('../services/UploadManager')).UploadManager;
         if (!UploadManager.hasActiveUploads()) {
           (await import('react-toastify')).toast.info('Preparing zip file for download...');
         }
@@ -382,9 +450,8 @@ const TripDetails: React.FC = () => {
       await downloadAsZip(entries, `${trip?.name || 'trip-media'}.zip`);
     } catch (err) {
       console.error('Zip download failed, falling back to individual downloads', err);
-      // fallback to individual downloads
-      for (const e of entries) {
-        await handleDownload(e.url, e.filename);
+      for (const entry of entries) {
+        await handleDownload(entry.url, entry.filename);
       }
     }
 
@@ -392,17 +459,66 @@ const TripDetails: React.FC = () => {
     setSelectionMode(false);
   };
 
-  const handleSort = (sortType: 'date' | 'size' | 'uploadedBy') => {
-    if (sortBy === sortType) {
-      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
-    } else {
-      setSortBy(sortType);
-      setSortOrder('desc');
+  const handleBulkDelete = async (selectedMedia?: DownloadableMedia[]) => {
+    if (!tripId || selectedPhotos.size === 0) return;
+
+    const selectedItems = await resolveSelectedMedia(selectedMedia);
+
+    if (selectedItems.length === 0) {
+      try {
+        if (!UploadManager.hasActiveUploads()) {
+          (await import('react-toastify')).toast.warn('No deletable media found for the selected items yet. Please try again in a moment.');
+        }
+      } catch {}
+      return;
+    }
+
+    const label = selectedItems.length === 1 ? 'this media item' : `${selectedItems.length} media items`;
+    const confirmDelete = window.confirm(`Delete ${label}? This cannot be undone.`);
+    if (!confirmDelete) return;
+
+    try {
+      await Promise.all(selectedItems.map(async (photo) => {
+        const pathOrUrl = photo.storagePath || photo.url;
+        if (pathOrUrl) {
+          try {
+            await deleteObject(storageRef(storage, pathOrUrl));
+          } catch (error) {
+            const code = (error as { code?: string })?.code;
+            if (code !== 'storage/object-not-found') {
+              console.warn('Failed to delete media object from storage', error);
+            }
+          }
+        }
+
+        await deleteDoc(doc(db, 'trips', tripId, 'photos', photo.id));
+      }));
+
+      setSelectedPhotos(new Set());
+      setSelectionMode(false);
+
+      try {
+        if (!UploadManager.hasActiveUploads()) {
+          (await import('react-toastify')).toast.success(`Deleted ${selectedItems.length} media item${selectedItems.length === 1 ? '' : 's'}.`);
+        }
+      } catch {}
+    } catch (error) {
+      console.error('Failed to delete selected media', error);
+      try {
+        if (!UploadManager.hasActiveUploads()) {
+          (await import('react-toastify')).toast.error('Failed to delete selected media. Please try again.');
+        }
+      } catch {}
     }
   };
 
+  const handleSort = (sortType: 'date' | 'size' | 'uploadedBy') => {
+    setSortOrder((currentSortOrder) => sortBy === sortType && currentSortOrder === 'desc' ? 'asc' : 'desc');
+    setSortBy(sortType);
+  };
+
   const handleGroup = (groupType: 'date' | 'uploadedBy') => {
-    setGroupBy(groupBy === groupType ? null : groupType);
+    setGroupBy((currentGroupBy) => currentGroupBy === groupType ? null : groupType);
   };
 
   const handleClearSortAndGroup = () => {
@@ -460,7 +576,7 @@ const TripDetails: React.FC = () => {
         recipients,
         'payment_deleted',
         'Payment Deleted',
-        `${getUserName(payment.fromUser)} deleted a payment of $${payment.amount.toFixed(2)}`
+        `${getUserLabel(payment.fromUser)} deleted a payment of $${payment.amount.toFixed(2)}`
       );
     }
 
@@ -522,7 +638,7 @@ const TripDetails: React.FC = () => {
         recipients,
         'planner_updated',
         'Trip Plan Updated',
-        `${auth.currentUser?.email?.split('@')[0] || 'A user'} updated the trip plan`
+        `${formatUserNameEmail(auth.currentUser?.email, getUserName)} updated the trip plan`
       );
 
       setPlannerContent(html);
@@ -557,6 +673,47 @@ const TripDetails: React.FC = () => {
     setPlannerEditMode(false);
   };
 
+  const handleAddParticipant = async (contact: string): Promise<string | void> => {
+    if (!tripId || !trip) return;
+
+    const currentUserEmail = auth.currentUser?.email;
+    if (currentUserEmail !== trip.createdBy) {
+      throw new Error('Only the trip creator can add participants.');
+    }
+
+    const value = contact.trim();
+    let emailToAdd = value;
+
+    if (looksLikePhoneNumber(value) && !validateEmail(value)) {
+      const linkedUser = await findUserByPhoneNumber(value);
+
+      if (!linkedUser?.email) {
+        throw new Error('This number is not linked to any account.');
+      }
+
+      emailToAdd = linkedUser.email;
+    } else if (!validateEmail(value)) {
+      throw new Error('Please enter a valid email address or linked mobile number.');
+    }
+
+    if (trip.users.includes(emailToAdd)) {
+      throw new Error('This user is already in the trip.');
+    }
+
+    await updateDoc(doc(db, 'trips', tripId), {
+      users: arrayUnion(emailToAdd),
+    });
+
+    await notifyTrip(
+      [...trip.users, emailToAdd],
+      'user_added_to_trip',
+      'Member Added',
+      `${getUserLabel(emailToAdd)} was added to ${trip.name}`
+    );
+
+    return emailToAdd;
+  };
+
   const handleRemoveParticipant = async (email: string) => {
     if (!tripId) return;
     if (!trip) return;
@@ -584,7 +741,7 @@ const TripDetails: React.FC = () => {
         trip.users.filter(u => u !== email),
         'user_removed_from_trip',
         'Member Removed',
-        `${getUserName(email)} was removed from the trip`
+        `${getUserLabel(email)} was removed from the trip`
       );
     } catch (err) {
       console.error(err);
@@ -617,7 +774,7 @@ const TripDetails: React.FC = () => {
         trip.users.filter(u => u !== currentUserEmail),
         'user_removed_from_trip',
         'Member Left',
-        `${getUserName(currentUserEmail)} left the trip`
+        `${getUserLabel(currentUserEmail)} left the trip`
       );
       // Navigate back to home page after leaving
       navigate('/');
@@ -718,7 +875,7 @@ const TripDetails: React.FC = () => {
     if (!user) return;
 
     const amount = parseFloat(expenseAmount);
-    const recipients = trip.users ? [...trip.users] : [];
+    const recipients = getUniqueTripUsers([expensePaidBy, ...expenseSplitWith]);
     if (editingExpense) {
       // Edit existing
       await updateDoc(doc(db, 'trips', tripId, 'expenses', editingExpense.id), {
@@ -734,7 +891,7 @@ const TripDetails: React.FC = () => {
         recipients,
         'expense_updated',
         'Expense Updated',
-        `${getUserName(expensePaidBy)} updated expense: ${expenseDesc} ($${amount.toFixed(2)})`
+        `${getUserLabel(expensePaidBy)} updated expense: ${expenseDesc} ($${amount.toFixed(2)})`
       );
     } else {
       // Add new
@@ -752,7 +909,7 @@ const TripDetails: React.FC = () => {
         recipients,
         'expense_added',
         'New Expense Added',
-        `${getUserName(expensePaidBy)} added expense: ${expenseDesc} ($${amount.toFixed(2)})`
+        `${getUserLabel(expensePaidBy)} added expense: ${expenseDesc} ($${amount.toFixed(2)})`
       );
     }
 
@@ -791,7 +948,7 @@ const TripDetails: React.FC = () => {
       recipients,
       'expense_deleted',
       'Expense Deleted',
-      `${getUserName(expense.paidBy)} deleted expense: ${expense.description} ($${expense.amount.toFixed(2)})`
+      `${getUserLabel(expense.paidBy)} deleted expense: ${expense.description} ($${expense.amount.toFixed(2)})`
     );
 
     // Update counts (handled by Cloud Function)
@@ -808,7 +965,7 @@ const TripDetails: React.FC = () => {
     if (!user) return;
 
     const amount = parseFloat(paymentAmount);
-    const recipients = trip.users ? [...trip.users] : [];
+    const recipients = getUniqueTripUsers([paymentFromUser, paymentToUser]);
 
     if (editingPayment) {
       // update existing payment
@@ -824,7 +981,7 @@ const TripDetails: React.FC = () => {
         recipients,
         'payment_updated',
         'Payment Updated',
-        `${getUserName(paymentFromUser)} updated a payment: $${amount.toFixed(2)}`
+        `${getUserLabel(paymentFromUser)} updated a payment: $${amount.toFixed(2)}`
       );
     } else {
       await addDoc(collection(db, 'trips', tripId, 'payments'), {
@@ -839,7 +996,7 @@ const TripDetails: React.FC = () => {
         recipients,
         'payment_added',
         'Payment Added',
-        `${getUserName(paymentFromUser)} paid ${getUserName(paymentToUser)} $${amount.toFixed(2)}`
+        `${getUserLabel(paymentFromUser)} paid ${getUserLabel(paymentToUser)} $${amount.toFixed(2)}`
       );
     }
 
@@ -860,7 +1017,7 @@ const TripDetails: React.FC = () => {
 
   return (
     <>
-      <Box sx={{ flexGrow: 100, backgroundColor: 'background.default', height: '100%' }}>
+      <Box sx={{ minHeight: '100%', backgroundColor: 'background.default' }}>
       <TripHeader
         tripId={tripId}
         tripName={trip.name}
@@ -871,9 +1028,6 @@ const TripDetails: React.FC = () => {
         onMenuClose={handleMenuClose}
         tripCreatedBy={trip.createdBy}
       />
-
-      {/* Spacer for fixed AppBar */}
-      <Box sx={{ height: 64 }} />
 
       <Menu anchorEl={expenseMenuAnchor} open={Boolean(expenseMenuAnchor)} onClose={() => setExpenseMenuAnchor(null)}>
         <MenuItem onClick={() => { handleEditExpense(expenseMenuExpense!); setExpenseMenuAnchor(null); }}>
@@ -893,16 +1047,49 @@ const TripDetails: React.FC = () => {
         </MenuItem>
       </Menu>
 
-      {/* Content container with padding */}
-      <Box sx={{ px: { xs: 2, md: 4 }, py: 3 }}>
+      <Box sx={{ px: { xs: 1.25, sm: 2, md: 4 }, py: { xs: 1.25, md: 3 }, maxWidth: 1440, mx: 'auto' }}>
         <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
-          <Tabs value={tabValue} onChange={(_, newValue) => setTabValue(newValue)} sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}>
-          <Tab icon={<AttachMoneyIcon />} label="Finances" />
-          <Tab icon={<PermMediaIcon />} label="Media" />
-          <Tab icon={<PeopleIcon />} label="Participants" />
-          <Tab icon={<EditIcon />} label="Planner" />
-          <Tab icon={<ChatIcon />} label="Chat" />
-        </Tabs>
+          <Box
+            sx={{
+              bgcolor: 'background.paper',
+              border: 1,
+              borderColor: 'divider',
+              borderRadius: { xs: 1.5, md: 2 },
+              mb: { xs: 2, md: 3 },
+              px: { xs: 0.5, md: 1 },
+              position: { xs: 'sticky', md: 'static' },
+              top: { xs: 60, md: 'auto' },
+              zIndex: 1000,
+              boxShadow: { xs: 2, md: 0 },
+            }}
+          >
+            <Tabs
+              value={tabValue}
+              onChange={(_, newValue) => setTabValue(newValue)}
+              variant="scrollable"
+              scrollButtons="auto"
+              allowScrollButtonsMobile
+              sx={{
+                minHeight: { xs: 50, md: 56 },
+                '& .MuiTabs-indicator': { height: 3, borderRadius: 3 },
+                '& .MuiTab-root': {
+                  minHeight: { xs: 50, md: 56 },
+                  minWidth: { xs: 94, sm: 116 },
+                  px: { xs: 1, sm: 2 },
+                  fontSize: { xs: '0.78rem', sm: '0.875rem' },
+                },
+                '& .MuiTab-iconWrapper': {
+                  mr: { xs: 0.75, sm: 1 },
+                },
+              }}
+            >
+              <Tab icon={<AttachMoneyIcon />} iconPosition="start" label="Finances" />
+              <Tab icon={<PermMediaIcon />} iconPosition="start" label="Media" />
+              <Tab icon={<PeopleIcon />} iconPosition="start" label="People" />
+              <Tab icon={<EditIcon />} iconPosition="start" label="Planner" />
+              <Tab icon={<ChatIcon />} iconPosition="start" label="Chat" />
+            </Tabs>
+          </Box>
 
         {tabValue === 0 && (
           <FinancesTab
@@ -929,6 +1116,7 @@ const TripDetails: React.FC = () => {
           <MediaTab
             tripId={tripId!}
             photos={photos}
+            totalMediaCount={Math.max(trip.photoCount || 0, photos.length)}
             selectionMode={selectionMode}
             selectedPhotos={selectedPhotos}
             sortBy={sortBy}
@@ -941,6 +1129,7 @@ const TripDetails: React.FC = () => {
             onSelectAll={handleSelectAll}
             onPhotoSelect={handlePhotoSelect}
             onBulkDownload={handleBulkDownload}
+            onBulkDelete={handleBulkDelete}
             onSort={handleSort}
             onGroup={handleGroup}
             onClearSortAndGroup={handleClearSortAndGroup}
@@ -951,7 +1140,9 @@ const TripDetails: React.FC = () => {
         {tabValue === 2 && (
           <ParticipantsTab
             trip={trip}
+            users={users}
             getUserName={getUserName}
+            onAddParticipant={handleAddParticipant}
             onRemoveParticipant={handleRemoveParticipant}
             onLeaveTrip={handleLeaveTrip}
           />

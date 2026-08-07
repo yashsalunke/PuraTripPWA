@@ -1,11 +1,12 @@
 // src/components/Header.tsx
 import React from 'react';
-import { AppBar, Toolbar, Typography, Button, Box, Avatar } from '@mui/material';
-import { Add as AddIcon } from '@mui/icons-material';
-import { signOut } from 'firebase/auth';
+import { AppBar, Toolbar, Typography, Box, Avatar, Stack, Tooltip, IconButton } from '@mui/material';
+import { Home as HomeIcon, AccountCircle as AccountIcon, AdminPanelSettings as AdminIcon } from '@mui/icons-material';
+import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import NotificationCenter from './NotificationCenter';
+import { isAdminEmail } from '../utils/admin';
 
 interface HeaderProps {
   tripIdFilter?: string;
@@ -13,152 +14,90 @@ interface HeaderProps {
 
 const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
   const navigate = useNavigate();
-
-  const handleSignOut = async () => {
-    try {
-      await signOut(auth);
-      navigate('/login');
-    } catch (error) {
-      // Error signing out
-      console.error('Error signing out:', error);
-    }
-  };
+  const [showAdmin, setShowAdmin] = React.useState(false);
 
   const handleHomeNavigation = () => {
     navigate('/');
   };
 
+  const currentUser = auth.currentUser;
+
+  React.useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        setShowAdmin(false);
+        return;
+      }
+
+      try {
+        setShowAdmin(await isAdminEmail(user.email));
+      } catch {
+        setShowAdmin(false);
+      }
+    });
+
+    return unsubscribe;
+  }, []);
+
   return (
-    <AppBar 
-      position="static" 
-      sx={{ 
-        background: 'linear-gradient(45deg, #E3F2FD 30%, #BBDEFB 90%)',
-        color: '#1565C0',
-        width: '100vw', 
-        left: 0, 
-        right: 0 
+    <AppBar
+      position="sticky"
+      elevation={0}
+      sx={{
+        bgcolor: 'background.paper',
+        color: 'text.primary',
+        borderBottom: 1,
+        borderColor: 'divider',
       }}
     >
-      {/* First row: Logo and site name */}
-      <Toolbar sx={{ justifyContent: 'center', minHeight: { xs: '56px', md: '64px' }, display: { xs: 'flex', md: 'none' } }}>
-        <Box 
-          sx={{ 
-            display: 'flex', 
-            alignItems: 'center', 
+      <Toolbar sx={{ minHeight: { xs: 60, md: 72 }, px: { xs: 1.5, md: 4 }, gap: { xs: 1, md: 2 } }}>
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            flexGrow: 1,
+            minWidth: 0,
             cursor: 'pointer',
-            '&:hover': { opacity: 0.8 }
           }}
           onClick={handleHomeNavigation}
         >
-          <Avatar 
-            src="/ic_launcher.webp" 
-            sx={{ width: 32, height: 32, mr: 1.5 }}
-            onClick={handleHomeNavigation}
-          />
-          <Typography variant="h6" sx={{ fontWeight: 'bold', fontSize: { xs: '1.1rem', md: '1.25rem' } }}>
-            PuraTrip
-          </Typography>
-        </Box>
-      </Toolbar>
-
-      {/* Second row: Action buttons (only on mobile) */}
-      <Box sx={{ 
-        display: { xs: 'flex', md: 'none' }, 
-        justifyContent: 'center', 
-        alignItems: 'center', 
-        gap: 1, 
-        py: 1,
-        px: 2,
-        borderTop: '1px solid rgba(255, 255, 255, 0.1)'
-      }}>
-        <NotificationCenter tripIdFilter={tripIdFilter} />
-        <Button 
-          color="inherit" 
-          size="small"
-          startIcon={<AddIcon />}
-          onClick={() => navigate('/create-trip')}
-          sx={{ 
-            fontSize: '0.8rem',
-            px: 1.5,
-            py: 0.5,
-            minHeight: '32px'
-          }}
-        >
-          Add Trip
-        </Button>
-        <Button 
-          color="inherit" 
-          size="small"
-          onClick={() => navigate('/support')}
-          sx={{ 
-            fontSize: '0.8rem',
-            px: 1.5,
-            py: 0.5,
-            minHeight: '32px'
-          }}
-        >
-          Support
-        </Button>
-        <Button 
-          color="inherit" 
-          size="small"
-          onClick={handleSignOut}
-          sx={{ 
-            fontSize: '0.8rem',
-            px: 1.5,
-            py: 0.5,
-            minHeight: '32px'
-          }}
-        >
-          Sign Out
-        </Button>
-      </Box>
-
-      {/* Desktop layout: Single row with all elements */}
-      <Box sx={{ display: { xs: 'none', md: 'block' } }}>
-        <Toolbar>
-          <Box 
-            sx={{ 
-              display: 'flex', 
-              alignItems: 'center', 
-              flexGrow: 1, 
-              cursor: 'pointer',
-              '&:hover': { opacity: 0.8 }
-            }}
-            onClick={handleHomeNavigation}
-          >
-            <Avatar 
-              src="/ic_launcher.webp" 
-              sx={{ width: 40, height: 40, mr: 2 }}
-              onClick={handleHomeNavigation}
-            />
-            <Typography variant="h6" sx={{ fontWeight: 'bold' }}>
+          <Avatar src="/ic_launcher.webp" sx={{ width: { xs: 36, md: 40 }, height: { xs: 36, md: 40 }, mr: { xs: 1, md: 1.5 } }} />
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="h6" sx={{ lineHeight: 1.1, fontSize: { xs: '1.05rem', sm: '1.25rem' } }}>
               PuraTrip
             </Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', sm: 'block' } }}>
+              Trips, expenses, chat, and media
+            </Typography>
           </Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <NotificationCenter tripIdFilter={tripIdFilter} />
-            <Button 
-              color="inherit" 
-              startIcon={<AddIcon />}
-              onClick={() => navigate('/create-trip')}
-              sx={{ mr: 1 }}
-            >
-              Add Trip
-            </Button>
-            <Button
-              color="inherit"
-              onClick={() => navigate('/support')}
-              sx={{ mr: 1 }}
-            >
-              Support
-            </Button>
-            <Button color="inherit" onClick={handleSignOut}>
-              Sign Out
-            </Button>
-          </Box>
-        </Toolbar>
-      </Box>
+        </Box>
+
+        <Stack direction="row" spacing={1} alignItems="center">
+          <NotificationCenter tripIdFilter={tripIdFilter} />
+          {showAdmin && (
+            <Tooltip title="Admin">
+              <IconButton color="inherit" onClick={() => navigate('/admin')} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
+                <AdminIcon />
+              </IconButton>
+            </Tooltip>
+          )}
+          <Tooltip title="Profile">
+            <IconButton color="inherit" onClick={() => navigate('/profile')} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
+              <Avatar src={currentUser?.photoURL || undefined} sx={{ width: 30, height: 30, bgcolor: 'secondary.main' }}>
+                {currentUser?.displayName?.[0]?.toUpperCase() || currentUser?.email?.[0]?.toUpperCase() || <AccountIcon fontSize="small" />}
+              </Avatar>
+            </IconButton>
+          </Tooltip>
+
+          <Stack direction="row" spacing={0.25} sx={{ display: { xs: 'flex', md: 'none' } }}>
+            <Tooltip title="Home">
+              <IconButton color="inherit" onClick={handleHomeNavigation} size="small" sx={{ width: 38, height: 38 }}>
+                <HomeIcon />
+              </IconButton>
+            </Tooltip>
+          </Stack>
+        </Stack>
+      </Toolbar>
     </AppBar>
   );
 };

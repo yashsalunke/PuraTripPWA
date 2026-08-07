@@ -1,0 +1,210 @@
+{
+  "projectName": "PuraTrip PWA",
+  "description": "A Progressive Web App for group travel planning, expense tracking, payments, media sharing, and trip coordination.",
+  "generatedAt": "2026-07-02",
+  "projectType": "React + TypeScript + Firebase PWA",
+  "summary": {
+    "purpose": "Help groups plan trips collaboratively, manage shared expenses, track payments, share photos, and stay updated with notifications.",
+    "primaryUsers": [
+      "Trip organizers",
+      "Trip participants",
+      "Users invited to shared trips"
+    ],
+    "coreWorkflow": [
+      "Create or join a trip",
+      "Manage participants",
+      "Add expenses and payments",
+      "Plan itinerary and trip details",
+      "Upload and view trip media",
+      "Receive notifications for trip activity"
+    ]
+  },
+  "techStack": {
+    "frontend": [
+      "React 19",
+      "TypeScript",
+      "Vite",
+      "React Router",
+      "Material UI (MUI)",
+      "React Toastify"
+    ],
+    "backend": [
+      "Firebase Authentication",
+      "Firestore",
+      "Firebase Storage",
+      "Firebase Cloud Messaging",
+      "Cloud Functions"
+    ],
+    "pwa": [
+      "vite-plugin-pwa",
+      "service worker",
+      "web app manifest",
+      "install prompt"
+    ]
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "eslint .",
+    "preview": "vite preview"
+  },
+  "mainArchitecture": {
+    "entryPoint": "src/main.tsx",
+    "appRoot": "src/App.tsx",
+    "routing": "React Router with lazy-loaded pages",
+    "stateManagement": "Firestore-backed data with context providers",
+    "uiLibrary": "Material UI components",
+    "dataFlow": "User actions update Firestore documents; cloud functions derive totals and send notifications"
+  },
+  "routes": [
+    {
+      "path": "/login",
+      "component": "Login"
+    },
+    {
+      "path": "/invite/:tripId",
+      "component": "Invite"
+    },
+    {
+      "path": "/support",
+      "component": "Support"
+    },
+    {
+      "path": "/privacy-policy",
+      "component": "PrivacyPolicy"
+    },
+    {
+      "path": "/terms-of-service",
+      "component": "TermsOfService"
+    },
+    {
+      "path": "/",
+      "component": "Home",
+      "protected": true
+    },
+    {
+      "path": "/create-trip",
+      "component": "CreateTrip",
+      "protected": true
+    },
+    {
+      "path": "/trip/:tripId",
+      "component": "TripDetails",
+      "protected": true
+    }
+  ],
+  "coreFeatures": [
+    "Create and join shared trips",
+    "Track trip expenses with descriptions and amounts",
+    "Record payments and debt settlement summaries",
+    "Manage trip participants and invitations",
+    "Plan itinerary content in the planner tab",
+    "Upload and display photos in the media tab",
+    "Send and receive push notifications for trip activity",
+    "Install as a PWA on supported devices"
+  ],
+  "importantDirectories": {
+    "src/pages": "Route-level page components such as Login, Home, CreateTrip, TripDetails, Invite, Support, PrivacyPolicy, and TermsOfService.",
+    "src/components": "Reusable UI components including tabs, dialogs, headers, notifications, and protection wrappers.",
+    "src/contexts": "Shared React context providers such as DataCacheContext.",
+    "src/firebase": "Firebase initialization and messaging helpers.",
+    "src/services": "Business logic and upload management helpers.",
+    "src/utils": "Utility modules for downloads, zip packing, notifications, and trip helpers.",
+    "functions": "Firebase Cloud Functions for notifications and trip-level aggregation.",
+    "public": "Static assets, service worker, manifest, ads.txt, and favicon-like assets."
+  },
+  "keyFiles": [
+    {
+      "path": "package.json",
+      "purpose": "Project scripts and dependencies"
+    },
+    {
+      "path": "README.md",
+      "purpose": "High-level product overview, setup instructions, and feature documentation"
+    },
+    {
+      "path": "src/App.tsx",
+      "purpose": "Application shell, theme setup, route configuration, providers, and global UI wrappers"
+    },
+    {
+      "path": "src/firebase/config.ts",
+      "purpose": "Firebase initialization and notification helpers"
+    },
+    {
+      "path": "functions/index.js",
+      "purpose": "Cloud Functions for trip total updates and notifications"
+    },
+    {
+      "path": "vite.config.ts",
+      "purpose": "Vite configuration, PWA setup, build chunks, and dev server settings"
+    }
+  ],
+  "notableComponents": [
+    "ProtectedRoute",
+    "NotificationService",
+    "InstallPrompt",
+    "Header",
+    "TripHeader",
+    "FinancesTab",
+    "MediaTab",
+    "ParticipantsTab",
+    "PlannerTab",
+    "AddExpenseDialog",
+    "AddPaymentDialog",
+    "DeleteExpenseDialog",
+    "DeletePaymentDialog",
+    "EditTripNameDialog"
+  ],
+  "firebaseAndNotifications": {
+    "firebaseServices": [
+      "Authentication",
+      "Firestore Database",
+      "Cloud Storage",
+      "Cloud Messaging",
+      "Cloud Functions"
+    ],
+    "notificationTypes": [
+      "expense_added",
+      "expense_updated",
+      "photo_added",
+      "trip_name_changed",
+      "user_joined",
+      "added_to_trip",
+      "payment_made"
+    ],
+    "importantNote": "Notification behavior is driven by Firestore triggers in the Cloud Functions backend."
+  },
+  "projectStructure": {
+    "rootFiles": [
+      "APP_DOCUMENTATION.md",
+      "eslint.config.js",
+      "firebase.json",
+      "index.html",
+      "package.json",
+      "README.md",
+      "tsconfig.app.json",
+      "tsconfig.json",
+      "tsconfig.node.json",
+      "vite.config.ts"
+    ],
+    "srcFolders": [
+      "assets",
+      "components",
+      "contexts",
+      "firebase",
+      "pages",
+      "services",
+      "utils"
+    ],
+    "functionsFolders": [
+      "scripts"
+    ]
+  },
+  "developmentNotes": [
+    "The app uses lazy-loaded routes to improve load performance.",
+    "Firestore is the main source of truth for trip data and app state.",
+    "The UI is mostly composed of MUI-based components and dialog-driven flows.",
+    "PWA installability and offline support are configured through the Vite PWA plugin.",
+    "Agents should avoid exposing or hardcoding secrets, especially Firebase or VAPID credentials."
+  ]
+}

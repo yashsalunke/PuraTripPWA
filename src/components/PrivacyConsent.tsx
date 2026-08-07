@@ -20,7 +20,7 @@ import {
   Share as ShareIcon,
   Notifications as NotificationsIcon
 } from '@mui/icons-material';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import { onAuthStateChanged, type User } from 'firebase/auth';
@@ -65,15 +65,22 @@ const PrivacyConsent: React.FC<PrivacyConsentProps> = ({ onConsentGiven }) => {
     try {
       const userDocRef = doc(db, 'users', user.uid);
       await setDoc(userDocRef, {
+        uid: user.uid,
         privacyConsent: true,
         privacyConsentDate: new Date(),
         email: user.email,
-        name: user.displayName || user.email
-      });
+        name: user.displayName || user.email,
+        photoURL: user.photoURL || '',
+        mobileNumber: user.phoneNumber || '',
+        phoneNumber: user.phoneNumber || '',
+        phoneLinked: Boolean(user.phoneNumber),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
 
       setHasConsented(true);
       onConsentGiven?.();
-      navigate('/');
+      navigate('/profile');
     } catch (error) {
       console.error('Error updating privacy consent:', error);
     }

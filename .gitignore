@@ -12,6 +12,19 @@ dist
 dist-ssr
 *.local
 src/firebase
+functions/.env
+functions/.env.*
+functions/.secret.local
+functions/local-smtp-env.backup
+android-tw/.gradle
+android-tw/build
+android-tw/app/build
+android-tw/local.properties
+android-tw/keystore.properties
+android-tw/release-keystore.jks
+android-tw/*.keystore
+android-tw/*.jks
+android-tw/Keystore key
 
 # Editor directories and files
 .vscode/*

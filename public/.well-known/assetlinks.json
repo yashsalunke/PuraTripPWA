@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.web.puratrip.twa",
+      "sha256_cert_fingerprints": [
+        "21:4E:C5:72:2B:23:B1:F1:38:09:22:20:DE:54:9B:FB:5C:5E:5A:F7:D1:81:56:9A:B7:18:D0:36:3C:2E:58:C7"
+      ]
+    }
+  }
+]

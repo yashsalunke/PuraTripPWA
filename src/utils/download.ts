@@ -52,6 +52,77 @@ export async function downloadUrl(url: string, filename: string) {
     }
   }
 
+  function getStorageInfo(storageUrl: string): { bucket: string; objectPath: string } | null {
+    const storageMatch = storageUrl.match(/https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/([^/]+)\/o\/(.+)$/);
+    if (!storageMatch) return null;
+
+    return {
+      bucket: decodeURIComponent(storageMatch[1]),
+      objectPath: decodeURIComponent(storageMatch[2].split(/[?#]/)[0]),
+    };
+  }
+
+  function getTripIdFromObjectPath(objectPath: string): string | null {
+    const match = objectPath.match(/^trips\/([^/]+)\//);
+    return match ? match[1] : null;
+  }
+
+  async function getAuthHeaders(): Promise<Record<string, string>> {
+    try {
+      const { auth } = await import('../firebase/config');
+      const user = auth.currentUser;
+      if (user) {
+        const token = await user.getIdToken();
+        return { Authorization: `Bearer ${token}` };
+      }
+    } catch (e) {
+      // ignore
+    }
+
+    return {};
+  }
+
+  async function fetchProxyDownload(bucket: string, objectPath: string) {
+    const params = new URLSearchParams({
+      path: objectPath,
+      bucket,
+      filename,
+    });
+    const tripId = getTripIdFromObjectPath(objectPath);
+    if (tripId) params.set('tripId', tripId);
+
+    const headers = await getAuthHeaders();
+    const relativeUrl = `/download?${params.toString()}`;
+    const projectFunctionUrl = `https://us-central1-pura-trip-firebase.cloudfunctions.net/downloadFile?${params.toString()}`;
+    const urls = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+      ? [projectFunctionUrl, relativeUrl]
+      : [relativeUrl, projectFunctionUrl];
+
+    let lastError: unknown = null;
+    for (const proxyUrl of urls) {
+      try {
+        const proxyRes = await fetch(proxyUrl, { headers });
+        if (!proxyRes.ok) throw new Error(`Proxy download failed: ${proxyRes.status}`);
+
+        const proxyBlob = await proxyRes.blob();
+        const blobUrl = URL.createObjectURL(proxyBlob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = filename;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { try { a.remove(); } catch {} ; try { URL.revokeObjectURL(blobUrl); } catch {} }, 15000);
+        return;
+      } catch (err) {
+        lastError = err;
+        console.warn('Proxy download failed', err);
+      }
+    }
+
+    throw lastError || new Error('Proxy download failed');
+  }
+
   try {
     // Primary attempt
     await tryFetchAndDownload(url);
@@ -64,9 +135,9 @@ export async function downloadUrl(url: string, filename: string) {
   // 1) Resolve a signed URL with the Storage SDK and retry
   // 2) If that fails, call our server-side proxy (/download) which will stream the file with correct headers
   try {
-    const storageMatch = url.match(/https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/([^/]+)\/o\/(.+)$/);
-    if (storageMatch) {
-      const objectPath = decodeURIComponent(storageMatch[2].split(/[?#]/)[0]);
+    const storageInfo = getStorageInfo(url);
+    if (storageInfo) {
+      const { bucket, objectPath } = storageInfo;
       // Try Storage SDK signed URL first
       try {
         const { ref, getDownloadURL } = await import('firebase/storage');
@@ -85,32 +156,7 @@ export async function downloadUrl(url: string, filename: string) {
 
       // Finally try server-side proxy. Include ID token for auth if available.
       try {
-        let headers = {};
-        try {
-          const { auth } = await import('../firebase/config');
-          const user = auth.currentUser;
-          if (user) {
-            const token = await user.getIdToken();
-            headers = { Authorization: `Bearer ${token}` };
-          }
-        } catch (e) {
-          // ignore
-        }
-
-        const proxyUrl = `/download?path=${encodeURIComponent(objectPath)}&filename=${encodeURIComponent(filename)}`;
-        const proxyRes = await fetch(proxyUrl, { headers });
-        if (!proxyRes.ok) throw new Error(`Proxy download failed: ${proxyRes.status}`);
-
-        // Proxy streams the file; get blob and trigger download
-        const proxyBlob = await proxyRes.blob();
-        const blobUrl = URL.createObjectURL(proxyBlob);
-        const a = document.createElement('a');
-        a.href = blobUrl;
-        a.download = filename;
-        a.style.display = 'none';
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => { try { a.remove(); } catch {} ; try { URL.revokeObjectURL(blobUrl); } catch {} }, 15000);
+        await fetchProxyDownload(bucket, objectPath);
         return;
       } catch (err) {
         console.warn('Proxy download failed', err);

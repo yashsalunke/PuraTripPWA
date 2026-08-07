@@ -7,6 +7,7 @@ import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
 import { createNotification } from '../utils/notificationManager';
 import { db, auth } from '../firebase/config';
 import { onAuthStateChanged, type User } from 'firebase/auth';
+import { formatAuthUserNameEmail } from '../utils/userDisplay';
 
 
 interface Trip {
@@ -63,6 +64,7 @@ const Invite: React.FC = () => {
 
         // Notify existing trip members that a new user joined
         try {
+          const joinedUser = formatAuthUserNameEmail(user);
           for (const memberEmail of trip.users || []) {
             if (memberEmail !== user.email) {
               await createNotification(
@@ -70,7 +72,7 @@ const Invite: React.FC = () => {
                 trip.id,
                 'user_joined_trip',
                 'New Member Joined',
-                `${user.email} joined ${trip.name}`
+                `${joinedUser} joined ${trip.name}`
               );
             }
           }
@@ -97,7 +99,7 @@ const Invite: React.FC = () => {
       <Box
         sx={{
           height: '100%',
-          background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+          bgcolor: 'background.default',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -111,8 +113,10 @@ const Invite: React.FC = () => {
               p: 4,
               borderRadius: 3,
               textAlign: 'center',
-              background: 'rgba(255, 255, 255, 0.95)',
-              backdropFilter: 'blur(10px)',
+              bgcolor: 'background.paper',
+              color: 'text.primary',
+              border: 1,
+              borderColor: 'divider',
             }}
           >
             <Avatar sx={{ mx: 'auto', mb: 2, bgcolor: 'warning.main', width: 80, height: 80 }}>
@@ -126,16 +130,13 @@ const Invite: React.FC = () => {
             </Typography>
             <Button
               variant="contained"
+              color="warning"
               size="large"
               onClick={() => navigate('/login', { state: { from: location.pathname } })}
               sx={{
                 py: 1.5,
                 px: 4,
                 fontSize: '1.1rem',
-                background: 'linear-gradient(45deg, #FF9800 30%, #FFB74D 90%)',
-                '&:hover': {
-                  background: 'linear-gradient(45deg, #F57C00 30%, #FF9800 90%)',
-                },
               }}
             >
               Sign In to Join
@@ -150,7 +151,7 @@ const Invite: React.FC = () => {
     <Box
       sx={{
         height: '100%',
-        background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+        bgcolor: 'background.default',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -164,8 +165,10 @@ const Invite: React.FC = () => {
             p: 4,
             borderRadius: 3,
             textAlign: 'center',
-            background: 'rgba(255, 255, 255, 0.95)',
-            backdropFilter: 'blur(10px)',
+            bgcolor: 'background.paper',
+            color: 'text.primary',
+            border: 1,
+            borderColor: 'divider',
           }}
         >
           <Avatar sx={{ mx: 'auto', mb: 2, bgcolor: 'success.main', width: 80, height: 80 }}>

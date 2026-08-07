@@ -1,5 +1,5 @@
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-import { lazy, Suspense } from 'react';
+import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { useMediaQuery, Box, CircularProgress } from '@mui/material';
 import CssBaseline from '@mui/material/CssBaseline';
@@ -7,9 +7,9 @@ import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import ProtectedRoute from './components/ProtectedRoute';
 import NotificationService from './components/NotificationService';
-import InstallPrompt from './components/InstallPrompt';
 import Footer from './components/Footer';
 import { DataCacheProvider } from './contexts/DataCacheContext';
+import { updateSeo } from './utils/seo';
 
 // Lazy load pages for code splitting
 const Login = lazy(() => import('./pages/Login'));
@@ -17,6 +17,8 @@ const Home = lazy(() => import('./pages/Home'));
 const CreateTrip = lazy(() => import('./pages/CreateTrip'));
 const TripDetails = lazy(() => import('./pages/TripDetails'));
 const Invite = lazy(() => import('./pages/Invite'));
+const Profile = lazy(() => import('./pages/Profile'));
+const Admin = lazy(() => import('./pages/Admin'));
 const Support = lazy(() => import('./pages/Support'));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
 const TermsOfService = lazy(() => import('./pages/TermsOfService'));
@@ -28,65 +30,156 @@ const LoadingFallback = () => (
   </Box>
 );
 
-const getTheme = (mode: 'light' | 'dark') => createTheme({
-  palette: {
-    mode,
-    primary: {
-      main: '#71b3e9',
-      light: '#64B5F6',
-      dark: '#80afde',
+const getTheme = (mode: 'light' | 'dark') => {
+  const isDark = mode === 'dark';
+
+  return createTheme({
+    palette: {
+      mode,
+      primary: {
+        main: isDark ? '#7BA7FF' : '#2457D6',
+        light: isDark ? '#A9C4FF' : '#5E8BFF',
+        dark: isDark ? '#3F6DD8' : '#173EA4',
+        contrastText: isDark ? '#07111F' : '#FFFFFF',
+      },
+      secondary: {
+        main: isDark ? '#5ED6C6' : '#087D73',
+        light: isDark ? '#94E8DC' : '#41B6A8',
+        dark: isDark ? '#238E82' : '#055E56',
+        contrastText: isDark ? '#031816' : '#FFFFFF',
+      },
+      success: {
+        main: isDark ? '#63D471' : '#2E7D32',
+        light: isDark ? '#9BE6A3' : '#81C784',
+        dark: isDark ? '#2D9A3C' : '#1B5E20',
+        contrastText: isDark ? '#07150A' : '#FFFFFF',
+      },
+      error: {
+        main: isDark ? '#FF8A8A' : '#C62828',
+        light: isDark ? '#FFB3B3' : '#EF5350',
+        dark: isDark ? '#D84E4E' : '#8E1B1B',
+        contrastText: isDark ? '#1F0707' : '#FFFFFF',
+      },
+      warning: {
+        main: isDark ? '#FFD166' : '#B26A00',
+        light: isDark ? '#FFE2A3' : '#FFB74D',
+        dark: isDark ? '#C98A17' : '#7A4600',
+        contrastText: isDark ? '#1A1203' : '#FFFFFF',
+      },
+      info: {
+        main: isDark ? '#67D7F0' : '#0277BD',
+        light: isDark ? '#A7EAF7' : '#4FC3F7',
+        dark: isDark ? '#249BB3' : '#015384',
+        contrastText: isDark ? '#03151A' : '#FFFFFF',
+      },
+      background: {
+        default: isDark ? '#10151D' : '#F7F9FC',
+        paper: isDark ? '#171D27' : '#FFFFFF',
+      },
+      text: {
+        primary: isDark ? '#F2F5F9' : '#182230',
+        secondary: isDark ? '#B8C2D0' : '#5B677A',
+        disabled: isDark ? '#7E8999' : '#8993A3',
+      },
+      action: {
+        active: isDark ? '#DDE6F3' : '#3C4656',
+        hover: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(24, 34, 48, 0.06)',
+        selected: isDark ? 'rgba(123, 167, 255, 0.18)' : 'rgba(36, 87, 214, 0.10)',
+        disabled: isDark ? 'rgba(242, 245, 249, 0.34)' : 'rgba(24, 34, 48, 0.32)',
+        disabledBackground: isDark ? 'rgba(242, 245, 249, 0.12)' : 'rgba(24, 34, 48, 0.12)',
+      },
+      divider: isDark ? 'rgba(221, 230, 243, 0.14)' : '#D8E0EA',
     },
-    secondary: {
-      main: mode === 'dark' ? '#FFB74D' : '#FF6F00',
-      light: mode === 'dark' ? '#FFF8E1' : '#FFA726',
-      dark: mode === 'dark' ? '#FF9800' : '#E65100',
-    },
-    background: {
-      default: mode === 'dark' ? '#121212' : '#fafafa',
-      paper: mode === 'dark' ? '#1e1e1e' : '#ffffff',
-    },
-    text: {
-      primary: mode === 'dark' ? '#64B5F6' : '#1976D2',
-      secondary: mode === 'dark' ? '#90CAF9' : '#42A5F5',
-    },
-    divider: mode === 'dark' ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.12)',
-  },
   typography: {
-    fontFamily: '"Roboto", "Helvetica", "Arial", sans-serif',
+    fontFamily: '"Inter", "Roboto", "Helvetica", "Arial", sans-serif',
+    button: {
+      textTransform: 'none',
+      fontWeight: 700,
+    },
     h4: {
+      fontWeight: 700,
+    },
+    h5: {
+      fontWeight: 700,
+    },
+    h6: {
       fontWeight: 700,
     },
   },
   shape: {
     borderRadius: 8,
   },
-  components: {
-    MuiButton: {
-      styleOverrides: {
-        root: {
-          textTransform: 'none',
-          fontWeight: 600,
+    components: {
+      MuiCssBaseline: {
+        styleOverrides: {
+          body: {
+            backgroundColor: isDark ? '#10151D' : '#F7F9FC',
+            color: isDark ? '#F2F5F9' : '#182230',
+          },
+        },
+      },
+      MuiButton: {
+        defaultProps: {
+          disableElevation: true,
+        },
+        styleOverrides: {
+          root: {
+            fontWeight: 600,
+            borderRadius: 8,
+          },
+        },
+      },
+      MuiCard: {
+        styleOverrides: {
+          root: {
+            backgroundImage: 'none',
+            border: isDark ? '1px solid rgba(221, 230, 243, 0.14)' : '1px solid #D8E0EA',
+            boxShadow: isDark
+              ? '0 18px 40px rgba(0, 0, 0, 0.42)'
+              : '0 18px 40px rgba(24, 34, 48, 0.08)',
+          },
+        },
+      },
+      MuiPaper: {
+        styleOverrides: {
+          root: {
+            backgroundImage: 'none',
+          },
+        },
+      },
+      MuiTextField: {
+        defaultProps: {
+          variant: 'outlined',
+        },
+      },
+      MuiChip: {
+        styleOverrides: {
+          root: {
+            fontWeight: 700,
+          },
+        },
+      },
+      MuiTab: {
+        styleOverrides: {
+          root: {
+            minHeight: 52,
+            fontWeight: 700,
+          },
         },
       },
     },
-    MuiCard: {
-      styleOverrides: {
-        root: {
-          boxShadow: mode === 'dark' 
-            ? '0 4px 6px rgba(0, 0, 0, 0.3)' 
-            : '0 4px 6px rgba(0, 0, 0, 0.1)',
-        },
-      },
-    },
-    MuiPaper: {
-      styleOverrides: {
-        root: {
-          backgroundImage: 'none',
-        },
-      },
-    },
-  },
-});
+  });
+};
+
+const SeoManager = () => {
+  const location = useLocation();
+
+  useEffect(() => {
+    updateSeo(location.pathname);
+  }, [location.pathname]);
+
+  return null;
+};
 
 function App() {
   const prefersDarkMode = useMediaQuery('(prefers-color-scheme: dark)');
@@ -96,7 +189,6 @@ function App() {
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <NotificationService />
-      <InstallPrompt />
       <ToastContainer
         position="top-right"
         autoClose={5000}
@@ -127,9 +219,10 @@ function App() {
       />
       <DataCacheProvider>
       {/*<UploadProgressPanel />*/}
-      <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
-        <Box sx={{ flexGrow: 1 }}>
-          <Router>
+      <Router>
+        <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }}>
+          <Box sx={{ flexGrow: 1 }}>
+            <SeoManager />
             <Suspense fallback={<LoadingFallback />}>
               <Routes>
                 <Route path="/login" element={<Login />} />
@@ -138,14 +231,16 @@ function App() {
                 <Route path="/privacy-policy" element={<PrivacyPolicy />} />
                 <Route path="/terms-of-service" element={<TermsOfService />} />
                 <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
+                <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+                <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
                 <Route path="/create-trip" element={<ProtectedRoute><CreateTrip /></ProtectedRoute>} />
                 <Route path="/trip/:tripId" element={<ProtectedRoute><TripDetails /></ProtectedRoute>} />
               </Routes>
             </Suspense>
-          </Router>
+          </Box>
+          <Footer />
         </Box>
-        <Footer />
-        </Box>
+      </Router>
         </DataCacheProvider>
     </ThemeProvider>
   );

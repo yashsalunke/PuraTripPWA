@@ -1,5 +1,5 @@
 import React from 'react';
-import { Dialog, DialogTitle, DialogContent, DialogActions, Button, TextField, FormControl, InputLabel, Select, MenuItem as MuiMenuItem, Typography, Checkbox, ListItemText } from '@mui/material';
+import { Dialog, DialogTitle, DialogContent, DialogActions, Button, TextField, FormControl, InputLabel, Select, MenuItem as MuiMenuItem, Typography, Checkbox, FormGroup, FormControlLabel, FormHelperText } from '@mui/material';
 
 interface Trip {
   users: string[];
@@ -59,8 +59,17 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
   expenseSplitWithError,
   onAddExpense,
 }) => {
+  const handleSplitWithToggle = (email: string) => {
+    if (expenseSplitWith.includes(email)) {
+      setExpenseSplitWith(expenseSplitWith.filter(selectedEmail => selectedEmail !== email));
+      return;
+    }
+
+    setExpenseSplitWith([...expenseSplitWith, email]);
+  };
+
   return (
-    <Dialog open={open} onClose={onClose}>
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>{editingExpense ? 'Edit Expense' : 'Add New Expense'}</DialogTitle>
       <DialogContent>
         <TextField
@@ -115,29 +124,39 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
           {expensePaidByError && <Typography variant="caption" color="error" sx={{ mt: 1, ml: 2 }}>{expensePaidByError}</Typography>}
         </FormControl>
         <FormControl fullWidth margin="dense" error={!!expenseSplitWithError}>
-          <InputLabel>Split with</InputLabel>
-          <Select
-            multiple
-            value={expenseSplitWith}
-            label="Split with"
-            onChange={(e) => setExpenseSplitWith(e.target.value as string[])}
-            renderValue={(selected) => (selected as string[]).map(email => getUserName(email)).join(', ')}
+          <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.75 }}>
+            Split with
+          </Typography>
+          <FormGroup
+            sx={{
+              border: 1,
+              borderColor: expenseSplitWithError ? 'error.main' : 'divider',
+              borderRadius: 1,
+              px: 1,
+              py: 0.5,
+              maxHeight: 240,
+              overflowY: 'auto',
+            }}
           >
-            {trip?.users.map(email => {
-              const checked = expenseSplitWith.includes(email);
-              return (
-                <MuiMenuItem
-                  key={email}
-                  value={email}
-                  sx={{ bgcolor: checked ? 'primary.light' : 'inherit' }}
-                >
-                  <Checkbox checked={checked} sx={{ mr: 1 }} />
-                  <ListItemText>{getUserName(email)}</ListItemText>
-                </MuiMenuItem>
-              );
-            })}
-          </Select>
-          {expenseSplitWithError && <Typography variant="caption" color="error" sx={{ mt: 1, ml: 2 }}>{expenseSplitWithError}</Typography>}
+            {trip?.users.map(email => (
+              <FormControlLabel
+                key={email}
+                control={
+                  <Checkbox
+                    checked={expenseSplitWith.includes(email)}
+                    onChange={() => handleSplitWithToggle(email)}
+                  />
+                }
+                label={getUserName(email)}
+                sx={{
+                  mx: 0,
+                  borderRadius: 1,
+                  '&:hover': { bgcolor: 'action.hover' },
+                }}
+              />
+            ))}
+          </FormGroup>
+          {expenseSplitWithError && <FormHelperText>{expenseSplitWithError}</FormHelperText>}
         </FormControl>
       </DialogContent>
       <DialogActions>

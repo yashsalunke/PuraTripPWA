@@ -1,12 +1,11 @@
 // src/pages/Login.tsx
-import React, { useState, useEffect } from 'react';
-import { Button, Typography, Box, Paper, Avatar, CircularProgress } from '@mui/material';
-import { Google as GoogleIcon } from '@mui/icons-material';
-import { GoogleAuthProvider, signInWithRedirect, signInWithPopup, getRedirectResult, onAuthStateChanged, type User } from 'firebase/auth';
+import React, { useState, useEffect, useRef } from 'react';
+import { Button, Typography, Box, Card, CardContent, Avatar, CircularProgress, Stack, TextField, Alert, Divider } from '@mui/material';
+import { Google as GoogleIcon, TravelExplore as TravelIcon, ReceiptLong as ExpenseIcon, Groups as GroupsIcon, PhoneIphone as PhoneIcon } from '@mui/icons-material';
+import { GoogleAuthProvider, signInWithRedirect, signInWithPopup, getRedirectResult, onAuthStateChanged, RecaptchaVerifier, signInWithPhoneNumber, type ConfirmationResult, type User } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { useTheme } from '@mui/material/styles';
-
+import { findUserByPhoneNumber, normalizePhoneNumber } from '../utils/profile';
 
 interface LocationState {
   from?: string;
@@ -15,15 +14,21 @@ interface LocationState {
 const Login: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const theme = useTheme();
   const from = (location.state as LocationState)?.from || '/';
+  const recaptchaContainerRef = useRef<HTMLDivElement | null>(null);
+  const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [otp, setOtp] = useState('');
+  const [confirmation, setConfirmation] = useState<ConfirmationResult | null>(null);
+  const [phoneLoading, setPhoneLoading] = useState(false);
+  const [phoneMessage, setPhoneMessage] = useState('');
+  const [phoneError, setPhoneError] = useState('');
 
   useEffect(() => {
     let redirectHandled = false;
     let mounted = true;
 
-    // Handle redirect result when user comes back from Google authentication
     const handleRedirectResult = async () => {
       if (redirectHandled || !mounted) return;
 
@@ -37,12 +42,10 @@ const Login: React.FC = () => {
       }
     };
 
-    // Listen for authentication state changes
     const unsubscribe = onAuthStateChanged(auth, (user: User | null) => {
       if (!mounted) return;
 
       if (user) {
-        // Small delay to ensure state is updated
         setTimeout(() => {
           if (mounted) {
             navigate(from, { replace: true });
@@ -56,18 +59,32 @@ const Login: React.FC = () => {
     return () => {
       mounted = false;
       unsubscribe();
+      recaptchaVerifierRef.current?.clear();
+      recaptchaVerifierRef.current = null;
     };
   }, [navigate, from]);
+
+  const getRecaptchaVerifier = () => {
+    if (!recaptchaContainerRef.current) {
+      throw new Error('Phone login is not ready yet. Please try again.');
+    }
+
+    if (!recaptchaVerifierRef.current) {
+      recaptchaVerifierRef.current = new RecaptchaVerifier(auth, recaptchaContainerRef.current, {
+        size: 'invisible',
+      });
+    }
+
+    return recaptchaVerifierRef.current;
+  };
 
   const handleGoogleSignIn = async () => {
     setIsLoading(true);
     const provider = new GoogleAuthProvider();
     try {
-      // Try popup authentication first (more reliable for local development)
       await signInWithPopup(auth, provider);
     } catch (error) {
       console.error('Popup authentication failed:', error);
-      // Fallback to redirect if popup fails (e.g., due to popup blockers)
       const errorObj = error as { code?: string };
       if (errorObj.code === 'auth/popup-blocked' || errorObj.code === 'auth/popup-closed-by-user') {
         try {
@@ -82,121 +99,179 @@ const Login: React.FC = () => {
     }
   };
 
+  const handleSendPhoneOtp = async () => {
+    setPhoneError('');
+    setPhoneMessage('');
+
+    const normalizedPhone = normalizePhoneNumber(phoneNumber);
+
+    if (!normalizedPhone || normalizedPhone.length < 11) {
+      setPhoneError('Enter a valid mobile number with country code, or a 10 digit Indian mobile number.');
+      return;
+    }
+
+    try {
+      setPhoneLoading(true);
+      const linkedUser = await findUserByPhoneNumber(normalizedPhone);
+
+      if (!linkedUser) {
+        setPhoneError('This mobile number is not linked to any PuraTrip account. Please sign in with Google first and link your mobile number from Profile.');
+        return;
+      }
+
+      const result = await signInWithPhoneNumber(auth, normalizedPhone, getRecaptchaVerifier());
+      setConfirmation(result);
+      setPhoneNumber(normalizedPhone);
+      setPhoneMessage('OTP sent. Enter the verification code to continue.');
+    } catch (error) {
+      setPhoneError((error as Error).message || 'Could not send OTP. Please try again.');
+      recaptchaVerifierRef.current?.clear();
+      recaptchaVerifierRef.current = null;
+    } finally {
+      setPhoneLoading(false);
+    }
+  };
+
+  const handleVerifyPhoneOtp = async () => {
+    if (!confirmation) return;
+
+    setPhoneError('');
+    setPhoneMessage('');
+
+    if (!otp.trim()) {
+      setPhoneError('Enter the OTP sent to your mobile number.');
+      return;
+    }
+
+    try {
+      setPhoneLoading(true);
+      await confirmation.confirm(otp.trim());
+      setPhoneMessage('Phone verified. Redirecting...');
+    } catch (error) {
+      setPhoneError((error as Error).message || 'Invalid OTP. Please try again.');
+    } finally {
+      setPhoneLoading(false);
+    }
+  };
+
   return (
     <Box
       sx={{
-        height: '100%',
-        width: '100vw',
-        background: theme.palette.mode === 'dark'
-          ? 'linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)'
-          : 'linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%)',
-        display: 'flex',
-        flexDirection: 'column',
-        py: { xs: 2, sm: 4, md: 6 },
+        minHeight: '100vh',
+        bgcolor: 'background.default',
+        display: 'grid',
+        placeItems: 'center',
+        p: 2,
       }}
     >
-      <Box
-        sx={{
-          width: '100%',
-          px: 0,
-          flexGrow: 1,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Paper
-          elevation={10}
-          sx={{
-            borderRadius: 3,
-            background: theme.palette.mode === 'dark'
-              ? 'rgba(30, 30, 30, 0.95)'
-              : 'rgba(255, 255, 255, 0.95)',
-            backdropFilter: 'blur(10px)',
-            width: '100%',
-            minHeight: '100vh',
-          }}
-        >
-          <Box
-            sx={{
-              display: 'flex',
-              flexDirection: { xs: 'column', md: 'row' },
-              alignItems: 'center',
-              gap: 4,
-              p: 4,
-              minHeight: '100vh',
-            }}
-          >
-            <Box
-              sx={{
-                flex: 1,
-                textAlign: 'center',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Avatar
-                src="/ic_launcher.webp"
-                sx={{
-                  mb: 2,
-                  width: 80,
-                  height: 80,
-                }}
-              />
-              <Typography
-                variant="h3"
-                component="h1"
-                gutterBottom
-                sx={{
-                  fontWeight: 'bold',
-                  background: 'linear-gradient(45deg, #2196F3 30%, #21CBF3 90%)',
-                  WebkitBackgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
-                }}
-              >
-                PuraTrip
+      <Card sx={{ width: '100%', maxWidth: 960 }}>
+        <CardContent sx={{ p: { xs: 3, md: 5 } }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 0.9fr' }, gap: { xs: 4, md: 6 }, alignItems: 'center' }}>
+            <Box>
+              <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 3 }}>
+                <Avatar src="/ic_launcher.webp" sx={{ width: 56, height: 56 }} />
+                <Box>
+                  <Typography variant="h4" component="h1">
+                    PuraTrip
+                  </Typography>
+                  <Typography color="text.secondary">Trip planning for the whole group</Typography>
+                </Box>
+              </Stack>
+
+              <Typography variant="h5" sx={{ mb: 2 }}>
+                Sign in to manage your trips, expenses, media, and chat.
               </Typography>
-              <Typography variant="h6" color="text.secondary" gutterBottom>
-                Your ultimate trip companion
+              <Typography color="text.secondary" sx={{ mb: 3 }}>
+                One place for group plans, shared costs, photos, payments, and notifications.
               </Typography>
+
+              <Stack spacing={1.5}>
+                {[
+                  { icon: <TravelIcon />, text: 'Plan trip details and invite people' },
+                  { icon: <ExpenseIcon />, text: 'Track expenses and settle payments' },
+                  { icon: <GroupsIcon />, text: 'Chat, mention members, and share media' },
+                ].map((item) => (
+                  <Stack key={item.text} direction="row" spacing={1.5} alignItems="center">
+                    <Avatar sx={{ width: 34, height: 34, bgcolor: 'primary.main' }}>{item.icon}</Avatar>
+                    <Typography>{item.text}</Typography>
+                  </Stack>
+                ))}
+              </Stack>
             </Box>
-            <Box
-              sx={{
-                flex: 1,
-                textAlign: 'center',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-              }}
-            >
-              <Typography variant="body1" gutterBottom sx={{ mb: 3 }}>
-                Sign in with Google to start planning your adventures
+
+            <Box sx={{ bgcolor: 'background.default', border: 1, borderColor: 'divider', borderRadius: 2, p: { xs: 3, md: 4 } }}>
+              <Typography variant="h6" sx={{ mb: 1 }}>
+                Continue securely
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+                Use your Google account to access your trips.
               </Typography>
               <Button
                 variant="contained"
                 size="large"
+                fullWidth
                 startIcon={isLoading ? <CircularProgress size={20} color="inherit" /> : <GoogleIcon />}
                 onClick={handleGoogleSignIn}
                 disabled={isLoading}
-                sx={{
-                  py: 1.5,
-                  px: 4,
-                  fontSize: '1.1rem',
-                  background: 'linear-gradient(45deg, #2196F3 30%, #21CBF3 90%)',
-                  '&:hover': {
-                    background: 'linear-gradient(45deg, #1976D2 30%, #1CB5E0 90%)',
-                  },
-                  borderRadius: 2,
-                }}
               >
                 {isLoading ? 'Redirecting...' : 'Sign in with Google'}
               </Button>
+
+              <Divider sx={{ my: 3 }}>or</Divider>
+
+              <Stack spacing={1.5}>
+                <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <PhoneIcon color="primary" />
+                  Returning user?
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  If you already linked and verified your mobile number, you can log in with OTP.
+                  New users should sign in with Google first and link mobile number from Profile.
+                </Typography>
+
+                {phoneError && <Alert severity="error">{phoneError}</Alert>}
+                {phoneMessage && <Alert severity="success">{phoneMessage}</Alert>}
+
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+                  <TextField
+                    fullWidth
+                    label="Linked mobile number"
+                    value={phoneNumber}
+                    onChange={(event) => {
+                      setPhoneNumber(event.target.value);
+                      setConfirmation(null);
+                      setOtp('');
+                      if (phoneError) setPhoneError('');
+                      if (phoneMessage) setPhoneMessage('');
+                    }}
+                    inputProps={{ inputMode: 'tel' }}
+                    helperText="Example: +919876543210"
+                  />
+                  <Button variant="outlined" onClick={handleSendPhoneOtp} disabled={phoneLoading} sx={{ minWidth: 120, height: 56 }}>
+                    {phoneLoading && !confirmation ? <CircularProgress size={20} /> : 'Send OTP'}
+                  </Button>
+                </Stack>
+
+                {confirmation && (
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+                    <TextField
+                      fullWidth
+                      label="OTP"
+                      value={otp}
+                      onChange={(event) => setOtp(event.target.value)}
+                      inputProps={{ inputMode: 'numeric' }}
+                    />
+                    <Button variant="contained" onClick={handleVerifyPhoneOtp} disabled={phoneLoading} sx={{ minWidth: 120, height: 56 }}>
+                      {phoneLoading ? <CircularProgress size={20} color="inherit" /> : 'Verify'}
+                    </Button>
+                  </Stack>
+                )}
+              </Stack>
             </Box>
           </Box>
-        </Paper>
-      </Box>
+        </CardContent>
+      </Card>
+      <div ref={recaptchaContainerRef} />
     </Box>
   );
 };

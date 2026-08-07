@@ -200,8 +200,53 @@ The app sends notifications for:
 
 Users can control notifications through their browser settings. The app automatically requests permission on first login and stores FCM tokens for each user.
 
+## Email Notification Setup
+
+Cloud Functions can also email users whenever an in-app notification is created. Configure SMTP credentials in the `RUNTIME_CONFIG` Secret Manager secret before deploying functions.
+
+If you already have legacy runtime config values, migrate them with:
+
+```bash
+firebase functions:config:export
+```
+
+For a fresh setup, create the secret manually:
+
+```bash
+firebase functions:secrets:set RUNTIME_CONFIG
+```
+
+Use this JSON shape for the secret value:
+
+```json
+{
+  "smtp": {
+    "host": "smtp.example.com",
+    "port": "587",
+    "user": "your-smtp-user",
+    "pass": "your-smtp-password",
+    "from": "PuraTrip <notifications@example.com>"
+  },
+  "app": {
+    //"base_url": "https://pura-trip-firebase.web.app"
+    "base_url": "https://puratrip.web.app"
+  }
+}
+```
+
+Then deploy:
+
+```bash
+cd functions
+npm install
+cd ..
+firebase deploy --only functions
+```
+
+You can use any SMTP provider, including Gmail app passwords, SendGrid SMTP, Mailgun SMTP, or Postmark SMTP. If SMTP is not configured, the email function logs a warning and skips sending mail.
+
 ## Deep Link Invitation
 
-Users can join trips via URLs like: `https://pura-trip-firebase.web.app/invite/:tripId`
+Users can join trips via URLs like: `https://puratrip.web.app/invite/:tripId`
 
 The app handles authentication and automatically adds the user to the trip.

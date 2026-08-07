@@ -1,6 +1,6 @@
 import React from 'react';
-import { AppBar, Toolbar, Typography, IconButton, Menu, MenuItem, Box } from '@mui/material';
-import { ArrowBack as ArrowBackIcon, Share as ShareIcon, MoreVert as MoreVertIcon } from '@mui/icons-material';
+import { AppBar, Toolbar, Typography, IconButton, Menu, MenuItem, Box, Tooltip, Stack } from '@mui/material';
+import { ArrowBack as ArrowBackIcon, Share as ShareIcon, MoreVert as MoreVertIcon, Edit as EditIcon, Logout as LeaveIcon, Delete as DeleteIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../firebase/config';
 import NotificationCenter from './NotificationCenter';
@@ -31,42 +31,61 @@ const TripHeader: React.FC<TripHeaderProps> = ({
   return (
     <>
       <AppBar
-        position="fixed"
-        elevation={4}
+        position="sticky"
+        elevation={0}
         sx={{
-          background: 'linear-gradient(45deg, #E3F2FD 30%, #BBDEFB 90%)',
-          color: '#1565C0',
-          width: '100%',
-          left: 0,
-          right: 0,
-          zIndex: 1100
+          bgcolor: 'background.paper',
+          color: 'text.primary',
+          borderBottom: 1,
+          borderColor: 'divider',
+          zIndex: 1100,
         }}
       >
-        <Toolbar sx={{ px: { xs: 2, md: 4 } }}>
-          <IconButton edge="start" color="inherit" onClick={() => navigate('/')}>
-            <ArrowBackIcon />
-          </IconButton>
-          <Typography variant="h6" sx={{ flexGrow: 1, fontWeight: 'bold' }}>
-            {tripName}
-          </Typography>
-
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <NotificationCenter tripIdFilter={tripId} />
-            <IconButton color="inherit" onClick={onShare}>
-              <ShareIcon />
+        <Toolbar sx={{ px: { xs: 1.5, md: 4 }, minHeight: { xs: 60, md: 72 }, gap: { xs: 1, md: 1.5 } }}>
+          <Tooltip title="Back to trips">
+            <IconButton edge="start" color="inherit" onClick={() => navigate('/')} size="small" sx={{ width: { xs: 40, md: 44 }, height: { xs: 40, md: 44 } }}>
+              <ArrowBackIcon />
             </IconButton>
-            <IconButton color="inherit" onClick={onMenuOpen}>
-              <MoreVertIcon />
-            </IconButton>
+          </Tooltip>
+          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+            <Typography variant="h6" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: { xs: '1.05rem', sm: '1.25rem' } }}>
+              {tripName}
+            </Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', sm: 'block' } }}>
+              Trip workspace
+            </Typography>
           </Box>
+
+          <Stack direction="row" spacing={0.5} alignItems="center">
+            <NotificationCenter tripIdFilter={tripId} />
+            <Tooltip title="Share invite">
+              <IconButton color="inherit" onClick={onShare} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
+                <ShareIcon />
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="Trip actions">
+              <IconButton color="inherit" onClick={onMenuOpen} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
+                <MoreVertIcon />
+              </IconButton>
+            </Tooltip>
+          </Stack>
         </Toolbar>
       </AppBar>
 
       <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={onMenuClose}>
-        <MenuItem onClick={onEditTripName}>Edit Trip Name</MenuItem>
-        <MenuItem onClick={onMenuClose}>Leave Trip</MenuItem>
+        <MenuItem onClick={onEditTripName}>
+          <EditIcon fontSize="small" sx={{ mr: 1 }} />
+          Edit Trip Name
+        </MenuItem>
+        <MenuItem onClick={onMenuClose}>
+          <LeaveIcon fontSize="small" sx={{ mr: 1 }} />
+          Leave Trip
+        </MenuItem>
         {tripCreatedBy === auth.currentUser?.email && (
-          <MenuItem onClick={onMenuClose}>Delete Trip</MenuItem>
+          <MenuItem onClick={onMenuClose} sx={{ color: 'error.main' }}>
+            <DeleteIcon fontSize="small" sx={{ mr: 1 }} />
+            Delete Trip
+          </MenuItem>
         )}
       </Menu>
     </>

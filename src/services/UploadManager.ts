@@ -5,6 +5,7 @@ import { storage, db } from '../firebase/config';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { addDoc, collection, Timestamp, getDoc, doc } from 'firebase/firestore';
 import { createNotification } from '../utils/notificationManager';
+import { formatAuthUserNameEmail } from '../utils/userDisplay';
 import { toast } from 'react-toastify';
 
 type UploadState = {
@@ -195,6 +196,7 @@ class UploadManagerClass {
           // store metadata in Firestore
           await addDoc(collection(db, 'trips', tripId, 'photos'), {
             url: downloadURL,
+            storagePath: uploadPath,
             uploadedBy: (await import('../firebase/config')).auth.currentUser?.email || null,
             uploadedAt: Timestamp.now(),
             type: file.type.startsWith('video') ? 'video' : 'photo',
@@ -209,6 +211,7 @@ class UploadManagerClass {
             if (tripSnap.exists()) {
               const tripData: any = tripSnap.data();
               const users: string[] = tripData.users || [];
+              const uploaderLabel = formatAuthUserNameEmail((await import('../firebase/config')).auth.currentUser);
               for (const memberEmail of users) {
                 if (memberEmail !== uploaderEmail) {
                   await createNotification(
@@ -216,7 +219,7 @@ class UploadManagerClass {
                     tripId,
                     'media_uploaded',
                     'New Media Uploaded',
-                    `${uploaderEmail || 'Someone'} uploaded media to ${tripData.name}`
+                    `${uploaderLabel} uploaded media to ${tripData.name}`
                   );
                 }
               }

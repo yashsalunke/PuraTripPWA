@@ -5,6 +5,9 @@
 		},
 		{
 			"path": "../../../PuraTripPWADev"
+		},
+		{
+			"path": "../../../android-tw"
 		}
 	],
 	"settings": {}

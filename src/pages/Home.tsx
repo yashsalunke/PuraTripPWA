@@ -1,14 +1,14 @@
 // src/pages/Home.tsx
 import React, { useEffect, useState } from 'react';
-import { Container, Typography, Card, CardContent, Box, Chip } from '@mui/material';
-import { People as PeopleIcon, Photo as PhotoIcon, Receipt as ReceiptIcon, AttachMoney as MoneyIcon } from '@mui/icons-material';
-import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { Container, Typography, Card, CardContent, Box, Chip, Button, Stack, Avatar, CircularProgress, Alert } from '@mui/material';
+import { Photo as PhotoIcon, Receipt as ReceiptIcon, AttachMoney as MoneyIcon, Add as AddIcon, FlightTakeoff as TripIcon, PhoneIphone as PhoneIcon } from '@mui/icons-material';
+import { alpha } from '@mui/material/styles';
+import { collection, query, where, onSnapshot, doc, getDoc } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import Header from '../components/Header';
 import TripPaymentsSummary from '../components/TripPaymentsSummary';
-//import AdSenseAd from '../components/AdSenseAd';
 
 interface Trip {
   id: string;
@@ -24,6 +24,7 @@ interface Trip {
 const Home: React.FC = () => {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [user, setUser] = useState<User | null>(null);
+  const [phoneLinked, setPhoneLinked] = useState(true);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -58,95 +59,132 @@ const Home: React.FC = () => {
     return () => unsubscribe();
   }, [user]);
 
+  useEffect(() => {
+    if (!user) return;
 
-  if (!user) return <div>Loading...</div>;
+    const loadProfileStatus = async () => {
+      const userDoc = await getDoc(doc(db, 'users', user.uid));
+      setPhoneLinked(Boolean(userDoc.exists() && userDoc.data().phoneLinked));
+    };
+
+    loadProfileStatus();
+  }, [user]);
+
+  if (!user) {
+    return (
+      <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
 
   return (
-    <Box sx={{ flexGrow: 1, backgroundColor: '#f5f5f5', height: '100%' }}>
+    <Box sx={{ minHeight: '100%', bgcolor: 'background.default' }}>
       <Header />
-      <Container maxWidth="xl" sx={{ py: 4 }}>
+      <Container maxWidth="xl" sx={{ py: { xs: 2.5, md: 5 }, px: { xs: 1.5, sm: 3 } }}>
+        {!phoneLinked && (
+          <Alert
+            severity="warning"
+            icon={<PhoneIcon />}
+            action={
+              <Button color="inherit" size="small" onClick={() => navigate('/profile')}>
+                Link Now
+              </Button>
+            }
+            sx={{ mb: { xs: 2, md: 3 } }}
+          >
+            Link and verify your mobile number so other trip members can add you by phone number.
+          </Alert>
+        )}
 
-        {/* Overall payments summary removed — show per-trip summaries on cards below */}
-        
+        <Box
+          sx={{
+            mb: { xs: 2.5, md: 4 },
+            display: 'flex',
+            flexDirection: { xs: 'column', md: 'row' },
+            alignItems: { xs: 'flex-start', md: 'center' },
+            justifyContent: 'space-between',
+            gap: 2,
+          }}
+        >
+          <Box>
+            <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
+              Dashboard
+            </Typography>
+            <Typography variant="h4" component="h1" sx={{ fontSize: { xs: '1.8rem', sm: '2.125rem' } }}>
+              Your Trips {trips.length > 0 ? `(${trips.length})` : ''}
+            </Typography>
+            <Typography color="text.secondary" sx={{ mt: 0.5 }}>
+              Plan together, track money clearly, and keep every trip memory in one place.
+            </Typography>
+          </Box>
+          <Button variant="contained" size="large" startIcon={<AddIcon />} onClick={() => navigate('/create-trip')} sx={{ width: { xs: '100%', sm: 'auto' } }}>
+            Create Trip
+          </Button>
+        </Box>
 
-        <Typography variant="h4" component="h1" gutterBottom sx={{ fontWeight: 'bold', color: '#333' }}>
-          Your Trips {trips.length > 0 ? `(${trips.length})` : ''}
-        </Typography>
-
-        {/* Ad banner placed before trip cards */}
-        {/*<Box sx={{ mb: 4, display: 'flex', justifyContent: 'center' }}>
-          <AdSenseAd adSlot="9359230599" />
-        </Box>*/}
-
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
-          {trips.length > 0  && trips.map((trip) => (
-            <Box key={trip.id} sx={{ flex: '1 1 300px', maxWidth: '400px' }}>
+        {trips.length > 0 ? (
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))', xl: 'repeat(3, minmax(0, 1fr))' }, gap: { xs: 2, md: 3 } }}>
+            {trips.map((trip) => (
               <Card
+                key={trip.id}
+                onClick={() => navigate(`/trip/${trip.id}`)}
                 sx={{
                   cursor: 'pointer',
-                  transition: 'transform 0.2s, box-shadow 0.2s',
+                  height: '100%',
+                  transition: 'transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease',
                   '&:hover': {
-                    transform: 'translateY(-4px)',
-                    boxShadow: 4,
+                    transform: 'translateY(-3px)',
+                    borderColor: 'primary.light',
+                    boxShadow: (theme) => `0 24px 60px ${alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.22 : 0.14)}`,
                   },
-                  background: 'linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%)',
-                  borderRadius: 2,
                 }}
-                onClick={() => navigate(`/trip/${trip.id}`)}
               >
-                <CardContent sx={{ p: 3 }}>
-                  <Typography variant="h6" gutterBottom sx={{ fontWeight: 'bold', color: '#1976d2' }}>
-                    {trip.name}
-                  </Typography>
-                  <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
-                    <PeopleIcon sx={{ mr: 1, color: '#666' }} />
-                    <Typography variant="body2" color="text.secondary">
-                      {trip.users.length} members
-                    </Typography>
-                  </Box>
-                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 1 }}>
-                    <Chip
-                      icon={<PhotoIcon />}
-                      label={`${trip.photoCount} photos`}
-                      size="small"
-                      variant="outlined"
-                    />
-                    <Chip
-                      icon={<ReceiptIcon />}
-                      label={`${trip.expenseCount} expenses`}
-                      size="small"
-                      variant="outlined"
-                    />
-                    <Chip
-                      icon={<MoneyIcon />}
-                      label={`₹${trip.totalAmount}`}
-                      size="small"
-                      variant="outlined"
-                      color="primary"
-                    />
-                  </Box>
-                  <Box sx={{ mt: 1 }}>
+                <CardContent sx={{ p: { xs: 2.25, md: 3 } }}>
+                  <Stack direction="row" spacing={2} alignItems="flex-start" sx={{ mb: 2 }}>
+                    <Avatar sx={{ bgcolor: 'primary.main', width: 48, height: 48 }}>
+                      <TripIcon />
+                    </Avatar>
+                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                      <Typography variant="h6" sx={{ wordBreak: 'break-word' }}>
+                        {trip.name}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {trip.users.length} trip members
+                      </Typography>
+                    </Box>
+                  </Stack>
+
+                  <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mb: 2 }}>
+                    <Chip icon={<PhotoIcon />} label={`${trip.photoCount || 0} media`} size="small" variant="outlined" />
+                    <Chip icon={<ReceiptIcon />} label={`${trip.expenseCount || 0} expenses`} size="small" variant="outlined" />
+                    <Chip icon={<MoneyIcon />} label={`Rs ${trip.totalAmount || 0}`} size="small" color="primary" />
+                  </Stack>
+
+                  <Box sx={{ pt: 2, borderTop: 1, borderColor: 'divider' }}>
                     <TripPaymentsSummary tripId={trip.id} userEmail={user.email || ''} />
                   </Box>
                 </CardContent>
               </Card>
-            </Box>
-          ))}
-        </Box>
-        {
-              
-          !trips.length &&
-                      <Typography variant="h6" color="text.secondary">
-              You are not part of any trips yet.
-              Create a new trip or join an existing one to get started!
-                      </Typography>
-                    
-              
-        }
-        {/* Ad banner moved to before trip cards */}
-        
+            ))}
+          </Box>
+        ) : (
+          <Card>
+            <CardContent sx={{ p: { xs: 3, md: 5 }, textAlign: 'center' }}>
+              <Avatar sx={{ mx: 'auto', mb: 2, bgcolor: 'primary.main', width: 64, height: 64 }}>
+                <TripIcon fontSize="large" />
+              </Avatar>
+              <Typography variant="h5">No trips yet</Typography>
+              <Typography color="text.secondary" sx={{ mt: 1, mb: 3 }}>
+                Create a trip or join one from an invite link to start planning with your group.
+              </Typography>
+              <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/create-trip')}>
+                Create Your First Trip
+              </Button>
+            </CardContent>
+          </Card>
+        )}
       </Container>
-      
     </Box>
   );
 };
