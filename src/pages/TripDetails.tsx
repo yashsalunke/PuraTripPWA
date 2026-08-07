@@ -7,7 +7,8 @@ import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateD
 import { db, auth, storage } from '../firebase/config';
 import { ref as storageRef, deleteObject } from 'firebase/storage';
 import { useDataCache } from '../contexts/DataCacheContext';
-//import AdSenseAd from '../components/AdSenseAd';
+import PageBottomAd from '../components/PageBottomAd';
+import { AD_SLOTS } from '../config/ads';
 
 // New component imports
 import TripHeader from '../components/TripHeader';
@@ -1166,7 +1167,7 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {/* Ad banner moved to middle of page, after media section */}
+        <PageBottomAd adSlot={AD_SLOTS.tripBottom} />
 
         </Box>
       </Box>

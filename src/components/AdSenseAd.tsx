@@ -1,13 +1,17 @@
 import React, { useEffect, useRef } from 'react';
+import { ADSENSE_CLIENT } from '../config/ads';
 
 interface AdSenseAdProps {
   adSlot: string;
+  adClient?: string;
 }
 
-const AdSenseAd: React.FC<AdSenseAdProps> = ({ adSlot }) => {
+const AdSenseAd: React.FC<AdSenseAdProps> = ({ adSlot, adClient = ADSENSE_CLIENT }) => {
   const adRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!adSlot || !adClient) return;
+
     // Small delay to ensure DOM is ready
     const timer = setTimeout(() => {
       try {
@@ -21,7 +25,11 @@ const AdSenseAd: React.FC<AdSenseAdProps> = ({ adSlot }) => {
     }, 100);
 
     return () => clearTimeout(timer);
-  }, []);
+  }, [adClient, adSlot]);
+
+  if (!adSlot || !adClient) {
+    return null;
+  }
 
   return (
     <div ref={adRef} style={{ width: '100%', minHeight: '90px', display: 'flex', justifyContent: 'center' }}>
@@ -33,9 +41,10 @@ const AdSenseAd: React.FC<AdSenseAdProps> = ({ adSlot }) => {
           height: '90px',
           maxWidth: '100%'
         }}
-        data-ad-client="ca-pub-2841460454128299"
+        data-ad-client={adClient}
         data-ad-slot={adSlot}
-        data-ad-format="auto"
+        data-ad-format="horizontal"
+        data-full-width-responsive="false"
       />
     </div>
   );

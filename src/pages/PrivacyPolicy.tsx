@@ -13,6 +13,8 @@ import {
 } from '@mui/material';
 import { PrivacyTip as PrivacyIcon } from '@mui/icons-material';
 import Header from '../components/Header';
+import PageBottomAd from '../components/PageBottomAd';
+import { AD_SLOTS } from '../config/ads';
 
 const supportEmail = 'puratripapp@gmail.com';
 
@@ -169,6 +171,7 @@ const PrivacyPolicy: React.FC = () => {
             </Box>
           </CardContent>
         </Card>
+        <PageBottomAd adSlot={AD_SLOTS.legalBottom} />
       </Container>
     </Box>
   );
