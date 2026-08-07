@@ -2,10 +2,11 @@
   "functions": {
     "source": "functions",
     "runtime": "nodejs20"
+    "runtime": "nodejs20"
   },
   "hosting": [
     {
-      "site": "puratrip",
+      "site": "puratripdev",
       "public": "dist",
       "ignore": [
         "firebase.json",
@@ -76,27 +77,6 @@
         {
           "source": "**",
           "destination": "/index.html"
-        }
-      ]
-    },
-    {
-      "site": "pura-trip-firebase",
-      "public": "dist",
-      "ignore": [
-        "firebase.json",
-        "**/.*",
-        "**/node_modules/**"
-      ],
-      "redirects": [
-        {
-          "source": "/",
-          "destination": "https://puratrip.web.app/",
-          "type": 301
-        },
-        {
-          "source": "/:path*",
-          "destination": "https://puratrip.web.app/:path",
-          "type": 301
         }
       ]
     }
