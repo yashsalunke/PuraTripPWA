@@ -9,6 +9,8 @@ import { useNavigate } from 'react-router-dom';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import Header from '../components/Header';
 import TripPaymentsSummary from '../components/TripPaymentsSummary';
+import PageBottomAd from '../components/PageBottomAd';
+import { AD_SLOTS } from '../config/ads';
 
 interface Trip {
   id: string;
@@ -184,6 +186,7 @@ const Home: React.FC = () => {
             </CardContent>
           </Card>
         )}
+        <PageBottomAd adSlot={AD_SLOTS.homeBottom} />
       </Container>
     </Box>
   );
