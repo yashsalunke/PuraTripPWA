@@ -1,11 +1,8 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { Typography, Box, Button, ImageList, ImageListItem, Checkbox, IconButton, Fade, Paper, CircularProgress, useMediaQuery, Chip, Stack } from '@mui/material';
-import { PermMedia as PermMediaIcon, Download as DownloadIcon, Sort as SortIcon, SortByAlpha as SortByAlphaIcon, Group as GroupIcon, Clear as ClearIcon, CloudUpload as CloudUploadIcon, Delete as DeleteIcon } from '@mui/icons-material';
+import React, { useEffect, useRef, useCallback, useState } from 'react';
+import { Typography, Box, Button, ImageList, ImageListItem, Checkbox, IconButton, Fade, Paper, useMediaQuery, Chip, Stack, Dialog, DialogContent } from '@mui/material';
+import { PermMedia as PermMediaIcon, Download as DownloadIcon, Sort as SortIcon, SortByAlpha as SortByAlphaIcon, Group as GroupIcon, Clear as ClearIcon, CloudUpload as CloudUploadIcon, Delete as DeleteIcon, PlayCircleFilled as PlayIcon, Close as CloseIcon } from '@mui/icons-material';
 import { alpha, useTheme } from '@mui/material/styles';
-import { UploadManager } from '../services/UploadManager';
-import { collection, query, orderBy, limit, startAfter, getDocs, onSnapshot, QueryDocumentSnapshot } from 'firebase/firestore';
-import type { Query, QuerySnapshot, DocumentData } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { UploadManager, VIDEO_THUMBNAIL_VERSION } from '../services/UploadManager';
 
 interface Photo {
   id: string;
@@ -17,6 +14,11 @@ interface Photo {
   size?: number;
   name?: string;
   storagePath?: string;
+  thumbnailUrl?: string;
+  thumbnailStoragePath?: string;
+  thumbnailWidth?: number;
+  thumbnailHeight?: number;
+  thumbnailVersion?: number;
 }
 
 interface MediaTabProps {
@@ -42,7 +44,6 @@ interface MediaTabProps {
 const MediaTab: React.FC<MediaTabProps> = ({
   tripId,
   photos,
-  totalMediaCount: tripTotalMediaCount,
   selectionMode,
   selectedPhotos,
   sortBy,
@@ -63,20 +64,8 @@ const MediaTab: React.FC<MediaTabProps> = ({
   const isMediumScreen = useMediaQuery(theme.breakpoints.down('md'));
   const imageListCols = isSmallScreen ? 2 : isMediumScreen ? 3 : 4;
 
-  // Pagination / infinite scroll (stable refs to avoid update loops)
-  const PAGE_SIZE = 50;
-  const [pagedPhotos, setPagedPhotos] = useState<Photo[]>([]);
-  const lastDocRef = useRef<QueryDocumentSnapshot | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-
-  // When sorting/grouping is active we fetch the full list so sorting applies to all items
-  const [allPhotos, setAllPhotos] = useState<Photo[] | null>(null);
-  const [loadingAll, setLoadingAll] = useState(false);
-  const isFetchingAllRef = useRef(false);
-  const fetchAllRunIdRef = useRef(0);
-  const previousPhotoIdsRef = useRef<Set<string>>(new Set());
+  const thumbnailBackfillIdsRef = useRef<Set<string>>(new Set());
+  const [previewMedia, setPreviewMedia] = useState<Photo | null>(null);
 
   const dedupePhotos = useCallback((items: Photo[]) => {
     const byId = new Map<string, Photo>();
@@ -84,150 +73,8 @@ const MediaTab: React.FC<MediaTabProps> = ({
     return Array.from(byId.values());
   }, []);
 
-  const fetchPage = useCallback(async (isFirst = false) => {
-    if (!tripId) return;
-    try {
-      setLoadingMore(true);
-      const q = isFirst
-        ? query(collection(db, 'trips', tripId, 'photos'), orderBy('uploadedAt', 'desc'), limit(PAGE_SIZE))
-        : (lastDocRef.current
-            ? query(collection(db, 'trips', tripId, 'photos'), orderBy('uploadedAt', 'desc'), startAfter(lastDocRef.current), limit(PAGE_SIZE))
-            : query(collection(db, 'trips', tripId, 'photos'), orderBy('uploadedAt', 'desc'), limit(PAGE_SIZE)));
-
-      const snap = await getDocs(q);
-      const docs: Photo[] = [];
-      snap.forEach((d) => docs.push({ ...(d.data() as Photo), id: d.id }));
-
-      if (isFirst) {
-        setPagedPhotos(dedupePhotos(docs));
-      } else {
-        setPagedPhotos((prev) => dedupePhotos([...prev, ...docs]));
-      }
-
-      const last = snap.docs[snap.docs.length - 1] || null;
-      lastDocRef.current = last;
-      setHasMore(snap.docs.length === PAGE_SIZE);
-    } catch (err) {
-      console.error('Failed to fetch photos page', err);
-    } finally {
-      setLoadingMore(false);
-    }
-  }, [tripId, dedupePhotos]);
-
-  // Fetch all pages (used when sorting or grouping to ensure operations run across whole collection)
-  const fetchAllPages = useCallback(async () => {
-    if (!tripId) return [];
-    isFetchingAllRef.current = true;
-    setLoadingAll(true);
-    const runId = ++fetchAllRunIdRef.current;
-
-    try {
-      const all: Photo[] = [];
-      let last: QueryDocumentSnapshot | null = null;
-      let more = true;
-      while (more) {
-        const q: Query<DocumentData> = last
-          ? query(collection(db, 'trips', tripId, 'photos'), orderBy('uploadedAt', 'desc'), startAfter(last), limit(PAGE_SIZE))
-          : query(collection(db, 'trips', tripId, 'photos'), orderBy('uploadedAt', 'desc'), limit(PAGE_SIZE));
-
-        const snap: QuerySnapshot<DocumentData> = await getDocs(q);
-        snap.forEach((d: QueryDocumentSnapshot<DocumentData>) => all.push({ ...(d.data() as Photo), id: d.id }));
-
-        if (fetchAllRunIdRef.current !== runId) {
-          return [];
-        }
-
-        if (snap.docs.length < PAGE_SIZE) {
-          more = false;
-        } else {
-          last = snap.docs[snap.docs.length - 1] || null;
-        }
-      }
-
-      const uniquePhotos = dedupePhotos(all);
-      setAllPhotos(uniquePhotos);
-      return uniquePhotos;
-    } catch (err) {
-      console.error('Failed to fetch photos for full sort/group', err);
-      return [];
-    } finally {
-      if (fetchAllRunIdRef.current === runId) {
-        isFetchingAllRef.current = false;
-        setLoadingAll(false);
-      }
-    }
-  }, [tripId, dedupePhotos]);
-
-  useEffect(() => {
-    const currentPhotoIds = new Set(photos.map((photo) => photo.id));
-    const previousPhotoIds = previousPhotoIdsRef.current;
-    const removedPhotoIds = Array.from(previousPhotoIds).filter((photoId) => !currentPhotoIds.has(photoId));
-
-    if (removedPhotoIds.length > 0) {
-      const removedSet = new Set(removedPhotoIds);
-      setPagedPhotos((prev) => prev.filter((photo) => !removedSet.has(photo.id)));
-      setAllPhotos((prev) => prev ? prev.filter((photo) => !removedSet.has(photo.id)) : prev);
-    }
-
-    previousPhotoIdsRef.current = currentPhotoIds;
-  }, [photos]);
-
-  // Initialize first page and watch for new top-level items
-  useEffect(() => {
-    setPagedPhotos([]);
-    lastDocRef.current = null;
-    setHasMore(true);
-    fetchPage(true);
-
-    // small real-time listener to detect new photo at top
-    if (!tripId) return;
-    const topQuery = query(collection(db, 'trips', tripId, 'photos'), orderBy('uploadedAt', 'desc'), limit(1));
-    const unsub = onSnapshot(topQuery, (snap) => {
-      if (!snap.empty) {
-        const newest = snap.docs[0];
-        setPagedPhotos((prev) => {
-          if (prev.length === 0 || prev[0].id !== newest.id) {
-            // prepend newest doc
-            const data = { ...(newest.data() as Photo), id: newest.id };
-            return dedupePhotos([data, ...prev]);
-          }
-          return prev;
-        });
-      }
-    });
-
-    return () => unsub();
-  }, [tripId, fetchPage, dedupePhotos]);
-
-  // When the user toggles sort/group, fetch the entire collection so the view reflects full dataset
-  useEffect(() => {
-    if (!tripId) return;
-    if (sortBy || groupBy) {
-      setAllPhotos(null);
-      fetchAllPages();
-    } else {
-      setAllPhotos(null);
-    }
-  }, [tripId, sortBy, sortOrder, groupBy, fetchAllPages]);
-
-  // intersection observer to load more when sentinel visible
-  useEffect(() => {
-    if (!sentinelRef.current) return;
-    const obs = new IntersectionObserver((entries) => {
-      const e = entries[0];
-      if (e.isIntersecting && hasMore && !loadingMore) {
-        fetchPage(false);
-      }
-    });
-    obs.observe(sentinelRef.current);
-    return () => obs.disconnect();
-  }, [hasMore, loadingMore, fetchPage]);
-
   const getSortedAndGroupedPhotos = () => {
-    // If sorting or grouping is active, prefer the full fetched `allPhotos` list (if present),
-    // otherwise fall back to realtime `photos`. Without sort/group, use paged result for efficiency.
-    const source = (sortBy || groupBy) ? (allPhotos ?? photos) : (pagedPhotos.length ? pagedPhotos : photos);
-    const sortedPhotos = dedupePhotos(source);
+    const sortedPhotos = dedupePhotos(photos);
 
     if (sortBy) {
       sortedPhotos.sort((a, b) => {
@@ -297,12 +144,50 @@ const MediaTab: React.FC<MediaTabProps> = ({
   };
 
   const getKnownPhotos = () => {
-    return dedupePhotos([...(allPhotos ?? []), ...photos, ...pagedPhotos]);
+    return dedupePhotos(photos);
   };
 
   const getKnownAllIds = () => {
     return getKnownPhotos().map((photo) => photo.id);
   };
+
+  useEffect(() => {
+    if (!tripId) return;
+
+    const mediaNeedingThumbnails = getKnownPhotos()
+      .filter((photo) => (
+        photo.url
+        && !thumbnailBackfillIdsRef.current.has(photo.id)
+        && (
+          !photo.thumbnailUrl
+          || (photo.type === 'video' && photo.thumbnailVersion !== VIDEO_THUMBNAIL_VERSION)
+        )
+      ))
+      .slice(0, 4);
+
+    if (mediaNeedingThumbnails.length === 0) return;
+
+    mediaNeedingThumbnails.forEach((photo) => thumbnailBackfillIdsRef.current.add(photo.id));
+    let cancelled = false;
+
+    const backfill = async () => {
+      for (const photo of mediaNeedingThumbnails) {
+        if (cancelled) return;
+        try {
+          await UploadManager.createThumbnailForExistingMedia(tripId, photo);
+        } catch (error) {
+          console.warn('Failed to backfill media thumbnail', photo.id, error);
+          thumbnailBackfillIdsRef.current.delete(photo.id);
+        }
+      }
+    };
+
+    backfill();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [tripId, photos]);
 
   const getSelectedMedia = () => {
     const mediaById = new Map(getKnownPhotos().map((photo) => [photo.id, photo]));
@@ -312,8 +197,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
   };
 
   const handleSelectAllMedia = async () => {
-    const allIds = (await fetchAllPages()).map((photo) => photo.id);
-    onSelectAll(Array.from(new Set(allIds)));
+    onSelectAll(getKnownAllIds());
   };
 
   const getDownloadFilename = (photo: Photo) => {
@@ -322,8 +206,17 @@ const MediaTab: React.FC<MediaTabProps> = ({
     return `trip-media-${photo.id}.${extension}`;
   };
 
+  const getPreviewUrl = (photo: Photo) => {
+    if (photo.thumbnailUrl) return photo.thumbnailUrl;
+    return photo.type === 'video' ? '' : photo.url;
+  };
+
+  const openMediaPreview = (photo: Photo) => {
+    if (!selectionMode) setPreviewMedia(photo);
+  };
+
   const visibleMediaCount = getVisibleIds().length;
-  const totalMediaCount = Math.max(tripTotalMediaCount ?? 0, photos.length, pagedPhotos.length, allPhotos?.length ?? 0);
+  const totalMediaCount = photos.length;
 
 
   const uploadInput = (
@@ -348,17 +241,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
     />
   );
 
-  // If there are no photos in props AND no paged photos yet, show 'No media'.
-  // If the first page is loading, show a spinner instead.
-  if (pagedPhotos.length === 0 && photos.length === 0) {
-    if (loadingMore) {
-      return (
-        <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '45vh' }}>
-          <CircularProgress />
-        </Box>
-      );
-    }
-
+  if (photos.length === 0) {
     return (
       <Fade in={true}>
         <Paper elevation={2} sx={{ p: 6, textAlign: 'center', borderRadius: 4, bgcolor: 'background.paper', border: '2px dashed', borderColor: 'divider' }}>
@@ -393,8 +276,8 @@ const MediaTab: React.FC<MediaTabProps> = ({
             Media
           </Typography>
           <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-            <Chip size="small" color="primary" variant="outlined" label={`All media: ${totalMediaCount}`} />
-            <Chip size="small" color="secondary" variant="outlined" label={`Showing: ${visibleMediaCount}`} />
+            <Chip size="small" color="primary" variant="outlined" label={`${totalMediaCount} media`} />
+            {(sortBy || groupBy) && <Chip size="small" color="secondary" variant="outlined" label={`${visibleMediaCount} shown`} />}
           </Stack>
         </Stack>
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'auto auto auto' }, alignItems: 'center', justifyContent: { xs: 'stretch', sm: 'flex-end' }, gap: 1, width: { xs: '100%', sm: 'auto' } }}>
@@ -520,10 +403,9 @@ const MediaTab: React.FC<MediaTabProps> = ({
           <Button
             size="small"
             onClick={handleSelectAllMedia}
-            disabled={loadingAll}
             sx={{ mr: 2 }}
           >
-            {loadingAll ? 'Loading...' : (selectedPhotos.size > 0 && selectedPhotos.size === getKnownAllIds().length ? 'Deselect All' : 'Select All')}
+            {selectedPhotos.size > 0 && selectedPhotos.size === getKnownAllIds().length ? 'Deselect All' : 'Select All'}
           </Button>
           {selectedPhotos.size > 0 && (
             <Typography variant="body2" color="text.secondary">
@@ -539,12 +421,6 @@ const MediaTab: React.FC<MediaTabProps> = ({
         if (Array.isArray(result)) {
           return (
             <>
-            {loadingAll && (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                <CircularProgress size={18} />
-                <Typography variant="body2" color="text.secondary">Loading full list for sort/group...</Typography>
-              </Box>
-            )}
             <ImageList variant="masonry" cols={imageListCols} gap={isSmallScreen ? 10 : 16}>
               {result.map((photo) => (
                 <ImageListItem key={photo.id} sx={{ borderRadius: 2, overflow: 'hidden', position: 'relative' }}>
@@ -565,29 +441,10 @@ const MediaTab: React.FC<MediaTabProps> = ({
                         }}
                       />
                     )}
-                    {photo.type === 'video' ? (
-                      <video
-                        src={photo.url}
-                        controls
-                        style={{
-                          width: '100%',
-                          height: 'auto',
-                          objectFit: 'cover',
-                          borderRadius: 8,
-                          cursor: selectionMode ? 'default' : 'pointer',
-                          transition: 'transform 0.3s ease',
-                          boxShadow: theme.palette.mode === 'dark' ? '0 4px 12px rgba(0,0,0,0.3)' : '0 4px 12px rgba(0,0,0,0.15)',
-                        }}
-                        onMouseEnter={(e) => !selectionMode && (e.currentTarget.style.transform = 'scale(1.05)')}
-                        onMouseLeave={(e) => !selectionMode && (e.currentTarget.style.transform = 'scale(1)')}
-                        onError={(e) => {
-                          e.currentTarget.style.display = 'none';
-                        }}
-                      />
-                    ) : (
+                    {getPreviewUrl(photo) ? (
                       <img
-                        src={photo.url}
-                        alt="Trip photo"
+                        src={getPreviewUrl(photo)}
+                        alt={photo.type === 'video' ? 'Trip video thumbnail' : 'Trip photo thumbnail'}
                         loading="lazy"
                         style={{
                           width: '100%',
@@ -598,11 +455,40 @@ const MediaTab: React.FC<MediaTabProps> = ({
                           transition: 'transform 0.3s ease',
                           boxShadow: theme.palette.mode === 'dark' ? '0 4px 12px rgba(0,0,0,0.3)' : '0 4px 12px rgba(0,0,0,0.15)',
                         }}
-                        onClick={() => !selectionMode && window.open(photo.url, '_blank')}
+                        onClick={() => openMediaPreview(photo)}
                         onMouseEnter={(e) => !selectionMode && (e.currentTarget.style.transform = 'scale(1.05)')}
                         onMouseLeave={(e) => !selectionMode && (e.currentTarget.style.transform = 'scale(1)')}
                         onError={(e) => {
                           e.currentTarget.style.display = 'none';
+                        }}
+                      />
+                    ) : (
+                      <Box
+                        onClick={() => openMediaPreview(photo)}
+                        sx={{
+                          aspectRatio: '4 / 3',
+                          bgcolor: 'action.hover',
+                          borderRadius: 1,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: selectionMode ? 'default' : 'pointer',
+                        }}
+                      >
+                        <PlayIcon sx={{ fontSize: 48, color: 'text.secondary' }} />
+                      </Box>
+                    )}
+                    {photo.type === 'video' && (
+                      <PlayIcon
+                        sx={{
+                          position: 'absolute',
+                          left: '50%',
+                          top: '50%',
+                          transform: 'translate(-50%, -50%)',
+                          fontSize: 48,
+                          color: 'common.white',
+                          filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.5))',
+                          pointerEvents: 'none',
                         }}
                       />
                     )}
@@ -651,15 +537,6 @@ const MediaTab: React.FC<MediaTabProps> = ({
                 </ImageListItem>
               ))}
             </ImageList>
-            <div ref={sentinelRef} style={{ height: 1 }} />
-            {loadingMore && (
-              <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2 }}>
-                <CircularProgress size={24} />
-              </Box>
-            )}
-            {!loadingMore && hasMore && (
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 2, textAlign: 'center' }}>Scroll to load more</Typography>
-            )}
             </>
           );
         }
@@ -692,29 +569,10 @@ const MediaTab: React.FC<MediaTabProps> = ({
                             }}
                           />
                         )}
-                        {photo.type === 'video' ? (
-                          <video
-                            src={photo.url}
-                            controls
-                            style={{
-                              width: '100%',
-                              height: 'auto',
-                              objectFit: 'cover',
-                              borderRadius: 8,
-                              cursor: selectionMode ? 'default' : 'pointer',
-                              transition: 'transform 0.3s ease',
-                              boxShadow: theme.palette.mode === 'dark' ? '0 4px 12px rgba(0,0,0,0.3)' : '0 4px 12px rgba(0,0,0,0.15)',
-                            }}
-                            onMouseEnter={(e) => !selectionMode && (e.currentTarget.style.transform = 'scale(1.05)')}
-                            onMouseLeave={(e) => !selectionMode && (e.currentTarget.style.transform = 'scale(1)')}
-                            onError={(e) => {
-                              e.currentTarget.style.display = 'none';
-                            }}
-                          />
-                        ) : (
+                        {getPreviewUrl(photo) ? (
                           <img
-                            src={photo.url}
-                            alt="Trip photo"
+                            src={getPreviewUrl(photo)}
+                            alt={photo.type === 'video' ? 'Trip video thumbnail' : 'Trip photo thumbnail'}
                             loading="lazy"
                             style={{
                               width: '100%',
@@ -725,11 +583,40 @@ const MediaTab: React.FC<MediaTabProps> = ({
                               transition: 'transform 0.3s ease',
                               boxShadow: theme.palette.mode === 'dark' ? '0 4px 12px rgba(0,0,0,0.3)' : '0 4px 12px rgba(0,0,0,0.15)',
                             }}
-                            onClick={() => !selectionMode && window.open(photo.url, '_blank')}
+                            onClick={() => openMediaPreview(photo)}
                             onMouseEnter={(e) => !selectionMode && (e.currentTarget.style.transform = 'scale(1.05)')}
                             onMouseLeave={(e) => !selectionMode && (e.currentTarget.style.transform = 'scale(1)')}
                             onError={(e) => {
                               e.currentTarget.style.display = 'none';
+                            }}
+                          />
+                        ) : (
+                          <Box
+                            onClick={() => openMediaPreview(photo)}
+                            sx={{
+                              aspectRatio: '4 / 3',
+                              bgcolor: 'action.hover',
+                              borderRadius: 1,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: selectionMode ? 'default' : 'pointer',
+                            }}
+                          >
+                            <PlayIcon sx={{ fontSize: 48, color: 'text.secondary' }} />
+                          </Box>
+                        )}
+                        {photo.type === 'video' && (
+                          <PlayIcon
+                            sx={{
+                              position: 'absolute',
+                              left: '50%',
+                              top: '50%',
+                              transform: 'translate(-50%, -50%)',
+                              fontSize: 48,
+                              color: 'common.white',
+                              filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.5))',
+                              pointerEvents: 'none',
                             }}
                           />
                         )}
@@ -783,6 +670,64 @@ const MediaTab: React.FC<MediaTabProps> = ({
           </Box>
         );
       })()}
+
+      <Dialog
+        open={Boolean(previewMedia)}
+        onClose={() => setPreviewMedia(null)}
+        maxWidth="lg"
+        fullWidth
+        PaperProps={{
+          sx: {
+            bgcolor: 'background.default',
+            overflow: 'hidden',
+          },
+        }}
+      >
+        <DialogContent sx={{ p: 0, position: 'relative', bgcolor: 'common.black' }}>
+          <IconButton
+            aria-label="Close media preview"
+            onClick={() => setPreviewMedia(null)}
+            sx={{
+              position: 'absolute',
+              top: 8,
+              right: 8,
+              zIndex: 2,
+              bgcolor: 'rgba(0,0,0,0.55)',
+              color: 'common.white',
+              '&:hover': { bgcolor: 'rgba(0,0,0,0.75)' },
+            }}
+          >
+            <CloseIcon />
+          </IconButton>
+          {previewMedia?.type === 'video' ? (
+            <Box
+              component="video"
+              src={previewMedia.url}
+              controls
+              autoPlay
+              sx={{
+                display: 'block',
+                width: '100%',
+                maxHeight: '82vh',
+                bgcolor: 'common.black',
+              }}
+            />
+          ) : previewMedia ? (
+            <Box
+              component="img"
+              src={previewMedia.url}
+              alt={previewMedia.name || 'Trip media preview'}
+              sx={{
+                display: 'block',
+                width: '100%',
+                maxHeight: '82vh',
+                objectFit: 'contain',
+                bgcolor: 'common.black',
+              }}
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
 
     </Box>
   );

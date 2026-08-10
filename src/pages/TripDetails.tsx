@@ -1,7 +1,7 @@
 // src/pages/TripDetails.tsx
 import React, { useEffect, useState, useRef } from 'react';
-import { Typography, Box, Tabs, Tab, Menu, MenuItem } from '@mui/material';
-import { AttachMoney as AttachMoneyIcon, PermMedia as PermMediaIcon, People as PeopleIcon, Edit as EditIcon, Delete as DeleteIcon, Chat as ChatIcon } from '@mui/icons-material';
+import { Typography, Box, Tabs, Tab, Menu, MenuItem, LinearProgress, Paper } from '@mui/material';
+import { AttachMoney as AttachMoneyIcon, PermMedia as PermMediaIcon, People as PeopleIcon, Edit as EditIcon, Delete as DeleteIcon, Chat as ChatIcon, LocationOn as LocationIcon } from '@mui/icons-material';
 import { useParams,useNavigate } from 'react-router-dom';
 import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit } from 'firebase/firestore';
 import { db, auth, storage } from '../firebase/config';
@@ -17,6 +17,7 @@ import MediaTab from '../components/MediaTab';
 import ParticipantsTab from '../components/ParticipantsTab';
 import PlannerTab from '../components/PlannerTab';
 import ChatTab from '../components/ChatTab';
+import LocationsTab from '../components/LocationsTab';
 import AddExpenseDialog from '../components/AddExpenseDialog';
 import AddPaymentDialog from '../components/AddPaymentDialog';
 import DeleteExpenseDialog from '../components/DeleteExpenseDialog';
@@ -78,6 +79,8 @@ interface Photo {
   size?: number;
   name?: string;
   storagePath?: string;
+  thumbnailUrl?: string;
+  thumbnailStoragePath?: string;
 }
 
 interface DownloadableMedia {
@@ -86,6 +89,7 @@ interface DownloadableMedia {
   type: string;
   name?: string;
   storagePath?: string;
+  thumbnailStoragePath?: string;
 }
 
 const TripDetails: React.FC = () => {
@@ -141,6 +145,8 @@ const TripDetails: React.FC = () => {
   const [paymentToError, setPaymentToError] = useState('');
   const [paymentAmountError, setPaymentAmountError] = useState('');
   const [paymentMethodError, setPaymentMethodError] = useState('');
+  const [financeProgressLabel, setFinanceProgressLabel] = useState('');
+  const financeSubmitInProgressRef = useRef(false);
 
   const getUserName = (email: string) => users[email]?.name || email;
   const getUserLabel = (email: string) => formatUserNameEmail(email, getUserName);
@@ -206,8 +212,7 @@ const TripDetails: React.FC = () => {
         expSnap.forEach((d) => expensesData.push({ ...(d.data() as Expense), id: d.id }));
         if (expensesData.length) setExpenses(expensesData);
 
-        // fetch top page of photos (page-size) — full collection can be loaded in MediaTab via pagination
-        const photosSnap = await getDocs(query(collection(db, 'trips', tripId, 'photos'), orderBy('uploadedAt', 'desc'), limit(50)));
+        const photosSnap = await getDocs(query(collection(db, 'trips', tripId, 'photos'), orderBy('uploadedAt', 'desc')));
         const photosData: Photo[] = [];
         photosSnap.forEach((d) => photosData.push({ ...(d.data() as Photo), id: d.id }));
         if (photosData.length) setPhotos(photosData);
@@ -488,6 +493,17 @@ const TripDetails: React.FC = () => {
             const code = (error as { code?: string })?.code;
             if (code !== 'storage/object-not-found') {
               console.warn('Failed to delete media object from storage', error);
+            }
+          }
+        }
+
+        if (photo.thumbnailStoragePath) {
+          try {
+            await deleteObject(storageRef(storage, photo.thumbnailStoragePath));
+          } catch (error) {
+            const code = (error as { code?: string })?.code;
+            if (code !== 'storage/object-not-found') {
+              console.warn('Failed to delete media thumbnail from storage', error);
             }
           }
         }
@@ -874,55 +890,68 @@ const TripDetails: React.FC = () => {
     
     const user = auth.currentUser;
     if (!user) return;
+    if (financeSubmitInProgressRef.current) return;
+    financeSubmitInProgressRef.current = true;
 
     const amount = parseFloat(expenseAmount);
     const recipients = getUniqueTripUsers([expensePaidBy, ...expenseSplitWith]);
-    if (editingExpense) {
-      // Edit existing
-      await updateDoc(doc(db, 'trips', tripId, 'expenses', editingExpense.id), {
-        description: expenseDesc,
-        amount,
-        paidBy: expensePaidBy,
-        splitWith: expenseSplitWith,
-        category: expenseCategory,
-      });
+    const wasEditingExpense = Boolean(editingExpense);
+    setFinanceProgressLabel(wasEditingExpense ? 'Saving expense...' : 'Adding expense...');
+    setAddExpenseOpen(false);
 
-      // Notify other users about expense update
-      await notifyTrip(
-        recipients,
-        'expense_updated',
-        'Expense Updated',
-        `${getUserLabel(expensePaidBy)} updated expense: ${expenseDesc} ($${amount.toFixed(2)})`
-      );
-    } else {
-      // Add new
-      await addDoc(collection(db, 'trips', tripId, 'expenses'), {
-        description: expenseDesc,
-        amount,
-        paidBy: expensePaidBy,
-        splitWith: expenseSplitWith,
-        timestamp: Timestamp.now(),
-        category: expenseCategory,
-      });
+    try {
+      if (editingExpense) {
+        // Edit existing
+        await updateDoc(doc(db, 'trips', tripId, 'expenses', editingExpense.id), {
+          description: expenseDesc,
+          amount,
+          paidBy: expensePaidBy,
+          splitWith: expenseSplitWith,
+          category: expenseCategory,
+        });
 
-      // Notify other users about new expense
-      await notifyTrip(
-        recipients,
-        'expense_added',
-        'New Expense Added',
-        `${getUserLabel(expensePaidBy)} added expense: ${expenseDesc} ($${amount.toFixed(2)})`
-      );
+        // Notify other users about expense update
+        await notifyTrip(
+          recipients,
+          'expense_updated',
+          'Expense Updated',
+          `${getUserLabel(expensePaidBy)} updated expense: ${expenseDesc} ($${amount.toFixed(2)})`
+        );
+      } else {
+        // Add new
+        await addDoc(collection(db, 'trips', tripId, 'expenses'), {
+          description: expenseDesc,
+          amount,
+          paidBy: expensePaidBy,
+          splitWith: expenseSplitWith,
+          timestamp: Timestamp.now(),
+          category: expenseCategory,
+        });
+
+        // Notify other users about new expense
+        await notifyTrip(
+          recipients,
+          'expense_added',
+          'New Expense Added',
+          `${getUserLabel(expensePaidBy)} added expense: ${expenseDesc} ($${amount.toFixed(2)})`
+        );
+      }
+
+      // Update trip counts (handled by Cloud Function)
+      // Note: totalAmount and expenseCount are now updated server-side to avoid race conditions
+
+      setExpenseDesc('');
+      setExpenseAmount('');
+      setExpenseCategory('Food');
+      setExpensePaidBy('');
+      setExpenseSplitWith([]);
+      setEditingExpense(null);
+    } catch (error) {
+      console.error('Error saving expense:', error);
+    } finally {
+      financeSubmitInProgressRef.current = false;
+      setFinanceProgressLabel('');
     }
-
-    // Update trip counts (handled by Cloud Function)
-    // Note: totalAmount and expenseCount are now updated server-side to avoid race conditions
-
-    setExpenseDesc('');
-    setExpenseAmount('');
-    setExpenseCategory('Food');
-    setEditingExpense(null);
-    setAddExpenseOpen(false);
-    setAddExpenseOpen(false);
   };
 
 
@@ -964,48 +993,60 @@ const TripDetails: React.FC = () => {
 
     const user = auth.currentUser;
     if (!user) return;
+    if (financeSubmitInProgressRef.current) return;
+    financeSubmitInProgressRef.current = true;
 
     const amount = parseFloat(paymentAmount);
     const recipients = getUniqueTripUsers([paymentFromUser, paymentToUser]);
-
-    if (editingPayment) {
-      // update existing payment
-      await updateDoc(doc(db, 'trips', tripId, 'payments', editingPayment.id), {
-        fromUser: paymentFromUser,
-        toUser: paymentToUser,
-        amount,
-        method: paymentMethod || undefined,
-      });
-      setEditingPayment(null);
-      // Notify other users about payment update
-      await notifyTrip(
-        recipients,
-        'payment_updated',
-        'Payment Updated',
-        `${getUserLabel(paymentFromUser)} updated a payment: $${amount.toFixed(2)}`
-      );
-    } else {
-      await addDoc(collection(db, 'trips', tripId, 'payments'), {
-        fromUser: paymentFromUser,
-        toUser: paymentToUser,
-        amount,
-        method: paymentMethod || undefined,
-        timestamp: Timestamp.now(),
-      });
-      // Notify other users about new payment
-      await notifyTrip(
-        recipients,
-        'payment_added',
-        'Payment Added',
-        `${getUserLabel(paymentFromUser)} paid ${getUserLabel(paymentToUser)} $${amount.toFixed(2)}`
-      );
-    }
-
-    setPaymentFromUser('');
-    setPaymentToUser('');
-    setPaymentAmount('');
-    setPaymentMethod('');
+    const wasEditingPayment = Boolean(editingPayment);
+    setFinanceProgressLabel(wasEditingPayment ? 'Saving payment...' : 'Adding payment...');
     setAddPaymentOpen(false);
+
+    try {
+      if (editingPayment) {
+        // update existing payment
+        await updateDoc(doc(db, 'trips', tripId, 'payments', editingPayment.id), {
+          fromUser: paymentFromUser,
+          toUser: paymentToUser,
+          amount,
+          method: paymentMethod || undefined,
+        });
+        setEditingPayment(null);
+        // Notify other users about payment update
+        await notifyTrip(
+          recipients,
+          'payment_updated',
+          'Payment Updated',
+          `${getUserLabel(paymentFromUser)} updated a payment: $${amount.toFixed(2)}`
+        );
+      } else {
+        await addDoc(collection(db, 'trips', tripId, 'payments'), {
+          fromUser: paymentFromUser,
+          toUser: paymentToUser,
+          amount,
+          method: paymentMethod || undefined,
+          timestamp: Timestamp.now(),
+        });
+        // Notify other users about new payment
+        await notifyTrip(
+          recipients,
+          'payment_added',
+          'Payment Added',
+          `${getUserLabel(paymentFromUser)} paid ${getUserLabel(paymentToUser)} $${amount.toFixed(2)}`
+        );
+      }
+
+      setPaymentFromUser('');
+      setPaymentToUser('');
+      setPaymentAmount('');
+      setPaymentMethod('');
+      setEditingPayment(null);
+    } catch (error) {
+      console.error('Error saving payment:', error);
+    } finally {
+      financeSubmitInProgressRef.current = false;
+      setFinanceProgressLabel('');
+    }
   };
 
   if (!trip) {
@@ -1087,6 +1128,7 @@ const TripDetails: React.FC = () => {
               <Tab icon={<AttachMoneyIcon />} iconPosition="start" label="Finances" />
               <Tab icon={<PermMediaIcon />} iconPosition="start" label="Media" />
               <Tab icon={<PeopleIcon />} iconPosition="start" label="People" />
+              <Tab icon={<LocationIcon />} iconPosition="start" label="Locations" />
               <Tab icon={<EditIcon />} iconPosition="start" label="Planner" />
               <Tab icon={<ChatIcon />} iconPosition="start" label="Chat" />
             </Tabs>
@@ -1150,6 +1192,14 @@ const TripDetails: React.FC = () => {
         )}
 
         {tabValue === 3 && (
+          <LocationsTab
+            tripId={tripId!}
+            users={tripUsers}
+            getUserName={getUserName}
+          />
+        )}
+
+        {tabValue === 4 && (
           <PlannerTab
             plannerContent={plannerContent}
             plannerEditMode={plannerEditMode}
@@ -1159,7 +1209,7 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 4 && (
+        {tabValue === 5 && (
           <ChatTab
             tripId={tripId!}
             users={tripUsers}
@@ -1193,6 +1243,7 @@ const TripDetails: React.FC = () => {
         expensePaidByError={expensePaidByError}
         expenseSplitWithError={expenseSplitWithError}
         onAddExpense={handleAddExpense}
+        submitting={Boolean(financeProgressLabel)}
       />
 
       <DeleteExpenseDialog
@@ -1220,9 +1271,29 @@ const TripDetails: React.FC = () => {
         paymentAmountError={paymentAmountError}
         paymentMethodError={paymentMethodError}
         onAddPayment={handleAddPayment}
+        submitting={Boolean(financeProgressLabel)}
       />
 
       <DeletePaymentDialog open={Boolean(deletePaymentId)} onClose={() => setDeletePaymentId(null)} onDelete={handleDeletePayment} />
+
+      {financeProgressLabel && (
+        <Paper
+          elevation={4}
+          sx={{
+            position: 'fixed',
+            right: { xs: 16, sm: 24 },
+            bottom: { xs: 84, sm: 24 },
+            width: { xs: 'calc(100% - 32px)', sm: 360 },
+            p: 2,
+            zIndex: 1500,
+          }}
+        >
+          <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>
+            {financeProgressLabel}
+          </Typography>
+          <LinearProgress />
+        </Paper>
+      )}
 
       <EditTripNameDialog
         open={editTripNameOpen}

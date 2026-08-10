@@ -976,7 +976,8 @@ exports.downloadFile = functions.https.onRequest(async (req, res) => {
       }
       const tripData = tripDoc.data() || {};
       const users = tripData.users || [];
-      if (!users.includes(userEmail)) {
+      const isAdmin = await isAdminUserEmail(userEmail);
+      if (!users.includes(userEmail) && !isAdmin) {
         res.status(403).send('User not authorized to download this file');
         return;
       }
