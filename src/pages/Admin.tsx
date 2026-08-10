@@ -39,6 +39,7 @@ import {
   Payment as PaymentIcon,
   Send as SendIcon,
   Visibility as VisibilityIcon,
+  VideoLibrary as VideoIcon,
 } from '@mui/icons-material';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { collection, getDocs } from 'firebase/firestore';
@@ -46,6 +47,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
 import { auth, db, firebaseApp } from '../firebase/config';
+import { UploadManager } from '../services/UploadManager';
 import { isAdminEmail } from '../utils/admin';
 
 type FirestoreRecord = Record<string, unknown>;
@@ -155,6 +157,9 @@ const Admin: React.FC = () => {
   const [broadcastSending, setBroadcastSending] = useState(false);
   const [broadcastMessage, setBroadcastMessage] = useState('');
   const [broadcastError, setBroadcastError] = useState('');
+  const [videoThumbnailRebuildRunning, setVideoThumbnailRebuildRunning] = useState(false);
+  const [videoThumbnailRebuildMessage, setVideoThumbnailRebuildMessage] = useState('');
+  const [videoThumbnailRebuildError, setVideoThumbnailRebuildError] = useState('');
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -324,6 +329,67 @@ const Admin: React.FC = () => {
     }
   };
 
+  const handleRebuildVideoThumbnails = async () => {
+    const confirmRebuild = window.confirm('Build thumbnails only for videos with missing or outdated thumbnail metadata?');
+    if (!confirmRebuild) return;
+
+    setVideoThumbnailRebuildRunning(true);
+    setVideoThumbnailRebuildMessage('Scanning trips for videos...');
+    setVideoThumbnailRebuildError('');
+
+    let totalVideos = 0;
+    let rebuilt = 0;
+    let failed = 0;
+
+    try {
+      const tripsSnapshot = await getDocs(collection(db, 'trips'));
+      const { VIDEO_THUMBNAIL_VERSION } = await import('../services/UploadManager');
+      const videoItems: Array<{ tripId: string; media: FirestoreRecord & { id: string; url: string; type: string; name?: string; storagePath?: string; thumbnailUrl?: string; thumbnailVersion?: number } }> = [];
+
+      for (const tripDoc of tripsSnapshot.docs) {
+        const photosSnapshot = await getDocs(collection(db, 'trips', tripDoc.id, 'photos'));
+        photosSnapshot.docs.forEach((photoDoc) => {
+          const media = { id: photoDoc.id, ...photoDoc.data() } as FirestoreRecord & { id: string; url: string; type: string; name?: string; storagePath?: string; thumbnailUrl?: string; thumbnailVersion?: number };
+          const needsThumbnail = !media.thumbnailUrl || media.thumbnailVersion !== VIDEO_THUMBNAIL_VERSION;
+          if (media.type === 'video' && typeof media.url === 'string' && media.url && needsThumbnail) {
+            videoItems.push({ tripId: tripDoc.id, media });
+          }
+        });
+      }
+
+      totalVideos = videoItems.length;
+      if (totalVideos === 0) {
+        setVideoThumbnailRebuildMessage('No videos need thumbnail rebuild.');
+        return;
+      }
+
+      for (const item of videoItems) {
+        setVideoThumbnailRebuildMessage(`Rebuilding video thumbnails ${rebuilt + failed + 1}/${totalVideos}...`);
+        try {
+          await UploadManager.createThumbnailForExistingMedia(item.tripId, {
+            id: item.media.id,
+            url: item.media.url,
+            type: item.media.type,
+            name: item.media.name,
+            storagePath: item.media.storagePath,
+            thumbnailUrl: item.media.thumbnailUrl,
+            thumbnailVersion: item.media.thumbnailVersion,
+          });
+          rebuilt++;
+        } catch (error) {
+          failed++;
+          console.warn('Failed to rebuild video thumbnail', item.tripId, item.media.id, error);
+        }
+      }
+
+      setVideoThumbnailRebuildMessage(`Video thumbnail rebuild complete. Rebuilt ${rebuilt}/${totalVideos}. Failed: ${failed}.`);
+    } catch (err) {
+      setVideoThumbnailRebuildError((err as Error).message || 'Could not rebuild video thumbnails.');
+    } finally {
+      setVideoThumbnailRebuildRunning(false);
+    }
+  };
+
   if (checkingAccess) {
     return (
       <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
@@ -373,6 +439,14 @@ const Admin: React.FC = () => {
             <Button variant="contained" startIcon={<SendIcon />} onClick={() => setBroadcastOpen(true)}>
               Email All Users
             </Button>
+            <Button
+              variant="outlined"
+              startIcon={<VideoIcon />}
+              onClick={handleRebuildVideoThumbnails}
+              disabled={videoThumbnailRebuildRunning}
+            >
+              {videoThumbnailRebuildRunning ? 'Rebuilding...' : 'Rebuild Video Thumbnails'}
+            </Button>
             <Button variant="outlined" onClick={() => window.location.reload()}>
               Refresh
             </Button>
@@ -380,6 +454,8 @@ const Admin: React.FC = () => {
         </Stack>
 
         {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
+        {videoThumbnailRebuildError && <Alert severity="error" sx={{ mb: 3 }}>{videoThumbnailRebuildError}</Alert>}
+        {videoThumbnailRebuildMessage && <Alert severity="info" sx={{ mb: 3 }}>{videoThumbnailRebuildMessage}</Alert>}
 
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(5, 1fr)' }, gap: 2, mb: 3 }}>
           <Card>

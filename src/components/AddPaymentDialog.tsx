@@ -24,6 +24,7 @@ interface AddPaymentDialogProps {
   paymentAmountError: string;
   paymentMethodError: string;
   onAddPayment: () => void;
+  submitting?: boolean;
 }
 
 const AddPaymentDialog: React.FC<AddPaymentDialogProps> = ({
@@ -45,6 +46,7 @@ const AddPaymentDialog: React.FC<AddPaymentDialogProps> = ({
   paymentAmountError,
   paymentMethodError,
   onAddPayment,
+  submitting = false,
 
 }) => {
   return (
@@ -101,8 +103,8 @@ const AddPaymentDialog: React.FC<AddPaymentDialogProps> = ({
         />
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button onClick={onAddPayment} disabled={!paymentFromUser || !paymentToUser || !paymentAmount}>{editingPayment ? 'Save' : 'Add'}</Button>
+        <Button onClick={onClose} disabled={submitting}>Cancel</Button>
+        <Button onClick={onAddPayment} disabled={submitting || !paymentFromUser || !paymentToUser || !paymentAmount}>{editingPayment ? 'Save' : 'Add'}</Button>
       </DialogActions>
     </Dialog>
   );

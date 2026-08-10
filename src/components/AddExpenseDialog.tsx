@@ -35,6 +35,7 @@ interface AddExpenseDialogProps {
   expensePaidByError: string;
   expenseSplitWithError: string;
   onAddExpense: () => void;
+  submitting?: boolean;
 }
 
 const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
@@ -58,6 +59,7 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
   expensePaidByError,
   expenseSplitWithError,
   onAddExpense,
+  submitting = false,
 }) => {
   const handleSplitWithToggle = (email: string) => {
     if (expenseSplitWith.includes(email)) {
@@ -160,8 +162,8 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
         </FormControl>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button onClick={onAddExpense} disabled={!expenseDesc || !expenseAmount}>{editingExpense ? 'Save' : 'Add'}</Button>
+        <Button onClick={onClose} disabled={submitting}>Cancel</Button>
+        <Button onClick={onAddExpense} disabled={submitting || !expenseDesc || !expenseAmount}>{editingExpense ? 'Save' : 'Add'}</Button>
       </DialogActions>
     </Dialog>
   );
