@@ -3,6 +3,17 @@
     "default": "pura-trip-firebase",
     "FirebaseApp": "pura-trip-firebase"
   },
-  "targets": {},
+  "targets": {
+    "pura-trip-firebase": {
+      "hosting": {
+        "dev": [
+          "puratripdev"
+        ],
+        "prod": [
+          "puratrip"
+        ]
+      }
+    }
+  },
   "etags": {}
 }

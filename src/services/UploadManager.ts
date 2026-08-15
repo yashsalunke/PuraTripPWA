@@ -36,9 +36,30 @@ type ExistingMedia = {
   thumbnailVersion?: number;
 };
 
+const DOCUMENT_EXTENSIONS = new Set([
+  'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'rtf', 'csv', 'zip',
+]);
+
+const DOCUMENT_MIME_PREFIXES = [
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument',
+  'application/vnd.ms-',
+  'text/plain',
+  'text/rtf',
+  'text/csv',
+  'application/zip',
+  'application/x-zip-compressed',
+];
+
 const THUMBNAIL_MAX_SIZE = 480;
 const THUMBNAIL_QUALITY = 0.72;
 export const VIDEO_THUMBNAIL_VERSION = 2;
+
+export const isSupportedDocumentFile = (file: File) => {
+  const extension = file.name.split('.').pop()?.toLowerCase() || '';
+  return DOCUMENT_EXTENSIONS.has(extension) || DOCUMENT_MIME_PREFIXES.some((prefix) => file.type.startsWith(prefix));
+};
 
 const canvasToBlob = (canvas: HTMLCanvasElement, type = 'image/jpeg', quality = THUMBNAIL_QUALITY) => (
   new Promise<Blob>((resolve, reject) => {
@@ -499,6 +520,110 @@ class UploadManagerClass {
           }
 
 
+
+          this.uploads[id].status = 'completed';
+          this.uploads[id].progress = 100;
+          this.uploads[id].downloadURL = downloadURL;
+          this.notify(id);
+        } catch (err) {
+          this.uploads[id].status = 'failed';
+          this.uploads[id].error = (err && (err as any).message) || 'Failed to finalize upload';
+          this.notify(id);
+        }
+      }
+    );
+
+    return id;
+  }
+
+  async startDocumentUpload(tripId: string, file: File, folderId: string | null = null) {
+    if (!isSupportedDocumentFile(file)) {
+      throw new Error('Unsupported document type.');
+    }
+
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+    const safeName = file.name.replace(/[\\/#?]/g, '-');
+    const uploadPath = `trips/${tripId}/documents/${id}-${safeName}`;
+    const storageRef = ref(storage, uploadPath);
+
+    this.uploads[id] = {
+      id,
+      tripId,
+      fileName: file.name,
+      fileType: file.type || 'application/octet-stream',
+      progress: 0,
+      status: 'uploading',
+    };
+    this.notify(id);
+
+    const uploadTask = uploadBytesResumable(storageRef, file, {
+      contentType: file.type || undefined,
+      customMetadata: {
+        originalName: file.name,
+        tripId,
+      },
+    });
+
+    (this as any)._tasks = (this as any)._tasks || {};
+    (this as any)._tasks[id] = uploadTask;
+
+    uploadTask.on(
+      'state_changed',
+      (snapshot) => {
+        const progress = Math.floor((snapshot.bytesTransferred / snapshot.totalBytes) * 100);
+        const state: any = (snapshot as any).state;
+        this.uploads[id].progress = progress;
+        this.uploads[id].status = state === 'paused' ? 'paused' : 'uploading';
+        this.notify(id);
+      },
+      (error) => {
+        const msg = (error && (error as any).message) || 'Upload failed';
+        const code = (error && (error as any).code) || '';
+        if (code === 'storage/canceled') {
+          this.uploads[id].status = 'canceled';
+        } else {
+          this.uploads[id].status = 'failed';
+          this.uploads[id].error = msg;
+        }
+        this.notify(id);
+      },
+      async () => {
+        try {
+          const downloadURL = await getDownloadURL(storageRef);
+          await addDoc(collection(db, 'trips', tripId, 'documents'), {
+            url: downloadURL,
+            storagePath: uploadPath,
+            folderId,
+            uploadedBy: (await import('../firebase/config')).auth.currentUser?.email || null,
+            uploadedAt: Timestamp.now(),
+            type: 'document',
+            contentType: file.type || null,
+            size: file.size,
+            name: file.name,
+          });
+
+          try {
+            const uploaderEmail = (await import('../firebase/config')).auth.currentUser?.email || null;
+            const tripSnap = await getDoc(doc(db, 'trips', tripId));
+            if (tripSnap.exists()) {
+              const tripData: any = tripSnap.data();
+              const users: string[] = tripData.users || [];
+              const uploaderLabel = formatAuthUserNameEmail((await import('../firebase/config')).auth.currentUser);
+              for (const memberEmail of users) {
+                if (memberEmail !== uploaderEmail) {
+                  await createNotification(
+                    memberEmail,
+                    tripId,
+                    'media_uploaded',
+                    'New Document Uploaded',
+                    `${uploaderLabel} uploaded a document to ${tripData.name}`
+                  );
+                }
+              }
+            }
+          } catch (err) {
+            console.error('Failed to create document upload notifications', err);
+          }
 
           this.uploads[id].status = 'completed';
           this.uploads[id].progress = 100;

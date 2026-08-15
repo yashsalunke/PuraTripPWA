@@ -1,7 +1,7 @@
 // src/pages/TripDetails.tsx
 import React, { useEffect, useState, useRef } from 'react';
-import { Typography, Box, Tabs, Tab, Menu, MenuItem, LinearProgress, Paper } from '@mui/material';
-import { AttachMoney as AttachMoneyIcon, PermMedia as PermMediaIcon, People as PeopleIcon, Edit as EditIcon, Delete as DeleteIcon, Chat as ChatIcon, LocationOn as LocationIcon } from '@mui/icons-material';
+import { Typography, Box, Tabs, Tab, Menu, MenuItem, LinearProgress, Paper, Button } from '@mui/material';
+import { AttachMoney as AttachMoneyIcon, PermMedia as PermMediaIcon, People as PeopleIcon, Edit as EditIcon, Delete as DeleteIcon, Chat as ChatIcon, LocationOn as LocationIcon, Description as DocumentsIcon } from '@mui/icons-material';
 import { useParams,useNavigate } from 'react-router-dom';
 import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit } from 'firebase/firestore';
 import { db, auth, storage } from '../firebase/config';
@@ -14,6 +14,7 @@ import { AD_SLOTS } from '../config/ads';
 import TripHeader from '../components/TripHeader';
 import FinancesTab from '../components/FinancesTab';
 import MediaTab from '../components/MediaTab';
+import DocumentsTab from '../components/DocumentsTab';
 import ParticipantsTab from '../components/ParticipantsTab';
 import PlannerTab from '../components/PlannerTab';
 import ChatTab from '../components/ChatTab';
@@ -83,6 +84,18 @@ interface Photo {
   thumbnailStoragePath?: string;
 }
 
+interface TripDocument {
+  id: string;
+  url: string;
+  uploadedBy?: string | null;
+  uploadedAt?: Timestamp;
+  type?: string;
+  contentType?: string | null;
+  size?: number;
+  name?: string;
+  storagePath?: string;
+}
+
 interface DownloadableMedia {
   id: string;
   url: string;
@@ -99,6 +112,7 @@ const TripDetails: React.FC = () => {
   const [trip, setTrip] = useState<Trip | null>(null);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [photos, setPhotos] = useState<Photo[]>([]);
+  const [documents, setDocuments] = useState<TripDocument[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [users, setUsers] = useState<Record<string, User>>({});
   const [tabValue, setTabValue] = useState(0);
@@ -151,6 +165,15 @@ const TripDetails: React.FC = () => {
   const getUserName = (email: string) => users[email]?.name || email;
   const getUserLabel = (email: string) => formatUserNameEmail(email, getUserName);
   const validateEmail = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const tripSections = [
+    { label: 'Finances', icon: <AttachMoneyIcon />, value: 0 },
+    { label: 'Media', icon: <PermMediaIcon />, value: 1 },
+    { label: 'Docs', icon: <DocumentsIcon />, value: 2 },
+    { label: 'People', icon: <PeopleIcon />, value: 3 },
+    { label: 'Locations', icon: <LocationIcon />, value: 4 },
+    { label: 'Planner', icon: <EditIcon />, value: 5 },
+    { label: 'Chat', icon: <ChatIcon />, value: 6 },
+  ];
 
   // Create a filtered users object containing only trip participants
   const tripUsers = trip?.users ? trip.users.reduce((acc, email) => {
@@ -206,7 +229,7 @@ const TripDetails: React.FC = () => {
           }
         }
 
-        // load limited recent expenses/photos/payments to render quickly (page-size)
+        // load limited recent expenses/photos/documents/payments to render quickly (page-size)
         const expSnap = await getDocs(query(collection(db, 'trips', tripId, 'expenses'), orderBy('timestamp', 'desc'), limit(25)));
         const expensesData: Expense[] = [];
         expSnap.forEach((d) => expensesData.push({ ...(d.data() as Expense), id: d.id }));
@@ -216,6 +239,11 @@ const TripDetails: React.FC = () => {
         const photosData: Photo[] = [];
         photosSnap.forEach((d) => photosData.push({ ...(d.data() as Photo), id: d.id }));
         if (photosData.length) setPhotos(photosData);
+
+        const documentsSnap = await getDocs(query(collection(db, 'trips', tripId, 'documents'), orderBy('uploadedAt', 'desc'), limit(50)));
+        const documentsData: TripDocument[] = [];
+        documentsSnap.forEach((d) => documentsData.push({ ...(d.data() as TripDocument), id: d.id }));
+        if (documentsData.length) setDocuments(documentsData);
 
         const paySnap = await getDocs(query(collection(db, 'trips', tripId, 'payments'), orderBy('timestamp', 'desc'), limit(50)));
         const paymentsData: Payment[] = [];
@@ -259,6 +287,17 @@ const TripDetails: React.FC = () => {
       }
     );
 
+    const unsubscribeDocuments = onSnapshot(
+      query(collection(db, 'trips', tripId, 'documents'), orderBy('uploadedAt', 'desc'), limit(100)),
+      (snapshot) => {
+        const documentsData: TripDocument[] = [];
+        snapshot.forEach((doc) => {
+          documentsData.push({ ...(doc.data() as TripDocument), id: doc.id });
+        });
+        setDocuments(documentsData);
+      }
+    );
+
     const unsubscribePayments = onSnapshot(
       query(collection(db, 'trips', tripId, 'payments'), orderBy('timestamp', 'desc')),
       (snapshot) => {
@@ -291,6 +330,7 @@ const TripDetails: React.FC = () => {
       unsubscribeTrip();
       unsubscribeExpenses();
       unsubscribePhotos();
+      unsubscribeDocuments();
       unsubscribePayments();
       unsubscribeUsers();
     };
@@ -1105,6 +1145,53 @@ const TripDetails: React.FC = () => {
               boxShadow: { xs: 2, md: 0 },
             }}
           >
+            <Box
+              sx={{
+                display: { xs: 'block', md: 'none' },
+                p: 0.5,
+              }}
+            >
+              <Typography variant="caption" sx={{ display: 'block', px: 0.75, pb: 0.25, fontWeight: 800, color: 'text.secondary' }}>
+                {tripSections.find((section) => section.value === tabValue)?.label}
+              </Typography>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+                  gap: 0.5,
+                }}
+              >
+                {tripSections.map((section) => {
+                  const selected = tabValue === section.value;
+                  return (
+                    <Button
+                      key={section.value}
+                      variant={selected ? 'contained' : 'text'}
+                      color={selected ? 'primary' : 'inherit'}
+                      onClick={() => setTabValue(section.value)}
+                      aria-label={section.label}
+                      aria-pressed={selected}
+                      title={section.label}
+                      sx={{
+                        minWidth: 0,
+                        minHeight: 42,
+                        p: 0,
+                        borderRadius: 1.25,
+                        bgcolor: selected ? 'primary.main' : 'action.hover',
+                        color: selected ? 'primary.contrastText' : 'text.primary',
+                        '& .MuiSvgIcon-root': { fontSize: 21 },
+                        '&:hover': {
+                          bgcolor: selected ? 'primary.dark' : 'action.selected',
+                        },
+                      }}
+                    >
+                      {section.icon}
+                    </Button>
+                  );
+                })}
+              </Box>
+            </Box>
+
             <Tabs
               value={tabValue}
               onChange={(_, newValue) => setTabValue(newValue)}
@@ -1112,25 +1199,23 @@ const TripDetails: React.FC = () => {
               scrollButtons="auto"
               allowScrollButtonsMobile
               sx={{
-                minHeight: { xs: 50, md: 56 },
+                display: { xs: 'none', md: 'flex' },
+                minHeight: 56,
                 '& .MuiTabs-indicator': { height: 3, borderRadius: 3 },
                 '& .MuiTab-root': {
-                  minHeight: { xs: 50, md: 56 },
-                  minWidth: { xs: 94, sm: 116 },
-                  px: { xs: 1, sm: 2 },
-                  fontSize: { xs: '0.78rem', sm: '0.875rem' },
+                  minHeight: 56,
+                  minWidth: 116,
+                  px: 2,
+                  fontSize: '0.875rem',
                 },
                 '& .MuiTab-iconWrapper': {
-                  mr: { xs: 0.75, sm: 1 },
+                  mr: 1,
                 },
               }}
             >
-              <Tab icon={<AttachMoneyIcon />} iconPosition="start" label="Finances" />
-              <Tab icon={<PermMediaIcon />} iconPosition="start" label="Media" />
-              <Tab icon={<PeopleIcon />} iconPosition="start" label="People" />
-              <Tab icon={<LocationIcon />} iconPosition="start" label="Locations" />
-              <Tab icon={<EditIcon />} iconPosition="start" label="Planner" />
-              <Tab icon={<ChatIcon />} iconPosition="start" label="Chat" />
+              {tripSections.map((section) => (
+                <Tab key={section.value} icon={section.icon} iconPosition="start" label={section.label} />
+              ))}
             </Tabs>
           </Box>
 
@@ -1181,6 +1266,13 @@ const TripDetails: React.FC = () => {
         )}
 
         {tabValue === 2 && (
+          <DocumentsTab
+            tripId={tripId!}
+            documents={documents}
+          />
+        )}
+
+        {tabValue === 3 && (
           <ParticipantsTab
             trip={trip}
             users={users}
@@ -1191,7 +1283,7 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 3 && (
+        {tabValue === 4 && (
           <LocationsTab
             tripId={tripId!}
             users={tripUsers}
@@ -1199,7 +1291,7 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 4 && (
+        {tabValue === 5 && (
           <PlannerTab
             plannerContent={plannerContent}
             plannerEditMode={plannerEditMode}
@@ -1209,7 +1301,7 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 5 && (
+        {tabValue === 6 && (
           <ChatTab
             tripId={tripId!}
             users={tripUsers}
