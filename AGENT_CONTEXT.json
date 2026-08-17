@@ -1,10 +1,10 @@
 {
   "projectName": "PuraTrip PWA",
   "description": "A Progressive Web App for group travel planning, expense tracking, payments, media sharing, and trip coordination.",
-  "generatedAt": "2026-07-02",
+  "generatedAt": "2026-08-17",
   "projectType": "React + TypeScript + Firebase PWA",
   "summary": {
-    "purpose": "Help groups plan trips collaboratively, manage shared expenses, track payments, share photos, and stay updated with notifications.",
+    "purpose": "Help groups plan trips collaboratively, manage shared expenses, track payments, share media/documents, share live locations, chat, and stay updated with notifications.",
     "primaryUsers": [
       "Trip organizers",
       "Trip participants",
@@ -15,7 +15,8 @@
       "Manage participants",
       "Add expenses and payments",
       "Plan itinerary and trip details",
-      "Upload and view trip media",
+      "Upload and view trip media and documents",
+      "Share live locations and chat",
       "Receive notifications for trip activity"
     ]
   },
@@ -46,7 +47,10 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "deploy:dev": "npm run build && firebase deploy --only hosting:dev",
+    "deploy:prod": "npm run build && firebase deploy --only hosting:prod",
+    "deploy:functions": "firebase deploy --only functions"
   },
   "mainArchitecture": {
     "entryPoint": "src/main.tsx",
@@ -83,6 +87,16 @@
       "protected": true
     },
     {
+      "path": "/profile",
+      "component": "Profile",
+      "protected": true
+    },
+    {
+      "path": "/admin",
+      "component": "Admin",
+      "protected": true
+    },
+    {
       "path": "/create-trip",
       "component": "CreateTrip",
       "protected": true
@@ -99,19 +113,23 @@
     "Record payments and debt settlement summaries",
     "Manage trip participants and invitations",
     "Plan itinerary content in the planner tab",
-    "Upload and display photos in the media tab",
+    "Upload and display photos and videos in the media tab",
+    "Upload, organize, open, download, and delete trip documents",
+    "Share live locations on a Google Map",
+    "Chat inside each trip",
     "Send and receive push notifications for trip activity",
     "Install as a PWA on supported devices"
   ],
   "importantDirectories": {
-    "src/pages": "Route-level page components such as Login, Home, CreateTrip, TripDetails, Invite, Support, PrivacyPolicy, and TermsOfService.",
-    "src/components": "Reusable UI components including tabs, dialogs, headers, notifications, and protection wrappers.",
+    "src/pages": "Route-level page components such as Login, Home, CreateTrip, TripDetails, Invite, Profile, Admin, Support, PrivacyPolicy, and TermsOfService.",
+    "src/components": "Reusable UI components including tabs, dialogs, headers, notifications, document/media/location tabs, and protection wrappers.",
     "src/contexts": "Shared React context providers such as DataCacheContext.",
     "src/firebase": "Firebase initialization and messaging helpers.",
     "src/services": "Business logic and upload management helpers.",
     "src/utils": "Utility modules for downloads, zip packing, notifications, and trip helpers.",
     "functions": "Firebase Cloud Functions for notifications and trip-level aggregation.",
-    "public": "Static assets, service worker, manifest, ads.txt, and favicon-like assets."
+    "public": "Static assets, service worker, manifest, ads.txt, and favicon-like assets.",
+    "Documentations": "Project documentation pack covering overview, functional behavior, architecture, data model, backend integrations, operations, deployment, security, testing, demo flow, troubleshooting, and maintenance."
   },
   "keyFiles": [
     {
@@ -120,7 +138,19 @@
     },
     {
       "path": "README.md",
-      "purpose": "High-level product overview, setup instructions, and feature documentation"
+      "purpose": "Current high-level product overview, setup instructions, deployment notes, and documentation links"
+    },
+    {
+      "path": "APP_DOCUMENTATION.md",
+      "purpose": "Current application-level technical and functional documentation"
+    },
+    {
+      "path": "architecture.md",
+      "purpose": "Current system architecture summary"
+    },
+    {
+      "path": "memory.md",
+      "purpose": "Local project memory for future agents"
     },
     {
       "path": "src/App.tsx",
@@ -147,6 +177,9 @@
     "TripHeader",
     "FinancesTab",
     "MediaTab",
+    "DocumentsTab",
+    "LocationsTab",
+    "ChatTab",
     "ParticipantsTab",
     "PlannerTab",
     "AddExpenseDialog",
@@ -166,17 +199,35 @@
     "notificationTypes": [
       "expense_added",
       "expense_updated",
+      "expense_deleted",
       "photo_added",
+      "media_uploaded",
       "trip_name_changed",
       "user_joined",
       "added_to_trip",
-      "payment_made"
+      "payment_made",
+      "trip_plan_changed"
     ],
     "importantNote": "Notification behavior is driven by Firestore triggers in the Cloud Functions backend."
   },
   "projectStructure": {
     "rootFiles": [
       "APP_DOCUMENTATION.md",
+      "architecture.md",
+      "memory.md",
+      "Documentations/README.md",
+      "Documentations/01-project-overview.md",
+      "Documentations/02-functional-documentation.md",
+      "Documentations/03-technical-architecture.md",
+      "Documentations/04-data-model.md",
+      "Documentations/05-backend-and-integrations.md",
+      "Documentations/06-operational-runbook.md",
+      "Documentations/07-deployment-guide.md",
+      "Documentations/08-security-and-privacy.md",
+      "Documentations/09-testing-and-qa.md",
+      "Documentations/10-demo-guide.md",
+      "Documentations/11-troubleshooting.md",
+      "Documentations/12-maintenance-notes.md",
       "eslint.config.js",
       "firebase.json",
       "index.html",

@@ -37,19 +37,23 @@ type ExistingMedia = {
 };
 
 const DOCUMENT_EXTENSIONS = new Set([
-  'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'rtf', 'csv', 'zip',
+  '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.rtf', '.csv', '.zip', '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tiff', '.svg',
 ]);
 
 const DOCUMENT_MIME_PREFIXES = [
   'application/pdf',
   'application/msword',
-  'application/vnd.openxmlformats-officedocument',
-  'application/vnd.ms-',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/zip',
+  'application/x-zip-compressed',
   'text/plain',
   'text/rtf',
   'text/csv',
-  'application/zip',
-  'application/x-zip-compressed',
+  'image/',
 ];
 
 const THUMBNAIL_MAX_SIZE = 480;

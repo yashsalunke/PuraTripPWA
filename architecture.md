@@ -1,140 +1,165 @@
 # PuraTrip PWA Architecture
 
-## 1. Project Overview
-PuraTrip is a Progressive Web App (PWA) for planning group trips, tracking shared expenses, uploading media, and keeping travel coordination in one place. The app is designed for mobile-first use and supports authentication, real-time data sync, and offline-friendly PWA behavior.
+## System Overview
 
-## 2. Application Architecture
-
-### High-level architecture
-- Frontend: React + TypeScript + Vite
-- UI library: Material UI (MUI)
-- State and data: Firebase Firestore, Firebase Authentication
-- Routing: React Router
-- PWA support: vite-plugin-pwa
-- Deployment: Firebase hosting and Android wrapped app via TWA/Android project
-
-### App flow
-1. User opens the app and lands on the authentication or home experience.
-2. Authenticated users can:
-   - view their trips dashboard
-   - create a new trip
-   - invite other members
-   - manage trip expenses and payments
-   - upload and view trip media
-3. Trip details are loaded dynamically from Firestore.
-4. Shared trip data is updated in real time for participants.
-5. The app is served as a PWA and can be installed on supported devices.
-
-## 3. Core Application Flow
-
-### User journey
-- Login / authentication
-- Home dashboard shows active trips
-- Create trip flow for new trip setup
-- Trip details page for trip-specific actions
-- Invite flow for bringing members into a trip
-- Support, privacy, and terms pages for informational navigation
-
-### Data flow
-- Authentication state is managed by Firebase Auth.
-- Trip and user records are stored in Firestore collections.
-- UI components subscribe to Firestore data through real-time listeners.
-- Updates are reflected immediately in the interface after data changes.
-
-## 4. Folder and File Structure
+PuraTrip is a Firebase-backed React PWA. The browser handles most product workflows with Firebase SDKs. Cloud Functions provide derived data, notifications, email, maintenance, and authenticated file proxying.
 
 ```text
-src/
-  App.tsx                  # Root app component and route setup
-  main.tsx                 # Application entry point
-  index.css                # Global styles
-  assets/                  # Static assets and images
-  components/              # Reusable UI components
-    AddExpenseDialog.tsx
-    AddPaymentDialog.tsx
-    AdSenseAd.tsx
-    ChatTab.tsx
-    DeleteExpenseDialog.tsx
-    DeletePaymentDialog.tsx
-    EditTripNameDialog.tsx
-    FinancesTab.tsx
-    Footer.tsx
-    Header.tsx
-    InstallPrompt.tsx
-    MediaTab.tsx
-    NotificationCenter.tsx
-    NotificationService.tsx
-    ParticipantsTab.tsx
-    PaymentsSummary.tsx
-    PlannerTab.tsx
-    PrivacyConsent.tsx
-    ProtectedRoute.tsx
-    TripHeader.tsx
-    TripPaymentsSummary.tsx
-    UploadProgressPanel.tsx
-  contexts/
-    DataCacheContext.tsx   # Shared data caching context
-  firebase/
-    config.ts              # Firebase initialization and config
-  pages/
-    CreateTrip.tsx
-    Home.tsx
-    Invite.tsx
-    Login.tsx
-    PrivacyPolicy.tsx
-    Support.tsx
-    TermsOfService.tsx
-    TripDetails.tsx
-  services/
-    UploadManager.ts       # Media upload orchestration
-  utils/
-    download.ts
-    notificationManager.ts
-    tripUtils.ts
-    userDisplay.ts
-    zipDownload.ts
-    seo.ts                 # SEO and metadata utilities
-public/
-  manifest.json           # PWA manifest
-  robots.txt              # Search engine crawl instructions
-  sitemap.xml             # Sitemap for SEO
-  firebase-messaging-sw.js
-  index.html              # Base HTML shell
+React PWA
+  |
+  | Firebase Web SDK
+  v
+Firebase Auth
+Firestore
+Storage
+Cloud Messaging
+Cloud Functions
+  |
+  +-- SMTP email
+  +-- Google Maps
+  +-- AdSense
 ```
 
-## 5. Tech Stack
+## Frontend Architecture
 
-### Frontend
-- React 19
-- TypeScript
-- Vite
-- Material UI
-- React Router
+Core files:
 
-### Backend / Data
-- Firebase Authentication
-- Firebase Firestore
-- Firebase Hosting
+- `src/main.tsx`: React entry.
+- `src/App.tsx`: app shell, theme, routes, providers, SEO updates, toast containers.
+- `src/firebase/config.ts`: Firebase initialization and FCM helper functions.
+- `src/contexts/DataCacheContext.tsx`: warm cache for trip data.
+- `src/pages/TripDetails.tsx`: main trip workspace orchestrator.
 
-### PWA / Mobile
-- vite-plugin-pwa
-- Web App Manifest
-- Service Worker support
-- Android TWA project under the shared android-tw/ folder
+The app uses lazy-loaded route components for smaller initial bundles.
 
-### Utility / Developer tooling
-- ESLint
-- TypeScript compiler
-- npm scripts for build, preview, deploy
+## Routing
 
-## 6. Key Design Principles
-- Mobile-first user experience
-- Modular component-based architecture
-- Real-time data updates through Firebase listeners
-- Clear separation of UI, routing, services, and utilities
-- Progressive enhancement for installation and offline use
+| Route | Component | Access |
+| --- | --- | --- |
+| `/login` | `Login` | Public |
+| `/invite/:tripId` | `Invite` | Public with auth handoff |
+| `/support` | `Support` | Public |
+| `/privacy-policy` | `PrivacyPolicy` | Public |
+| `/terms-of-service` | `TermsOfService` | Public |
+| `/` | `Home` | Protected |
+| `/profile` | `Profile` | Protected |
+| `/admin` | `Admin` | Protected and admin-gated |
+| `/create-trip` | `CreateTrip` | Protected |
+| `/trip/:tripId` | `TripDetails` | Protected |
 
-## 7. Notes for Future Scaling
-- Consider introducing a more formal state management layer if the app grows beyond current complexity.
-- Keep Firestore queries optimized as trip and media data scales.
-- Continue improving SEO and PWA capabilities for better discovery and engagement.
+## Data Flow
+
+```text
+User action
+  -> React handler
+  -> Firebase SDK write
+  -> Firestore/Storage
+  -> Cloud Function trigger when applicable
+  -> Firestore realtime listener
+  -> React state update
+  -> UI rerender
+```
+
+Trip pages use both one-time fetches and realtime listeners. The one-time fetch gives faster direct URL loads. Realtime listeners keep participants synchronized.
+
+## Trip Workspace
+
+`TripDetails.tsx` owns trip data and passes it to tab components:
+
+- `FinancesTab`
+- `MediaTab`
+- `DocumentsTab`
+- `ParticipantsTab`
+- `LocationsTab`
+- `PlannerTab`
+- `ChatTab`
+
+Desktop navigation uses MUI tabs. Mobile uses compact icon buttons with the active section label.
+
+## Backend Architecture
+
+Cloud Functions are in `functions/index.js` and run on Node.js 22.
+
+Responsibilities:
+
+- Recompute expense totals.
+- Maintain media counts.
+- Send push notifications.
+- Send notification emails.
+- Send admin broadcast emails.
+- Run migration/recompute callables.
+- Stream protected Storage files through `/download`.
+
+## Storage Architecture
+
+```text
+trips/{tripId}/media/{generatedId}-{filename}
+trips/{tripId}/thumbnails/{generatedId}.jpg
+trips/{tripId}/documents/{generatedId}-{filename}
+users/{uid}/profile-photo.{extension}
+```
+
+Media and document metadata live in Firestore. Large binary files live in Storage.
+
+## Firestore Model
+
+```text
+users/{uid}
+trips/{tripId}
+trips/{tripId}/expenses/{expenseId}
+trips/{tripId}/payments/{paymentId}
+trips/{tripId}/photos/{photoId}
+trips/{tripId}/documents/{documentId}
+trips/{tripId}/messages/{messageId}
+trips/{tripId}/locations/{userEmail}
+notifications/{notificationId}
+admin/{adminDocId}
+adminBroadcasts/{broadcastId}
+```
+
+Important design choice: trip membership is stored as user email strings in `trips.users`. User profile documents are keyed by Firebase Auth UID.
+
+## PWA Architecture
+
+`vite-plugin-pwa` provides:
+
+- Web app manifest.
+- Auto-updating service worker.
+- Workbox precache.
+
+Firebase Hosting sets no-cache headers for the app shell and service worker, and long immutable caching for hashed assets.
+
+## Deployment Architecture
+
+Single working checkout:
+
+```text
+C:\Users\yash3\OneDrive\Documents\PuraTripPWA
+```
+
+Firebase project:
+
+```text
+pura-trip-firebase
+```
+
+Hosting targets:
+
+- `dev` -> `puratripdev`
+- `prod` -> `puratrip`
+
+Normal flow:
+
+```powershell
+npm.cmd run build
+npm.cmd run deploy:dev
+npm.cmd run deploy:prod
+```
+
+## Scaling Notes
+
+- Admin dashboard currently reads broad datasets and should be paginated as usage grows.
+- Cloud Function recompute tasks scan all trips and should run during maintenance windows.
+- The `photos` collection stores both images and videos; future schema cleanup could rename it to `media`.
+- Firestore and Storage security depend on deployed rules, which should be reviewed separately.
+

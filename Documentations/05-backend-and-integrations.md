@@ -1,0 +1,109 @@
+# Backend and Integrations
+
+## Firebase Services
+
+| Service | Usage |
+| --- | --- |
+| Authentication | Google sign-in, phone OTP login, route protection |
+| Firestore | Trips, users, expenses, payments, media metadata, documents, chat, locations, notifications, admin data |
+| Storage | Media, thumbnails, documents, profile photos |
+| Cloud Messaging | Browser push notifications |
+| Cloud Functions | Aggregates, notifications, email, maintenance, download proxy |
+| Hosting | Vite SPA deployment with rewrites and cache headers |
+
+## Cloud Functions
+
+All functions are defined in `functions/index.js`.
+
+| Function | Trigger | Purpose |
+| --- | --- | --- |
+| `emailNotificationCreated` | Firestore create on `notifications/{notificationId}` | Sends an email for an in-app notification when SMTP is configured |
+| `sendAdminBroadcastEmail` | Callable HTTPS | Admin-only rich email broadcast |
+| `updateTripTotals` | Firestore write on expenses | Recomputes trip `totalAmount` and `expenseCount` |
+| `notifyExpenseAdded` | Firestore create on expenses | Sends push notification to involved users |
+| `notifyExpenseUpdated` | Firestore update on expenses | Sends push notification when amount/description changes |
+| `notifyPhotoAdded` | Firestore create on photos | Increments `photoCount` and sends push notification |
+| `updatePhotoCountOnDelete` | Firestore delete on photos | Decrements `photoCount` safely |
+| `notifyTripNameChanged` | Firestore update on trip | Push notification for trip rename |
+| `notifyUserAddedToTrip` | Firestore update on trip | Push notification when members are added |
+| `notifyPaymentMade` | Firestore create on payments | Push notification for debt settlement |
+| `notifyTripPlanChanged` | Firestore update on trip | Push notification for planner updates |
+| `migrateTripActiveField` | Callable HTTPS | Migrates legacy active field names to `isActive` |
+| `recomputePhotoCounts` | Callable HTTPS | Rebuilds trip media counters |
+| `recomputeTotals` | Callable HTTPS | Rebuilds trip expense totals |
+| `downloadFile` | HTTP request | Authenticated Storage download proxy |
+
+## Email Configuration
+
+SMTP settings are read from the `RUNTIME_CONFIG` JSON secret or matching environment variables.
+
+Expected secret shape:
+
+```json
+{
+  "smtp": {
+    "host": "smtp.example.com",
+    "port": "587",
+    "user": "user@example.com",
+    "pass": "smtp-password",
+    "from": "PuraTrip <notifications@example.com>"
+  },
+  "app": {
+    "base_url": "https://puratrip.web.app"
+  }
+}
+```
+
+If SMTP is missing, notification emails are skipped and a warning is logged.
+
+## Download Proxy
+
+Route:
+
+```text
+/download?path=<storage-path>&filename=<name>&tripId=<tripId>
+```
+
+Hosting rewrites `/download` to `downloadFile`. The function:
+
+1. Handles CORS preflight.
+2. Requires a Firebase ID token.
+3. Verifies the user belongs to the trip or is an admin.
+4. Reads the Storage object.
+5. Streams the file with `Content-Disposition: attachment`.
+
+This avoids browser CORS issues and forces download behavior.
+
+## Push Notifications
+
+The frontend stores notification records and FCM tokens. Backend functions resolve user emails to FCM tokens from `users` and send multicast push notifications when enabled.
+
+Push notification delivery depends on:
+
+- Browser permission.
+- Valid FCM token.
+- Firebase Cloud Messaging setup.
+- Service worker availability.
+- User not disabling notifications.
+
+## Google Maps
+
+The location tab depends on a Google Maps API key, normally via:
+
+```text
+VITE_GOOGLE_MAPS_API_KEY
+```
+
+Location sharing also requires browser geolocation permission.
+
+## Google AdSense
+
+AdSense integration includes:
+
+- `<meta name="google-adsense-account" ...>` in the Vite shell.
+- `public/ads.txt`.
+- `src/config/ads.ts` for client and slot configuration.
+- `PageBottomAd` / `AdSenseAd` components.
+
+Ads are intended to stay low-impact, mainly bottom-of-content banners.
+

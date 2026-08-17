@@ -38,7 +38,7 @@ interface DocumentsTabProps {
 }
 
 const DOCUMENT_ACCEPT = [
-  '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.rtf', '.csv', '.zip',
+  '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.rtf', '.csv', '.zip', '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tiff', '.svg',
   'application/pdf',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -47,6 +47,11 @@ const DOCUMENT_ACCEPT = [
   'application/vnd.ms-powerpoint',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'application/zip',
+  'application/x-zip-compressed',
+  'text/plain',
+  'text/rtf',
+  'text/csv',
+  'image/',
 ].join(',');
 
 const formatFileSize = (size?: number) => {

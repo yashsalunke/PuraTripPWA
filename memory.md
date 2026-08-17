@@ -1,65 +1,106 @@
 # Project Memory for PuraTrip PWA
 
-## Project Summary
-PuraTrip is a Progressive Web App for planning group trips, tracking shared expenses, sharing photos, and coordinating travel activities in one place.
+## Current Project Summary
 
-## Core Goals
-- Help groups organize trips collaboratively
-- Make shared expenses and payments easy to track
-- Centralize trip media and trip planning details
-- Deliver a mobile-friendly, installable PWA experience
+PuraTrip is a React, TypeScript, Vite, and Firebase PWA for group trip planning. It supports trips, participants, shared finances, payments, media, documents, live locations, planner content, chat, notifications, admin operations, and PWA installation.
+
+## Current Working Model
+
+- Use `C:\Users\yash3\OneDrive\Documents\PuraTripPWA` as the single working checkout.
+- Do not use the old Dev-to-PWA copy workflow for normal changes.
+- Firebase project is `pura-trip-firebase`.
+- Hosting target `dev` maps to `puratripdev`.
+- Hosting target `prod` maps to `puratrip`.
+- Use `firebase.cmd` if PowerShell blocks the Firebase CLI shim.
+
+## Important Commands
+
+```powershell
+npm.cmd run dev
+npm.cmd run build
+npm.cmd run deploy:dev
+npm.cmd run deploy:prod
+npm.cmd run deploy:functions
+```
+
+## Main Architecture
+
+- `src/main.tsx`: React entry.
+- `src/App.tsx`: routes, theme, providers, SEO updates, toasts.
+- `src/firebase/config.ts`: Firebase initialization.
+- `src/pages/TripDetails.tsx`: main trip workspace.
+- `src/services/UploadManager.ts`: media/document upload, thumbnails, download proxy fetches.
+- `src/utils/tripUtils.ts`: balance and settlement calculations.
+- `functions/index.js`: Cloud Functions.
+- `firebase.json`: Hosting targets, cache headers, `/download` rewrite.
+- `Documentations/`: full documentation pack.
 
 ## Product Areas
-- Authentication and user access
-- Trip dashboard and trip creation
-- Trip details pages with planners, finances, media, and participants
-- Invite flow for onboarding trip members
-- Support, privacy, and terms pages
 
-## Main Tech Stack
-- Frontend: React + TypeScript + Vite
-- UI: Material UI
-- Routing: React Router
-- Backend/Data: Firebase Authentication and Firestore
-- PWA: vite-plugin-pwa with manifest and service worker
-- Deployment: Firebase hosting and Android TWA wrapper
+- Google login and linked-phone OTP login.
+- Profile name, photo, verified phone number.
+- Dashboard of active trips.
+- Trip creation with email or phone participant lookup.
+- Invite link join flow.
+- Finances with guarded expense/payment writes.
+- Media upload, thumbnails, in-app preview, sort/group, bulk download/delete.
+- Documents with folders, selection, downloads, external open, owner-only delete.
+- Participants management.
+- Live locations with Google Maps and throttled writes.
+- Planner rich HTML content.
+- Chat messages.
+- In-app, push, and optional email notifications.
+- Admin dashboard, broadcast emails, video thumbnail rebuild.
+- Bottom-of-content AdSense banners.
 
-## Project Structure
-- src/App.tsx: root app component and route definitions
-- src/main.tsx: app entry point
-- src/components/: reusable UI components for tabs, dialogs, headers, notifications, and layout
-- src/pages/: route-level screens such as Home, CreateTrip, TripDetails, Login, Invite, Support, PrivacyPolicy, TermsOfService
-- src/contexts/: shared app context providers
-- src/firebase/: Firebase configuration
-- src/services/: upload and other domain services
-- src/utils/: helper utilities for downloads, notifications, trip logic, SEO, and formatting
-- public/: static assets, manifest, robots, sitemap, service worker files
+## Firestore Shape
 
-## Important Implementation Notes
-- The app uses Firebase Firestore real-time listeners for trip-related data.
-- The app is built as a PWA, so manifest and service worker support are important.
-- SEO metadata and social sharing tags are managed through the app and public HTML shell.
-- The app is mobile-first and uses Material UI components extensively.
+```text
+users/{uid}
+trips/{tripId}
+trips/{tripId}/expenses/{expenseId}
+trips/{tripId}/payments/{paymentId}
+trips/{tripId}/photos/{photoId}
+trips/{tripId}/documents/{documentId}
+trips/{tripId}/messages/{messageId}
+trips/{tripId}/locations/{userEmail}
+notifications/{notificationId}
+admin/{adminDocId}
+adminBroadcasts/{broadcastId}
+```
 
-## Routing Overview
-- /login
-- /invite/:tripId
-- /support
-- /privacy-policy
-- /terms-of-service
-- /
-- /create-trip
-- /trip/:tripId
+## Implementation Notes
 
-## File Conventions
-- React components are written in TypeScript (.tsx)
-- Utility helpers live under src/utils
-- Page-level screens live under src/pages
-- Reusable shared UI goes under src/components
+- Trip membership is email-based in `trips.users`.
+- User profiles are UID-keyed in `users`.
+- Firestore realtime listeners are the main sync mechanism.
+- `DataCacheContext` warms common trip data.
+- Finance submit handlers use an in-progress ref and visible progress label.
+- Cloud Functions maintain `totalAmount`, `expenseCount`, and `photoCount`.
+- Media thumbnails are stored under `trips/{tripId}/thumbnails`.
+- Video thumbnail version is `VIDEO_THUMBNAIL_VERSION = 2`.
+- Documents live in `trips/{tripId}/documents`; folders use `type: "folder"`.
+- Authenticated downloads use the `/download` rewrite to `downloadFile`.
+- SMTP email uses Firebase Secret Manager secret `RUNTIME_CONFIG`.
 
-## Build and Deploy Commands
-- npm run build
-- npm run deploy
+## Verification Notes
 
-## Notes for Future Agents
-When working on this project, preserve the existing mobile-first UX, Firebase-driven data model, and PWA behavior. Prefer minimal, targeted changes and verify build health after modifications.
+- Run `npm.cmd run build` after frontend changes.
+- A successful build does not verify deployed Cloud Functions, SMTP, FCM, Firestore rules, Storage rules, Google Maps, or AdSense fill.
+- For video thumbnail rebuild failures, verify `downloadFile` is deployed and inspect proxy errors.
+- For deployment, verify dev target before prod target when possible.
+
+## Documentation
+
+Root docs:
+
+- `README.md`
+- `APP_DOCUMENTATION.md`
+- `architecture.md`
+- `DEPLOYMENT.md`
+- `memory.md`
+
+Detailed docs:
+
+- `Documentations/README.md`
+

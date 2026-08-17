@@ -11,7 +11,8 @@
     "deploy": "npm run deploy:prod",
     "deploy:dev": "npm run build && firebase deploy --only hosting:dev",
     "deploy:prod": "npm run build && firebase deploy --only hosting:prod",
-    "deploy:functions": "firebase deploy --only functions"
+    "deploy:functions": "firebase deploy --only functions",
+    "deploy:all": "npm run build && firebase deploy"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
