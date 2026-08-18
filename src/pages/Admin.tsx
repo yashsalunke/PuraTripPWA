@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Accordion,
   AccordionDetails,
@@ -16,33 +16,26 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
-  IconButton,
   Stack,
   TextField,
-  Tooltip,
   Typography,
 } from '@mui/material';
 import {
   AdminPanelSettings as AdminIcon,
   ArrowBack as ArrowBackIcon,
-  FormatBold as BoldIcon,
-  FormatItalic as ItalicIcon,
-  FormatListBulleted as BulletListIcon,
-  FormatListNumbered as NumberedListIcon,
-  FormatUnderlined as UnderlineIcon,
   ExpandMore as ExpandMoreIcon,
   Groups as GroupsIcon,
   PermMedia as MediaIcon,
   ReceiptLong as ExpenseIcon,
   Chat as ChatIcon,
-  Code as CodeIcon,
   Payment as PaymentIcon,
   Send as SendIcon,
   Visibility as VisibilityIcon,
   VideoLibrary as VideoIcon,
+  EventAvailable as EventAvailableIcon,
 } from '@mui/icons-material';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, doc, getDocs, limit, orderBy, query, Timestamp, updateDoc } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
@@ -51,41 +44,46 @@ import { UploadManager } from '../services/UploadManager';
 import { isAdminEmail } from '../utils/admin';
 
 type FirestoreRecord = Record<string, unknown>;
+type DateLike = Date | string | number | { toDate?: () => Date; toMillis?: () => number; seconds?: number } | null | undefined;
+
+const TRIP_ACTIVITY_DATE_FIELDS = [
+  { collectionName: 'expenses', field: 'timestamp' },
+  { collectionName: 'payments', field: 'timestamp' },
+  { collectionName: 'photos', field: 'uploadedAt' },
+  { collectionName: 'documents', field: 'uploadedAt' },
+  { collectionName: 'messages', field: 'timestamp' },
+  { collectionName: 'locations', field: 'updatedAt' },
+] as const;
+const TRIP_CREATED_DATE_FIELDS = ['createdAtMillis', 'createdAt'] as const;
+const LEGACY_TRIP_DATE_FIELDS = ['createdDate', 'createddate', 'created', 'timestamp'] as const;
 
 const isValidEmailAddress = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
-const sanitizeBroadcastHtml = (html: string): string =>
-  String(html || '')
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
-    .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/\s(?:href|src)\s*=\s*("|')\s*javascript:[\s\S]*?\1/gi, '');
-
-const withDefaultInlineStyle = (tagName: string, attrs: string, style: string): string => {
-  if (/\sstyle\s*=/i.test(attrs || '')) {
-    return `<${tagName}${attrs}>`;
+const getDateTime = (value: DateLike): number => {
+  if (!value) return 0;
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value);
+    return Number.isNaN(parsed) ? 0 : parsed;
   }
-
-  return `<${tagName}${attrs || ''} style="${style}">`;
+  if (value instanceof Date) return value.getTime();
+  if (value.toMillis) return value.toMillis();
+  if (value.toDate) return value.toDate().getTime();
+  if (value.seconds) return value.seconds * 1000;
+  return 0;
 };
 
-const formatBroadcastHtmlForEmail = (html: string): string =>
-  sanitizeBroadcastHtml(html)
-    .replace(/<h1([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('h1', attrs, 'margin: 0 0 18px; color: #0f172a; font-family: Arial, sans-serif; font-size: 26px; line-height: 1.25; font-weight: 700;'))
-    .replace(/<h2([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('h2', attrs, 'margin: 26px 0 14px; color: #0f172a; font-family: Arial, sans-serif; font-size: 22px; line-height: 1.3; font-weight: 700;'))
-    .replace(/<h3([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('h3', attrs, 'margin: 24px 0 10px; color: #111827; font-family: Arial, sans-serif; font-size: 17px; line-height: 1.4; font-weight: 700;'))
-    .replace(/<p([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('p', attrs, 'margin: 0 0 16px; color: #1f2937; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
-    .replace(/<ul([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('ul', attrs, 'margin: 0 0 20px; padding-left: 24px; color: #1f2937; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
-    .replace(/<ol([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('ol', attrs, 'margin: 0 0 20px; padding-left: 24px; color: #1f2937; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
-    .replace(/<li([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('li', attrs, 'margin: 0 0 10px; color: #1f2937; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
-    .replace(/<blockquote([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('blockquote', attrs, 'margin: 18px 0; padding: 14px 18px; border-left: 4px solid #38bdf8; background: #f0f9ff; color: #164e63; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
-    .replace(/<a([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('a', attrs, 'color: #0f7db8; text-decoration: underline; font-weight: 600;'));
+const hasStoredCreatedDate = (trip: FirestoreRecord) => (
+  TRIP_CREATED_DATE_FIELDS.some((field) => getDateTime(trip[field] as DateLike))
+);
 
-const getPlainTextFromHtml = (html: string): string =>
-  String(html || '')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .trim();
+const getLegacyTripDateTime = (trip: FirestoreRecord): number => {
+  const legacyTimes = LEGACY_TRIP_DATE_FIELDS
+    .map((field) => getDateTime(trip[field] as DateLike))
+    .filter((dateTime) => dateTime > 0);
+
+  return legacyTimes.length ? Math.min(...legacyTimes) : 0;
+};
 
 interface AdminTripData {
   id: string;
@@ -138,9 +136,48 @@ const JsonBlock: React.FC<{ data: unknown }> = ({ data }) => (
   </Box>
 );
 
+const getEarliestTripActivityTime = async (tripId: string): Promise<number> => {
+  const activityTimes = await Promise.all(TRIP_ACTIVITY_DATE_FIELDS.map(async ({ collectionName, field }) => {
+    try {
+      const activitySnapshot = await getDocs(query(
+        collection(db, 'trips', tripId, collectionName),
+        orderBy(field, 'asc'),
+        limit(1)
+      ));
+      const activityTime = getDateTime(activitySnapshot.docs[0]?.data()?.[field] as DateLike);
+      if (activityTime > 0) {
+        console.info(`[Trip created date backfill] Found ${collectionName}.${field}`, {
+          tripId,
+          createdAt: new Date(activityTime).toISOString(),
+        });
+      }
+      return activityTime;
+    } catch (error) {
+      console.warn(`[Trip created date backfill] Could not read ${collectionName}.${field}`, { tripId, error });
+      return 0;
+    }
+  }));
+
+  const datedActivities = activityTimes.filter((activityTime) => activityTime > 0);
+  return datedActivities.length ? Math.min(...datedActivities) : 0;
+};
+
+const getBackfilledTripCreatedTime = async (tripId: string, trip: FirestoreRecord): Promise<number> => {
+  const legacyTripDateTime = getLegacyTripDateTime(trip);
+  if (legacyTripDateTime) {
+    console.info(`[Trip created date backfill] Found legacy trip date: ${String(trip.name || tripId)}`, {
+      tripId,
+      createdAt: new Date(legacyTripDateTime).toISOString(),
+    });
+  }
+
+  const earliestActivityAt = await getEarliestTripActivityTime(tripId);
+  const candidates = [legacyTripDateTime, earliestActivityAt].filter((dateTime) => dateTime > 0);
+  return candidates.length ? Math.min(...candidates) : 0;
+};
+
 const Admin: React.FC = () => {
   const navigate = useNavigate();
-  const broadcastEditorRef = useRef<HTMLDivElement | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [checkingAccess, setCheckingAccess] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -150,8 +187,7 @@ const Admin: React.FC = () => {
   const [error, setError] = useState('');
   const [broadcastOpen, setBroadcastOpen] = useState(false);
   const [broadcastSubject, setBroadcastSubject] = useState('');
-  const [broadcastHtml, setBroadcastHtml] = useState('');
-  const [broadcastSourceHtml, setBroadcastSourceHtml] = useState('');
+  const [broadcastBody, setBroadcastBody] = useState('');
   const [broadcastTestMode, setBroadcastTestMode] = useState(false);
   const [broadcastTestRecipients, setBroadcastTestRecipients] = useState('');
   const [broadcastSending, setBroadcastSending] = useState(false);
@@ -160,6 +196,9 @@ const Admin: React.FC = () => {
   const [videoThumbnailRebuildRunning, setVideoThumbnailRebuildRunning] = useState(false);
   const [videoThumbnailRebuildMessage, setVideoThumbnailRebuildMessage] = useState('');
   const [videoThumbnailRebuildError, setVideoThumbnailRebuildError] = useState('');
+  const [tripDateBackfillRunning, setTripDateBackfillRunning] = useState(false);
+  const [tripDateBackfillMessage, setTripDateBackfillMessage] = useState('');
+  const [tripDateBackfillError, setTripDateBackfillError] = useState('');
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -247,37 +286,11 @@ const Admin: React.FC = () => {
     );
   }, [trips]);
 
-  const handleFormat = (command: string) => {
-    document.execCommand(command);
-  };
-
-  const setBroadcastEditorHtml = (html: string) => {
-    setBroadcastHtml(html);
-    if (broadcastEditorRef.current) {
-      broadcastEditorRef.current.innerHTML = html;
-    }
-  };
-
-  const handleApplySourceHtml = () => {
-    setBroadcastError('');
-    setBroadcastMessage('');
-
-    const formattedHtml = formatBroadcastHtmlForEmail(broadcastSourceHtml);
-    if (!getPlainTextFromHtml(formattedHtml)) {
-      setBroadcastError('Paste valid HTML content before applying it.');
-      return;
-    }
-
-    setBroadcastEditorHtml(formattedHtml);
-    setBroadcastMessage('HTML formatted with email-safe spacing.');
-  };
-
   const handleSendBroadcast = async () => {
     setBroadcastError('');
     setBroadcastMessage('');
 
-    const htmlBodyToSend = broadcastHtml.trim() || broadcastSourceHtml.trim();
-    const bodyText = getPlainTextFromHtml(htmlBodyToSend);
+    const bodyText = broadcastBody.trim();
     if (!broadcastSubject.trim()) {
       setBroadcastError('Subject is required.');
       return;
@@ -312,15 +325,14 @@ const Admin: React.FC = () => {
       const sendBroadcast = httpsCallable(functions, 'sendAdminBroadcastEmail');
       const result = await sendBroadcast({
         subject: broadcastSubject.trim(),
-        htmlBody: htmlBodyToSend,
+        htmlBody: bodyText,
         testRecipients: broadcastTestMode ? testRecipients : [],
       });
       const data = result.data as { sent?: number; failed?: number; total?: number; mode?: string };
       const modeLabel = data.mode === 'test' ? 'Test email' : 'Email broadcast';
       setBroadcastMessage(`${modeLabel} complete. Sent ${data.sent || 0} of ${data.total || 0}. Failed: ${data.failed || 0}.`);
       setBroadcastSubject('');
-      setBroadcastEditorHtml('');
-      setBroadcastSourceHtml('');
+      setBroadcastBody('');
       setBroadcastTestRecipients('');
     } catch (err) {
       setBroadcastError((err as Error).message || 'Could not send broadcast email.');
@@ -390,6 +402,93 @@ const Admin: React.FC = () => {
     }
   };
 
+  const handleBackfillTripCreatedDates = async () => {
+    const confirmBackfill = window.confirm('Backfill created dates for all trips missing createdAt and createdAtMillis?');
+    if (!confirmBackfill) return;
+
+    setTripDateBackfillRunning(true);
+    setTripDateBackfillMessage('Scanning all trips for missing created dates...');
+    setTripDateBackfillError('');
+
+    let checked = 0;
+    let updated = 0;
+    let skippedAlreadyDated = 0;
+    let skippedNoDate = 0;
+    let failed = 0;
+    const updatedTripDates = new Map<string, number>();
+
+    try {
+      const tripsSnapshot = await getDocs(collection(db, 'trips'));
+      const totalTrips = tripsSnapshot.docs.length;
+      console.info(`[Trip created date backfill] Admin started for ${totalTrips} trip(s).`);
+
+      for (const tripDoc of tripsSnapshot.docs) {
+        checked++;
+        const trip: FirestoreRecord = { id: tripDoc.id, ...tripDoc.data() };
+        const tripName = String(trip.name || tripDoc.id);
+        setTripDateBackfillMessage(`Checking trip ${checked}/${totalTrips}: ${tripName}`);
+
+        if (hasStoredCreatedDate(trip)) {
+          skippedAlreadyDated++;
+          console.info(`[Trip created date backfill] Skipped, already has created date: ${tripName}`, { tripId: tripDoc.id });
+          continue;
+        }
+
+        try {
+          console.info(`[Trip created date backfill] Started: ${tripName}`, { tripId: tripDoc.id });
+          const createdAt = await getBackfilledTripCreatedTime(tripDoc.id, trip);
+
+          if (!createdAt) {
+            skippedNoDate++;
+            console.info(`[Trip created date backfill] Skipped, no usable date found: ${tripName}`, { tripId: tripDoc.id });
+            continue;
+          }
+
+          await updateDoc(doc(db, 'trips', tripDoc.id), {
+            createdAtMillis: createdAt,
+            createdAt: Timestamp.fromMillis(createdAt),
+            createdAtBackfilled: true,
+            createdAtBackfillSource: 'legacy-or-earliest-trip-activity',
+          });
+
+          updated++;
+          updatedTripDates.set(tripDoc.id, createdAt);
+          console.info(`[Trip created date backfill] Completed: ${tripName}`, {
+            tripId: tripDoc.id,
+            createdAt: new Date(createdAt).toISOString(),
+          });
+        } catch (error) {
+          failed++;
+          console.error('[Trip created date backfill] Failed:', tripName, { tripId: tripDoc.id, error });
+        }
+      }
+
+      if (updatedTripDates.size > 0) {
+        setTrips((currentTrips) => currentTrips.map((tripData) => {
+          const createdAt = updatedTripDates.get(tripData.id);
+          if (!createdAt) return tripData;
+
+          return {
+            ...tripData,
+            trip: {
+              ...tripData.trip,
+              createdAtMillis: createdAt,
+              createdAt: Timestamp.fromMillis(createdAt),
+              createdAtBackfilled: true,
+              createdAtBackfillSource: 'legacy-or-earliest-trip-activity',
+            },
+          };
+        }));
+      }
+
+      setTripDateBackfillMessage(`Trip date backfill complete. Checked ${checked}. Updated ${updated}. Already dated ${skippedAlreadyDated}. No usable date ${skippedNoDate}. Failed ${failed}.`);
+    } catch (err) {
+      setTripDateBackfillError((err as Error).message || 'Could not backfill trip created dates.');
+    } finally {
+      setTripDateBackfillRunning(false);
+    }
+  };
+
   if (checkingAccess) {
     return (
       <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
@@ -447,6 +546,14 @@ const Admin: React.FC = () => {
             >
               {videoThumbnailRebuildRunning ? 'Rebuilding...' : 'Rebuild Video Thumbnails'}
             </Button>
+            <Button
+              variant="outlined"
+              startIcon={<EventAvailableIcon />}
+              onClick={handleBackfillTripCreatedDates}
+              disabled={tripDateBackfillRunning}
+            >
+              {tripDateBackfillRunning ? 'Backfilling...' : 'Backfill Trip Dates'}
+            </Button>
             <Button variant="outlined" onClick={() => window.location.reload()}>
               Refresh
             </Button>
@@ -456,6 +563,8 @@ const Admin: React.FC = () => {
         {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
         {videoThumbnailRebuildError && <Alert severity="error" sx={{ mb: 3 }}>{videoThumbnailRebuildError}</Alert>}
         {videoThumbnailRebuildMessage && <Alert severity="info" sx={{ mb: 3 }}>{videoThumbnailRebuildMessage}</Alert>}
+        {tripDateBackfillError && <Alert severity="error" sx={{ mb: 3 }}>{tripDateBackfillError}</Alert>}
+        {tripDateBackfillMessage && <Alert severity="info" sx={{ mb: 3 }}>{tripDateBackfillMessage}</Alert>}
 
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(5, 1fr)' }, gap: 2, mb: 3 }}>
           <Card>
@@ -580,27 +689,8 @@ const Admin: React.FC = () => {
               onChange={(event) => setBroadcastSubject(event.target.value)}
               fullWidth
               required
-              helperText="Email subject lines are plain text. This subject is also shown as a formatted title inside the email."
+              helperText="Email subject lines are plain text."
             />
-            <Box>
-              <TextField
-                label="Paste HTML code"
-                value={broadcastSourceHtml}
-                onChange={(event) => setBroadcastSourceHtml(event.target.value)}
-                fullWidth
-                multiline
-                minRows={4}
-                placeholder="<p>Paste your formatted email HTML here</p>"
-              />
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'center' }} sx={{ mt: 1 }}>
-                <Button variant="outlined" startIcon={<CodeIcon />} onClick={handleApplySourceHtml}>
-                  Format HTML Into Message
-                </Button>
-                <Typography variant="caption" color="text.secondary">
-                  This converts pasted HTML into the formatted message below.
-                </Typography>
-              </Stack>
-            </Box>
             <Box>
               <Button
                 variant={broadcastTestMode ? 'contained' : 'outlined'}
@@ -628,68 +718,16 @@ const Admin: React.FC = () => {
                 helperText="Separate multiple email addresses with commas, spaces, semicolons, or new lines."
               />
             )}
-            <Box>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                Message
-              </Typography>
-              <Stack direction="row" spacing={0.5} sx={{ mb: 1 }}>
-                <Tooltip title="Bold">
-                  <IconButton size="small" onClick={() => handleFormat('bold')}>
-                    <BoldIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-                <Tooltip title="Italic">
-                  <IconButton size="small" onClick={() => handleFormat('italic')}>
-                    <ItalicIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-                <Tooltip title="Underline">
-                  <IconButton size="small" onClick={() => handleFormat('underline')}>
-                    <UnderlineIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-                <Tooltip title="Bulleted list">
-                  <IconButton size="small" onClick={() => handleFormat('insertUnorderedList')}>
-                    <BulletListIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-                <Tooltip title="Numbered list">
-                  <IconButton size="small" onClick={() => handleFormat('insertOrderedList')}>
-                    <NumberedListIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              </Stack>
-              <Box
-                ref={broadcastEditorRef}
-                contentEditable
-                suppressContentEditableWarning
-                onInput={(event) => setBroadcastHtml(event.currentTarget.innerHTML)}
-                onPaste={() => {
-                  window.setTimeout(() => {
-                    const editor = document.getElementById('admin-broadcast-editor');
-                    setBroadcastHtml(editor?.innerHTML || '');
-                  }, 0);
-                }}
-                id="admin-broadcast-editor"
-                sx={{
-                  bgcolor: 'background.default',
-                  border: 1,
-                  borderColor: 'divider',
-                  borderRadius: 1,
-                  minHeight: 220,
-                  outline: 'none',
-                  overflow: 'auto',
-                  p: 2,
-                  '&:focus': {
-                    borderColor: 'primary.main',
-                    boxShadow: (theme) => `0 0 0 2px ${theme.palette.action.selected}`,
-                  },
-                }}
-              />
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
-                You can paste formatted text from another editor. Scripts and unsafe tags are removed before sending.
-              </Typography>
-            </Box>
+            <TextField
+              label="Message"
+              value={broadcastBody}
+              onChange={(event) => setBroadcastBody(event.target.value)}
+              fullWidth
+              multiline
+              minRows={10}
+              required
+              helperText="Sent as entered in one message box. Line breaks are preserved."
+            />
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, py: 2 }}>

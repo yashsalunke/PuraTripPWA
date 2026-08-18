@@ -18,6 +18,7 @@ Use this folder as the project handover and demonstration pack.
 - [Demo Guide](./10-demo-guide.md): short demonstration script for presenting the project.
 - [Troubleshooting](./11-troubleshooting.md): common issues and fixes.
 - [Maintenance Notes](./12-maintenance-notes.md): known risks, conventions, and future improvements.
+- [Root Release Notes](../RELEASE_NOTES.md): latest major changes, minor changes, fixes, and verification notes.
 
 ## Quick Commands
 
@@ -39,4 +40,3 @@ firebase.cmd deploy --only functions
 - Main trip workspace: `src/pages/TripDetails.tsx`
 - Cloud Functions: `functions/index.js`
 - Production build output: `dist`
-

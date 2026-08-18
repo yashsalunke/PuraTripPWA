@@ -23,3 +23,10 @@
 - 2026-08-15: Added npm scripts `deploy:dev`, `deploy:prod`, and `deploy:functions`; `deploy` now points to production.
 - 2026-08-15: Added `DEPLOYMENT.md`; normal workflow no longer requires copying files from `PuraTripPWADev`.
 - 2026-08-15: Verified restructure with `npm.cmd run build`.
+- 2026-08-18: Fixed installed PWA metadata by using the Vite-generated `/manifest.webmanifest`, adding stable manifest `id`/`scope`/`launch_handler`, and adding `public/.well-known/web-app-origin-association`.
+- 2026-08-18: `npm.cmd run build` passed and `firebase.cmd deploy --only hosting:dev` released the fix to `https://puratripdev.web.app`.
+- 2026-08-18: `firebase.cmd deploy --only hosting:prod` released the fix to `https://puratrip.web.app`; live checks passed for prod manifest, HTML manifest link, and association file. `https://puratrip.app` DNS did not resolve from this machine.
+- 2026-08-18: Added global PWA install/open prompt component. It uses `beforeinstallprompt` for install, hides in standalone mode, records accepted installs locally, and shows an Open app action/hint if the installed app is opened in a browser.
+- 2026-08-18: Verified PWA install/open prompt with `npm.cmd run build`.
+- 2026-08-18: Deployed PWA install/open prompt to dev Hosting at `https://puratripdev.web.app`.
+- 2026-08-18: Deployed PWA install/open prompt to prod Hosting at `https://puratrip.web.app`.

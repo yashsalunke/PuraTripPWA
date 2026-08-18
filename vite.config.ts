@@ -15,13 +15,19 @@ export default defineConfig({
       },
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'masked-icon.svg'],
       manifest: {
+        id: '/',
         name: 'PuraTrip',
         short_name: 'PuraTrip',
         description: 'Trip management app',
         theme_color: '#1976d2',
         background_color: '#ffffff',
         display: 'standalone',
+        display_override: ['standalone', 'browser'],
+        scope: '/',
         start_url: '/',
+        launch_handler: {
+          client_mode: 'navigate-existing',
+        },
         icons: [
           {
             src: 'ic_launcher.webp',
@@ -60,6 +66,7 @@ export default defineConfig({
           'page-home': ['./src/pages/Home.tsx'],
           'page-create-trip': ['./src/pages/CreateTrip.tsx'],
           'page-trip-details': ['./src/pages/TripDetails.tsx'],
+          'page-trip-analytics': ['./src/pages/TripAnalytics.tsx'],
           'page-invite': ['./src/pages/Invite.tsx'],
           'page-support': ['./src/pages/Support.tsx'],
           'page-policies': ['./src/pages/PrivacyPolicy.tsx', './src/pages/TermsOfService.tsx'],

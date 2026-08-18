@@ -2,7 +2,7 @@
 
 ## Current Project Summary
 
-PuraTrip is a React, TypeScript, Vite, and Firebase PWA for group trip planning. It supports trips, participants, shared finances, payments, media, documents, live locations, planner content, chat, notifications, admin operations, and PWA installation.
+PuraTrip is a React, TypeScript, Vite, and Firebase PWA for group trip planning. It supports trips, participants, shared finances, payments, media, documents, live locations, planner content, chat, polls, timeline, recap, analytics, notifications, admin operations, offline cache, release notes, and PWA installation.
 
 ## Current Working Model
 
@@ -29,6 +29,9 @@ npm.cmd run deploy:functions
 - `src/App.tsx`: routes, theme, providers, SEO updates, toasts.
 - `src/firebase/config.ts`: Firebase initialization.
 - `src/pages/TripDetails.tsx`: main trip workspace.
+- `src/pages/Home.tsx`: public home, dashboard sorting, pinning, and per-user settled grouping.
+- `src/pages/TripAnalytics.tsx`: trip finance analytics.
+- `src/config/releaseNotes.ts`: What's New release id and content.
 - `src/services/UploadManager.ts`: media/document upload, thumbnails, download proxy fetches.
 - `src/utils/tripUtils.ts`: balance and settlement calculations.
 - `functions/index.js`: Cloud Functions.
@@ -39,16 +42,20 @@ npm.cmd run deploy:functions
 
 - Google login and linked-phone OTP login.
 - Profile name, photo, verified phone number.
-- Dashboard of active trips.
+- Public home for signed-out visitors.
+- Dashboard of active trips with newest-first sorting, per-user pins, and per-user settled grouping.
 - Trip creation with email or phone participant lookup.
 - Invite link join flow.
 - Finances with guarded expense/payment writes.
 - Media upload, thumbnails, in-app preview, sort/group, bulk download/delete.
-- Documents with folders, selection, downloads, external open, owner-only delete.
+- Documents with folders, Google Drive folder import, selection, in-app preview, downloads, and owner-only delete.
 - Participants management.
 - Live locations with Google Maps and throttled writes.
 - Planner rich HTML content.
-- Chat messages.
+- Chat messages and polls.
+- Trip timeline, recap, and analytics.
+- Offline status and Firestore persistent local cache.
+- Versioned What's New popup after deployments.
 - In-app, push, and optional email notifications.
 - Admin dashboard, broadcast emails, video thumbnail rebuild.
 - Bottom-of-content AdSense banners.
@@ -80,6 +87,7 @@ adminBroadcasts/{broadcastId}
 - Media thumbnails are stored under `trips/{tripId}/thumbnails`.
 - Video thumbnail version is `VIDEO_THUMBNAIL_VERSION = 2`.
 - Documents live in `trips/{tripId}/documents`; folders use `type: "folder"`.
+- User dashboard preferences live on `users/{uid}` as `pinnedTripIds`, `settledTrips`, and `lastSeenReleaseId`.
 - Authenticated downloads use the `/download` rewrite to `downloadFile`.
 - SMTP email uses Firebase Secret Manager secret `RUNTIME_CONFIG`.
 
@@ -103,4 +111,3 @@ Root docs:
 Detailed docs:
 
 - `Documentations/README.md`
-

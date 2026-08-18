@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Container, Typography, TextField, Button, Box, Chip, Card, CardContent, Avatar, Stack } from '@mui/material';
 import { Add as AddIcon, Delete as DeleteIcon, GroupAdd as GroupAddIcon, TripOrigin as TripIcon, ArrowBack as ArrowBackIcon } from '@mui/icons-material';
-import { collection, addDoc, onSnapshot } from 'firebase/firestore';
+import { collection, addDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
@@ -117,6 +117,8 @@ const CreateTrip: React.FC = () => {
         expenseCount: 0,
         totalAmount: 0,
         isActive: true,
+        createdAtMillis: Date.now(),
+        createdAt: serverTimestamp(),
       });
       navigate('/');
     } catch (error) {

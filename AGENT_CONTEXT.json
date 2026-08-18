@@ -1,7 +1,9 @@
 {
   "projectName": "PuraTrip PWA",
   "description": "A Progressive Web App for group travel planning, expense tracking, payments, media sharing, and trip coordination.",
-  "generatedAt": "2026-08-17",
+  "generatedAt": "2026-08-18",
+  "lastReviewedFor": "Added soft delete and Recycle Bin restore support for trip documents and folders.",
+  "lastVerification": "npm.cmd run build passed on 2026-08-18 after document Recycle Bin update.",
   "projectType": "React + TypeScript + Firebase PWA",
   "summary": {
     "purpose": "Help groups plan trips collaboratively, manage shared expenses, track payments, share media/documents, share live locations, chat, and stay updated with notifications.",
@@ -115,6 +117,8 @@
     "Plan itinerary content in the planner tab",
     "Upload and display photos and videos in the media tab",
     "Upload, organize, open, download, and delete trip documents",
+    "Control read and write access for trip documents and folders",
+    "Restore deleted trip documents and folders from Recycle Bin",
     "Share live locations on a Google Map",
     "Chat inside each trip",
     "Send and receive push notifications for trip activity",
@@ -254,8 +258,10 @@
   "developmentNotes": [
     "The app uses lazy-loaded routes to improve load performance.",
     "Firestore is the main source of truth for trip data and app state.",
+    "New trips store createdAt and createdAtMillis; admins can backfill legacy trips missing both from legacy trip date fields or earliest dated trip activity.",
     "The UI is mostly composed of MUI-based components and dialog-driven flows.",
     "PWA installability and offline support are configured through the Vite PWA plugin.",
+    "src/pwaUpdate.ts checks for service worker updates on app start and every 5 minutes, then activates and reloads when a new version is ready.",
     "Agents should avoid exposing or hardcoding secrets, especially Firebase or VAPID credentials."
   ]
 }

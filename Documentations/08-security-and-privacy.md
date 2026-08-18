@@ -35,6 +35,8 @@ Sensitive or personal data includes:
 - Uploaded media and documents.
 - Notification content.
 - Email broadcast content.
+- Google Drive file metadata and imported document contents when a user imports a Drive folder.
+- Per-user dashboard preferences such as pinned trips, settled trip markers, and last seen release id.
 
 ## Secrets
 
@@ -51,6 +53,10 @@ SMTP configuration should use Firebase Secret Manager through `RUNTIME_CONFIG`.
 
 The `downloadFile` function requires an ID token and checks trip membership or admin access before streaming Storage objects. This protects media/document downloads even when browser direct fetch is blocked by CORS.
 
+## Google Drive Access
+
+Google Drive import is initiated by the signed-in user and uses OAuth permission to read selected folder contents. Imported files are copied into PuraTrip Storage and metadata is stored under the trip documents collection. Drive OAuth scopes and Google app verification should be reviewed before production rollout.
+
 ## Privacy Considerations
 
 Location sharing requires browser permission and writes latest location into a trip subcollection. Users should understand that trip members can see shared locations while sharing is active.
@@ -64,9 +70,9 @@ Review Firebase Security Rules separately. This repository documentation is base
 Recommended rule checks:
 
 - Only authenticated users can read/write their own `users/{uid}` profile.
+- User dashboard fields such as `pinnedTripIds`, `settledTrips`, and `lastSeenReleaseId` remain user-specific.
 - Only trip members can read trip documents and subcollections.
 - Only trip members can create expenses, payments, media, documents, chat, planner updates, and location records for that trip.
 - Only admins can read all users/trips or write `adminBroadcasts`.
 - Storage writes are restricted to authenticated trip members.
 - Storage reads are either restricted by rules or routed through `downloadFile`.
-

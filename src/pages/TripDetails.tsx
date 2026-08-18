@@ -1,8 +1,8 @@
 // src/pages/TripDetails.tsx
 import React, { useEffect, useState, useRef } from 'react';
 import { Typography, Box, Tabs, Tab, Menu, MenuItem, LinearProgress, Paper, Button } from '@mui/material';
-import { AttachMoney as AttachMoneyIcon, PermMedia as PermMediaIcon, People as PeopleIcon, Edit as EditIcon, Delete as DeleteIcon, Chat as ChatIcon, LocationOn as LocationIcon, Description as DocumentsIcon } from '@mui/icons-material';
-import { useParams,useNavigate } from 'react-router-dom';
+import { AttachMoney as AttachMoneyIcon, PermMedia as PermMediaIcon, People as PeopleIcon, Edit as EditIcon, Delete as DeleteIcon, Chat as ChatIcon, LocationOn as LocationIcon, Description as DocumentsIcon, Timeline as TimelineIcon, AutoAwesome as RecapIcon } from '@mui/icons-material';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit } from 'firebase/firestore';
 import { db, auth, storage } from '../firebase/config';
 import { ref as storageRef, deleteObject } from 'firebase/storage';
@@ -19,6 +19,8 @@ import ParticipantsTab from '../components/ParticipantsTab';
 import PlannerTab from '../components/PlannerTab';
 import ChatTab from '../components/ChatTab';
 import LocationsTab from '../components/LocationsTab';
+import TripTimelineTab from '../components/TripTimelineTab';
+import TripRecapTab from '../components/TripRecapTab';
 import AddExpenseDialog from '../components/AddExpenseDialog';
 import AddPaymentDialog from '../components/AddPaymentDialog';
 import DeleteExpenseDialog from '../components/DeleteExpenseDialog';
@@ -107,6 +109,7 @@ interface DownloadableMedia {
 
 const TripDetails: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const { tripId } = useParams<{ tripId: string }>();
   const [trip, setTrip] = useState<Trip | null>(null);
@@ -166,14 +169,37 @@ const TripDetails: React.FC = () => {
   const getUserLabel = (email: string) => formatUserNameEmail(email, getUserName);
   const validateEmail = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const tripSections = [
-    { label: 'Finances', icon: <AttachMoneyIcon />, value: 0 },
-    { label: 'Media', icon: <PermMediaIcon />, value: 1 },
-    { label: 'Docs', icon: <DocumentsIcon />, value: 2 },
-    { label: 'People', icon: <PeopleIcon />, value: 3 },
-    { label: 'Locations', icon: <LocationIcon />, value: 4 },
-    { label: 'Planner', icon: <EditIcon />, value: 5 },
-    { label: 'Chat', icon: <ChatIcon />, value: 6 },
+    { label: 'Finances', shortLabel: 'Money', slug: 'finances', icon: <AttachMoneyIcon />, value: 0 },
+    { label: 'Media', shortLabel: 'Media', slug: 'media', icon: <PermMediaIcon />, value: 1 },
+    { label: 'Docs', shortLabel: 'Docs', slug: 'docs', icon: <DocumentsIcon />, value: 2 },
+    { label: 'People', shortLabel: 'People', slug: 'people', icon: <PeopleIcon />, value: 3 },
+    { label: 'Locations', shortLabel: 'Map', slug: 'locations', icon: <LocationIcon />, value: 4 },
+    { label: 'Planner', shortLabel: 'Plan', slug: 'planner', icon: <EditIcon />, value: 5 },
+    { label: 'Chat', shortLabel: 'Chat', slug: 'chat', icon: <ChatIcon />, value: 6 },
+    { label: 'Timeline', shortLabel: 'Timeline', slug: 'timeline', icon: <TimelineIcon />, value: 7 },
+    { label: 'Recap', shortLabel: 'Recap', slug: 'recap', icon: <RecapIcon />, value: 8 },
   ];
+  const activeSection = tripSections.find((section) => section.value === tabValue) || tripSections[0];
+  const setTripSection = (nextValue: number, replace = false) => {
+    const section = tripSections.find((item) => item.value === nextValue) || tripSections[0];
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('section', section.slug);
+    nextParams.delete('document');
+    setTabValue(section.value);
+    setSearchParams(nextParams, { replace });
+  };
+
+  useEffect(() => {
+    const sectionParam = searchParams.get('section');
+    const section = tripSections.find((item) => item.slug === sectionParam);
+    if (section && section.value !== tabValue) {
+      setTabValue(section.value);
+      return;
+    }
+    if (!sectionParam) {
+      setTripSection(tabValue, true);
+    }
+  }, [searchParams]);
 
   // Create a filtered users object containing only trip participants
   const tripUsers = trip?.users ? trip.users.reduce((acc, email) => {
@@ -288,7 +314,7 @@ const TripDetails: React.FC = () => {
     );
 
     const unsubscribeDocuments = onSnapshot(
-      query(collection(db, 'trips', tripId, 'documents'), orderBy('uploadedAt', 'desc'), limit(100)),
+      query(collection(db, 'trips', tripId, 'documents'), orderBy('uploadedAt', 'desc')),
       (snapshot) => {
         const documentsData: TripDocument[] = [];
         snapshot.forEach((doc) => {
@@ -1109,6 +1135,7 @@ const TripDetails: React.FC = () => {
         onMenuOpen={handleMenuOpen}
         onMenuClose={handleMenuClose}
         tripCreatedBy={trip.createdBy}
+        onOpenAnalytics={() => navigate(`/trip/${tripId}/analytics`)}
       />
 
       <Menu anchorEl={expenseMenuAnchor} open={Boolean(expenseMenuAnchor)} onClose={() => setExpenseMenuAnchor(null)}>
@@ -1136,9 +1163,9 @@ const TripDetails: React.FC = () => {
               bgcolor: 'background.paper',
               border: 1,
               borderColor: 'divider',
-              borderRadius: { xs: 1.5, md: 2 },
-              mb: { xs: 2, md: 3 },
-              px: { xs: 0.5, md: 1 },
+              borderRadius: { xs: 1.25, md: 2 },
+              mb: { xs: 1.5, md: 3 },
+              px: { xs: 0.75, md: 1 },
               position: { xs: 'sticky', md: 'static' },
               top: { xs: 60, md: 'auto' },
               zIndex: 1000,
@@ -1148,17 +1175,27 @@ const TripDetails: React.FC = () => {
             <Box
               sx={{
                 display: { xs: 'block', md: 'none' },
-                p: 0.5,
+                py: 0.75,
               }}
             >
-              <Typography variant="caption" sx={{ display: 'block', px: 0.75, pb: 0.25, fontWeight: 800, color: 'text.secondary' }}>
-                {tripSections.find((section) => section.value === tabValue)?.label}
-              </Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, px: 0.25, mb: 0.5 }}>
+                <Typography variant="caption" sx={{ fontWeight: 800, color: 'text.secondary' }}>
+                  Sections
+                </Typography>
+                <Typography variant="caption" sx={{ fontWeight: 800, color: 'primary.main' }}>
+                  {activeSection.label}
+                </Typography>
+              </Box>
               <Box
                 sx={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
-                  gap: 0.5,
+                  display: 'flex',
+                  gap: 0.75,
+                  overflowX: 'auto',
+                  pb: 0.25,
+                  scrollSnapType: 'x proximity',
+                  WebkitOverflowScrolling: 'touch',
+                  scrollbarWidth: 'none',
+                  '&::-webkit-scrollbar': { display: 'none' },
                 }}
               >
                 {tripSections.map((section) => {
@@ -1168,24 +1205,36 @@ const TripDetails: React.FC = () => {
                       key={section.value}
                       variant={selected ? 'contained' : 'text'}
                       color={selected ? 'primary' : 'inherit'}
-                      onClick={() => setTabValue(section.value)}
+                      onClick={() => setTripSection(section.value)}
                       aria-label={section.label}
                       aria-pressed={selected}
                       title={section.label}
                       sx={{
-                        minWidth: 0,
-                        minHeight: 42,
-                        p: 0,
-                        borderRadius: 1.25,
+                        flex: '0 0 auto',
+                        minWidth: section.shortLabel.length > 6 ? 104 : 82,
+                        minHeight: 44,
+                        px: 1,
+                        py: 0.5,
+                        borderRadius: 1,
                         bgcolor: selected ? 'primary.main' : 'action.hover',
                         color: selected ? 'primary.contrastText' : 'text.primary',
-                        '& .MuiSvgIcon-root': { fontSize: 21 },
+                        scrollSnapAlign: 'start',
+                        display: 'inline-flex',
+                        flexDirection: 'column',
+                        gap: 0.25,
+                        fontSize: '0.72rem',
+                        lineHeight: 1.1,
+                        fontWeight: 800,
+                        '& .MuiSvgIcon-root': { fontSize: 20 },
                         '&:hover': {
                           bgcolor: selected ? 'primary.dark' : 'action.selected',
                         },
                       }}
                     >
                       {section.icon}
+                      <Box component="span" sx={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {section.shortLabel}
+                      </Box>
                     </Button>
                   );
                 })}
@@ -1194,7 +1243,7 @@ const TripDetails: React.FC = () => {
 
             <Tabs
               value={tabValue}
-              onChange={(_, newValue) => setTabValue(newValue)}
+              onChange={(_, newValue) => setTripSection(newValue)}
               variant="scrollable"
               scrollButtons="auto"
               allowScrollButtonsMobile
@@ -1269,6 +1318,7 @@ const TripDetails: React.FC = () => {
           <DocumentsTab
             tripId={tripId!}
             documents={documents}
+            users={tripUsers}
           />
         )}
 
@@ -1305,6 +1355,27 @@ const TripDetails: React.FC = () => {
           <ChatTab
             tripId={tripId!}
             users={tripUsers}
+            getUserName={getUserName}
+          />
+        )}
+
+        {tabValue === 7 && (
+          <TripTimelineTab
+            expenses={expenses}
+            payments={payments}
+            photos={photos}
+            documents={documents}
+            getUserName={getUserName}
+          />
+        )}
+
+        {tabValue === 8 && (
+          <TripRecapTab
+            trip={trip}
+            expenses={expenses}
+            payments={payments}
+            photos={photos}
+            documents={documents}
             getUserName={getUserName}
           />
         )}

@@ -1,6 +1,6 @@
 import React from 'react';
 import { AppBar, Toolbar, Typography, IconButton, Menu, MenuItem, Box, Tooltip, Stack } from '@mui/material';
-import { ArrowBack as ArrowBackIcon, Share as ShareIcon, MoreVert as MoreVertIcon, Edit as EditIcon, Logout as LeaveIcon, Delete as DeleteIcon } from '@mui/icons-material';
+import { ArrowBack as ArrowBackIcon, Share as ShareIcon, MoreVert as MoreVertIcon, Edit as EditIcon, Logout as LeaveIcon, Delete as DeleteIcon, BarChart as AnalyticsIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../firebase/config';
 import NotificationCenter from './NotificationCenter';
@@ -14,6 +14,7 @@ interface TripHeaderProps {
   onMenuClose: () => void;
   tripCreatedBy: string;
   tripId?: string;
+  onOpenAnalytics?: () => void;
 }
 
 const TripHeader: React.FC<TripHeaderProps> = ({
@@ -25,6 +26,7 @@ const TripHeader: React.FC<TripHeaderProps> = ({
   onMenuClose,
   tripCreatedBy,
   tripId,
+  onOpenAnalytics,
 }) => {
   const navigate = useNavigate();
 
@@ -63,6 +65,13 @@ const TripHeader: React.FC<TripHeaderProps> = ({
                 <ShareIcon />
               </IconButton>
             </Tooltip>
+            {onOpenAnalytics && (
+              <Tooltip title="Display analytics">
+                <IconButton color="inherit" onClick={onOpenAnalytics} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
+                  <AnalyticsIcon />
+                </IconButton>
+              </Tooltip>
+            )}
             <Tooltip title="Trip actions">
               <IconButton color="inherit" onClick={onMenuOpen} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
                 <MoreVertIcon />

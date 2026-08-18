@@ -23,6 +23,17 @@ npm.cmd run build
 
 This runs TypeScript build and Vite production bundling. Output goes to `dist`.
 
+## Release Notes
+
+Before deploying a user-facing release:
+
+1. Update `src/config/releaseNotes.ts`.
+2. Change `CURRENT_RELEASE.id` to a new release id.
+3. Add major enhancements, minor enhancements, and bug fixes to the release sections.
+4. Update `RELEASE_NOTES.md` for the permanent changelog.
+
+The app shows the What's New dialog once per release id. Logged-in users store `lastSeenReleaseId` on `users/{uid}` and the browser also stores the seen release id locally.
+
 ## Firebase Configuration
 
 `.firebaserc` maps:
@@ -78,14 +89,21 @@ firebase.cmd deploy --only functions:downloadFile
 Verify:
 
 - App loads on the hosting URL.
+- Signed-out home page loads without exposing user data.
 - Login works.
 - Dashboard loads trips.
+- Dashboard sorting, pinning, and per-user settled grouping work.
 - Trip details loads direct URL refresh.
+- Trip analytics opens from trip header.
 - Create expense and payment works once per click.
 - Media upload shows progress and creates thumbnails.
 - Media preview opens in-app.
+- Timeline and recap tabs render.
 - Single and bulk downloads work.
+- Documents preview inside the app.
+- Google Drive folder import works in the configured OAuth environment.
 - Invite link adds the signed-in user.
+- What's New popup appears for a new release id and does not repeat after dismissal.
 - Admin page blocks non-admin users.
 - Admin broadcast test email sends if SMTP is configured.
 - PWA install prompt/manifest is available.
@@ -95,8 +113,14 @@ Verify:
 ```markdown
 # Release: YYYY-MM-DD
 
-## Changed
+## Major Enhancements
 - 
+
+## Minor Enhancements
+-
+
+## Bug Fixes
+-
 
 ## Verified
 - `npm.cmd run build`
@@ -109,4 +133,3 @@ Verify:
 - Hosting target:
 - Functions:
 ```
-

@@ -17,6 +17,7 @@ Cloud Functions
   |
   +-- SMTP email
   +-- Google Maps
+  +-- Google Drive Picker
   +-- AdSense
 ```
 
@@ -29,6 +30,7 @@ Core files:
 - `src/firebase/config.ts`: Firebase initialization and FCM helper functions.
 - `src/contexts/DataCacheContext.tsx`: warm cache for trip data.
 - `src/pages/TripDetails.tsx`: main trip workspace orchestrator.
+- `src/config/releaseNotes.ts`: versioned release notes for the What's New popup.
 
 The app uses lazy-loaded route components for smaller initial bundles.
 
@@ -41,11 +43,12 @@ The app uses lazy-loaded route components for smaller initial bundles.
 | `/support` | `Support` | Public |
 | `/privacy-policy` | `PrivacyPolicy` | Public |
 | `/terms-of-service` | `TermsOfService` | Public |
-| `/` | `Home` | Protected |
+| `/` | `Home` | Public app info when signed out; protected dashboard when signed in |
 | `/profile` | `Profile` | Protected |
 | `/admin` | `Admin` | Protected and admin-gated |
 | `/create-trip` | `CreateTrip` | Protected |
 | `/trip/:tripId` | `TripDetails` | Protected |
+| `/trip/:tripId/analytics` | `TripAnalytics` | Protected |
 
 ## Data Flow
 
@@ -73,6 +76,9 @@ Trip pages use both one-time fetches and realtime listeners. The one-time fetch 
 - `LocationsTab`
 - `PlannerTab`
 - `ChatTab`
+- `TripTimelineTab`
+- `TripRecapTab`
+- `TripAnalytics`
 
 Desktop navigation uses MUI tabs. Mobile uses compact icon buttons with the active section label.
 
@@ -129,6 +135,8 @@ Important design choice: trip membership is stored as user email strings in `tri
 
 Firebase Hosting sets no-cache headers for the app shell and service worker, and long immutable caching for hashed assets.
 
+Firestore persistent local cache supports offline-friendly reads for recently loaded data. `WhatsNewDialog` stores the last seen release id locally and, for logged-in users, on `users/{uid}`.
+
 ## Deployment Architecture
 
 Single working checkout:
@@ -162,4 +170,3 @@ npm.cmd run deploy:prod
 - Cloud Function recompute tasks scan all trips and should run during maintenance windows.
 - The `photos` collection stores both images and videos; future schema cleanup could rename it to `media`.
 - Firestore and Storage security depend on deployed rules, which should be reviewed separately.
-

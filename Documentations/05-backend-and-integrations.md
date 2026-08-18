@@ -10,6 +10,7 @@
 | Cloud Messaging | Browser push notifications |
 | Cloud Functions | Aggregates, notifications, email, maintenance, download proxy |
 | Hosting | Vite SPA deployment with rewrites and cache headers |
+| Google Drive | Folder picking and Drive API reads for document import |
 
 ## Cloud Functions
 
@@ -18,7 +19,7 @@ All functions are defined in `functions/index.js`.
 | Function | Trigger | Purpose |
 | --- | --- | --- |
 | `emailNotificationCreated` | Firestore create on `notifications/{notificationId}` | Sends an email for an in-app notification when SMTP is configured |
-| `sendAdminBroadcastEmail` | Callable HTTPS | Admin-only rich email broadcast |
+| `sendAdminBroadcastEmail` | Callable HTTPS | Admin-only plain boxed email broadcast |
 | `updateTripTotals` | Firestore write on expenses | Recomputes trip `totalAmount` and `expenseCount` |
 | `notifyExpenseAdded` | Firestore create on expenses | Sends push notification to involved users |
 | `notifyExpenseUpdated` | Firestore update on expenses | Sends push notification when amount/description changes |
@@ -86,15 +87,29 @@ Push notification delivery depends on:
 - Service worker availability.
 - User not disabling notifications.
 
-## Google Maps
+## Google APIs
 
-The location tab depends on a Google Maps API key, normally via:
+The location tab and Google Drive Picker use:
 
 ```text
-VITE_GOOGLE_MAPS_API_KEY
+VITE_GOOGLE_API_KEY
 ```
 
-Location sharing also requires browser geolocation permission.
+Location sharing requires the Maps JavaScript API and browser geolocation permission.
+
+Google Drive folder import uses Google Picker plus Drive API access. Recursive folder import currently needs Drive read access to enumerate and download/export selected folder contents. If the Google OAuth app is unverified, Google may show an unverified-app warning until verification is completed.
+
+## Document Access Controls
+
+Document and folder access is stored on each document metadata record. Owners can assign `none`, `read`, or `write` access for trip members.
+
+Current app behavior:
+
+- Read access can open and download.
+- Write access can also delete and can add files/folders inside writable folders.
+- Folder access is inherited by nested files/folders unless a child item has its own setting.
+
+Security note: the UI checks these rules before showing actions. Firestore and Storage rules should also be reviewed so deployed backend permissions match the UI model.
 
 ## Google AdSense
 
@@ -106,4 +121,3 @@ AdSense integration includes:
 - `PageBottomAd` / `AdSenseAd` components.
 
 Ads are intended to stay low-impact, mainly bottom-of-content banners.
-

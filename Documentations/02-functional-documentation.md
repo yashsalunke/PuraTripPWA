@@ -4,11 +4,24 @@
 
 Users can sign in with Google. Returning users who have linked and verified a mobile number can also sign in with phone OTP. Protected pages redirect unauthenticated users to `/login`.
 
+The root route `/` is public. Signed-out visitors see app information and login actions. Trip data and other user-specific features remain hidden until sign-in.
+
 Profile setup supports name, profile photo, and verified mobile number. A verified number lets other users add that account to a trip by phone number.
 
 ## Dashboard
 
 The dashboard loads active trips where the signed-in user's email appears in the trip `users` array. Each trip card shows member count, media count, expense count, total amount, and a payment summary for the current user.
+
+Dashboard rules:
+
+- Trips sort by `createdAt`, newest first.
+- Trips without usable created-date data appear last.
+- The dashboard waits for trip data, profile settings, and settled-trip filtering before showing trip cards.
+- Users can pin trips to the top of their own dashboard.
+- Users can manually mark or reopen a trip using the compact settled icon on the trip card.
+- Settled state is stored per user, not on the trip for all members.
+- A trip automatically moves to Older Settled Trips for the current user when that user's balance is zero and no expense/payment involving that user happened for 30 days.
+- If a new expense/payment involves that user, the trip returns to the current trips section.
 
 ## Create Trip
 
@@ -19,6 +32,7 @@ Users create a trip with:
 - Optional participants by verified phone number.
 
 On submit, the app creates a document in `trips` with initial counters and `isActive: true`.
+New trips also save created-date fields for stable dashboard sorting.
 
 ## Invite Flow
 
@@ -41,6 +55,10 @@ If the visitor is not signed in, they are sent to login and then returned to the
 - Locations
 - Planner
 - Chat
+- Timeline
+- Recap
+
+The analytics page is available from the trip header and opens `/trip/:tripId/analytics`.
 
 The page performs a quick initial fetch for current trip data and then attaches realtime Firestore listeners.
 
@@ -99,7 +117,22 @@ Videos use a generated thumbnail frame. The current video thumbnail version is `
 
 ## Documents
 
-Users can upload supported documents to `trips/{tripId}/documents`. Supported files include common office files, PDF, text, CSV, ZIP, and image formats. Documents can be listed and deleted from the trip document tab.
+Users can upload supported documents to `trips/{tripId}/documents`. Supported files include common office files, PDF, text, CSV, ZIP, and image formats.
+
+Document capabilities:
+
+- Folder creation and breadcrumb navigation.
+- In-app preview for images, PDFs, text files, and Office documents.
+- Mobile PDF documents show direct open/download actions when the browser blocks embedded previews.
+- Single document download.
+- Multi-document and recursive folder ZIP download.
+- Per-file and per-folder access controls for trip members.
+- Read access allows open and download.
+- Write access allows open, download, upload into writable folders, create/import folders in writable folders, and delete.
+- Owners can manage access and always retain write access.
+- Delete moves files and folders to Recycle Bin.
+- Recycle Bin lets users restore documents and folder trees they deleted or can write to.
+- Google Drive folder import, including nested folders and supported Google-native file exports.
 
 ## Participants
 
@@ -127,7 +160,19 @@ Trip chat stores messages in:
 trips/{tripId}/messages
 ```
 
-Messages are ordered by timestamp and displayed in realtime.
+Messages are ordered by timestamp and displayed in realtime. Polls can be created in chat. Polls support single-choice and multiple-selection voting, and options show selected/unselected state clearly.
+
+## Timeline, Recap, and Analytics
+
+Timeline combines expenses, payments, media, and documents into a chronological activity view. Multiple media or document uploads by the same user are grouped as count rows and can expand to show every file.
+
+Recap summarizes trip activity, uploaded files, expenses, payments, and useful trip totals.
+
+Analytics visualizes total expense, each member's contribution, owed amounts, and owes amounts.
+
+## What's New
+
+The app shows a What's New popup once per release. Release content is configured in `src/config/releaseNotes.ts`. Logged-in users save the last seen release id in their profile document; the browser also stores the last seen release id locally.
 
 ## Notifications
 
@@ -152,6 +197,6 @@ Admin access is controlled by the Firestore `admin` collection, where allowed em
 
 - View users and trips data.
 - View nested trip expenses, payments, media, and messages.
-- Send rich HTML email broadcasts to test recipients or all users.
+- Send plain boxed email broadcasts to test recipients or all users.
 - Rebuild missing/outdated video thumbnails.
-
+- Backfill created dates for older trips that are missing saved created-date fields.

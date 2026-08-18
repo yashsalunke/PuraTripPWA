@@ -101,29 +101,19 @@ function sanitizeRichHtml(html) {
     });
 }
 
-function withDefaultInlineStyle(tagName, attrs, style) {
-  if (/\sstyle\s*=/i.test(attrs || '')) {
-    return `<${tagName}${attrs}>`;
-  }
+function renderPlainBroadcastBox(message) {
+  const safeMessage = escapeHtml(String(message || '').trim());
+  if (!safeMessage) return '';
 
-  return `<${tagName}${attrs || ''} style="${style}">`;
-}
-
-function formatBroadcastHtml(html) {
-  const safeHtml = sanitizeRichHtml(html).trim();
-  if (!safeHtml) return '';
-
-  return safeHtml
-    .replace(/<h1([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('h1', attrs, 'margin: 0 0 18px; color: #0f172a; font-family: Arial, sans-serif; font-size: 26px; line-height: 1.25; font-weight: 700;'))
-    .replace(/<h2([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('h2', attrs, 'margin: 26px 0 14px; color: #0f172a; font-family: Arial, sans-serif; font-size: 22px; line-height: 1.3; font-weight: 700;'))
-    .replace(/<h3([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('h3', attrs, 'margin: 24px 0 10px; color: #111827; font-family: Arial, sans-serif; font-size: 17px; line-height: 1.4; font-weight: 700;'))
-    .replace(/<p([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('p', attrs, 'margin: 0 0 16px; color: #1f2937; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
-    .replace(/<div([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('div', attrs, 'color: #1f2937; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
-    .replace(/<ul([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('ul', attrs, 'margin: 0 0 20px; padding-left: 24px; color: #1f2937; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
-    .replace(/<ol([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('ol', attrs, 'margin: 0 0 20px; padding-left: 24px; color: #1f2937; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
-    .replace(/<li([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('li', attrs, 'margin: 0 0 10px; color: #1f2937; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
-    .replace(/<blockquote([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('blockquote', attrs, 'margin: 18px 0; padding: 14px 18px; border-left: 4px solid #38bdf8; background: #f0f9ff; color: #164e63; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.65;'))
-    .replace(/<a([^>]*)>/gi, (_match, attrs) => withDefaultInlineStyle('a', attrs, 'color: #0f7db8; text-decoration: underline; font-weight: 600;'));
+  return `
+    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse;">
+      <tr>
+        <td style="padding: 0 0 20px;">
+          <div style="border: 1px solid #e5e7eb; background: #ffffff; border-radius: 8px; padding: 16px; font-family: Arial, sans-serif; color: #1f2937; font-size: 15px; line-height: 24px; white-space: pre-wrap;">${safeMessage}</div>
+        </td>
+      </tr>
+    </table>
+  `;
 }
 
 function renderBroadcastTextBlock(tagName, content) {
@@ -349,7 +339,8 @@ async function sendBroadcastEmail(userEmail, subject, htmlBody) {
 
   const appUrl = getAppBaseUrl();
   const safeSubject = String(subject || 'PuraTrip update').trim().slice(0, 140);
-  const safeHtmlBody = formatBroadcastHtml(htmlBody);
+  const plainBody = htmlToText(htmlBody);
+  const safeHtmlBody = renderPlainBroadcastBox(plainBody);
   const html = `
     <!doctype html>
     <html>
@@ -392,7 +383,7 @@ async function sendBroadcastEmail(userEmail, subject, htmlBody) {
     from: settings.from,
     to: userEmail,
     subject: `[PuraTrip] ${safeSubject}`,
-    text: htmlToText(`${safeHtmlBody}\n\nOpen PuraTrip: ${appUrl}`),
+    text: `${plainBody}\n\nOpen PuraTrip: ${appUrl}`,
     html,
   });
 }

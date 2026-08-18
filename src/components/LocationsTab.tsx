@@ -82,12 +82,12 @@ const TripLocationMap: React.FC<{ locations: SharedLocation[]; currentEmail: str
   const lastLocationIdsRef = useRef('');
   const [mapError, setMapError] = useState('');
   const [mapReady, setMapReady] = useState(false);
-  const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim();
+  const apiKey = import.meta.env.VITE_GOOGLE_API_KEY?.trim();
   const currentUserLocation = locations.find((location) => location.id === currentEmail);
 
   useEffect(() => {
     if (!apiKey) {
-      setMapError('Add VITE_GOOGLE_MAPS_API_KEY to enable Google Maps.');
+      setMapError('Add VITE_GOOGLE_API_KEY to enable Google Maps.');
       return;
     }
 

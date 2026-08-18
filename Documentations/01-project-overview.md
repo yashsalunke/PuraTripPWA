@@ -18,17 +18,21 @@ The project reduces scattered communication across chats, spreadsheets, cloud dr
 
 | Area | What it does |
 | --- | --- |
-| Authentication | Google sign-in, phone OTP login for linked numbers, protected routes |
-| Trip dashboard | Lists active trips for the signed-in user |
+| Authentication | Google sign-in, phone OTP login for linked numbers, public home, protected app routes |
+| Trip dashboard | Lists active trips for the signed-in user, newest first, with pinning and per-user settled grouping |
 | Create trip | Creates a trip and optionally adds members by email or linked phone number |
 | Invite links | Lets signed-in users join a trip from `/invite/:tripId` |
 | Finances | Adds, edits, deletes expenses and payments; calculates balances and settlement suggestions |
 | Media | Uploads photos/videos, creates thumbnails, previews media in-app, downloads single or selected files |
-| Documents | Uploads, lists, and deletes trip documents |
+| Documents | Uploads, previews, imports from Google Drive folders, downloads, and deletes trip documents/folders |
 | Participants | Adds/removes members, lets a member leave a trip |
 | Locations | Shares participant live locations inside a trip |
 | Planner | Stores rich trip plan content on the trip document |
-| Chat | Stores trip messages in a subcollection |
+| Chat | Stores trip messages and polls in a subcollection |
+| Timeline | Shows chronological trip activity with grouped media/document batches |
+| Recap | Summarizes trip activity, media, documents, expenses, and payments |
+| Analytics | Charts contribution, owed, owes, and expense totals |
+| Release notes | Shows a once-per-release What's New popup |
 | Notifications | Creates in-app notifications, push notifications, and optional email notifications |
 | Admin | Shows users/trips data, sends email broadcasts, rebuilds outdated video thumbnails |
 | PWA | Installable app shell with service worker and manifest |
@@ -47,7 +51,6 @@ The project reduces scattered communication across chats, spreadsheets, cloud dr
 
 - Frontend: React 19, TypeScript, Vite, React Router, Material UI.
 - Backend: Firebase Authentication, Firestore, Storage, Cloud Messaging, Cloud Functions.
-- PWA: `vite-plugin-pwa`, service worker, web app manifest.
+- PWA: `vite-plugin-pwa`, service worker, web app manifest, Firestore offline cache.
 - Email: Nodemailer through Cloud Functions using `RUNTIME_CONFIG`.
 - Ads: Google AdSense metadata, `ads.txt`, and bottom banner components.
-

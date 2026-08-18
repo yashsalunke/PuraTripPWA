@@ -35,6 +35,9 @@ Common fields:
 | `phoneLinked` | boolean | Whether phone number is verified |
 | `fcmToken` | string | Push notification token |
 | `notificationsEnabled` | boolean | User push preference |
+| `pinnedTripIds` | string[] | User-specific dashboard pinned trip order |
+| `settledTrips` | object | User-specific settled trip markers keyed by trip id |
+| `lastSeenReleaseId` | string | Last release-note popup acknowledged by the user |
 | `updatedAt` | timestamp | Profile update time |
 
 ## trips
@@ -51,6 +54,10 @@ Trip documents are the root object for collaboration.
 | `totalAmount` | number | Total expense amount |
 | `isActive` | boolean | Dashboard visibility |
 | `planner` | string | Rich HTML planner content |
+| `createdAt` | timestamp | Trip creation time for dashboard sorting |
+| `createdAtMillis` | number | Millisecond copy of trip creation time for stable client sorting |
+| `createdAtBackfilled` | boolean | Whether an admin maintenance action filled a missing created date |
+| `createdAtBackfillSource` | string | Source label used when an admin backfilled the created date |
 
 Important note: membership is email-based in the trip document. Profile documents are UID-based, so user lookup often maps email to user profile data.
 
@@ -131,6 +138,25 @@ trips/{tripId}/documents/{documentId}
 | `contentType` | string/null | MIME type |
 | `size` | number | File size in bytes |
 | `name` | string | Original filename |
+| `parentId` | string/null | Parent folder id for folder records |
+| `createdBy` | string/null | Folder/document creator email |
+| `access` | object | Optional per-user access map keyed by email with `none`, `read`, or `write` |
+| `deletedAt` | timestamp/null | Set when the item is moved to Recycle Bin |
+| `deletedBy` | string/null | Email of the user who moved the item to Recycle Bin |
+| `source` | string | Optional import source, such as `google-drive` |
+| `sourceId` | string | Optional source system id |
+
+Folder records use `type: "folder"` and `parentId`. Document records use `type: "document"` and `folderId`.
+
+Document access behavior:
+
+- Owners are identified by `uploadedBy` or `createdBy` and always have write access.
+- Missing `access` means normal trip-member read access.
+- `read` allows opening and downloading.
+- `write` allows opening, downloading, and deleting. It also allows upload/create/import inside writable folders.
+- `none` hides the item from that user in the documents tab.
+- Folder access is inherited by children unless a child document or folder has its own access value.
+- Deleted documents and folders remain in Firestore and Storage with `deletedAt`/`deletedBy` so they can be restored from Recycle Bin.
 
 ## messages
 
@@ -140,7 +166,7 @@ Path:
 trips/{tripId}/messages/{messageId}
 ```
 
-Used by chat. Messages are ordered by timestamp. Fields include the sender identity, text content, and timestamp based on `ChatTab.tsx`.
+Used by chat. Messages are ordered by timestamp. Fields include the sender identity, text content, poll metadata when applicable, and timestamp based on `ChatTab.tsx`.
 
 ## locations
 
@@ -171,7 +197,7 @@ Stores admin email allowlist entries. Both frontend and backend check this colle
 
 ## adminBroadcasts
 
-Created after admin broadcast sends. Stores subject, sanitized HTML, plain text, send counts, failures, mode, sender, and timestamp.
+Created after admin broadcast sends. Stores subject, plain message body, send counts, failures, mode, sender, and timestamp.
 
 ## Firebase Storage Paths
 
@@ -185,4 +211,3 @@ users/{uid}/profile-photo.{extension}
 ## Derived Data
 
 `trips.totalAmount`, `trips.expenseCount`, and `trips.photoCount` are denormalized for dashboard performance. Cloud Functions maintain them from subcollection changes.
-

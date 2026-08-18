@@ -43,6 +43,8 @@ Important files:
 - `src/App.tsx`: theme, route setup, protected routes, SEO manager, toast containers, data provider, footer.
 - `src/firebase/config.ts`: Firebase app initialization and FCM helpers.
 - `vite.config.ts`: React plugin, PWA plugin, build chunks, local server settings.
+- `src/config/releaseNotes.ts`: current release id and What's New content.
+- `src/components/WhatsNewDialog.tsx`: once-per-release popup.
 
 ## 4. Routes
 
@@ -53,11 +55,12 @@ Important files:
 | `/support` | `Support` | Public support page |
 | `/privacy-policy` | `PrivacyPolicy` | Public legal page |
 | `/terms-of-service` | `TermsOfService` | Public legal page |
-| `/` | `Home` | Protected trip dashboard |
+| `/` | `Home` | Public app info when signed out; trip dashboard when signed in |
 | `/profile` | `Profile` | Protected profile and phone linking |
 | `/admin` | `Admin` | Admin allowlist protected |
 | `/create-trip` | `CreateTrip` | Protected trip creation |
 | `/trip/:tripId` | `TripDetails` | Protected trip workspace |
+| `/trip/:tripId/analytics` | `TripAnalytics` | Protected expense analytics |
 
 ## 5. Authentication and Profiles
 
@@ -81,6 +84,18 @@ Verified phone numbers are stored on the user profile and can be used to add peo
 
 `Home.tsx` loads active trips where the current user's email is in `trips.users`.
 
+Signed-out visitors can open `/` and see public app information with login entry points. User-specific trip data is hidden until authentication.
+
+Dashboard behavior:
+
+- Trips sort by `createdAt`, newest first.
+- Trips without usable created-date data sort last.
+- The dashboard waits for trip data, profile data, and settled-trip filtering before rendering the trip list.
+- Users can pin trips to the top of their own dashboard.
+- Trips that are settled for the current user and have no finance activity involving that user for 30 days move to the collapsed Older Settled Trips section.
+- Manual settled/reopen markers are stored per user under `users/{uid}.settledTrips`.
+- New expenses/payments involving that user make the trip appear as a current trip again.
+
 Trip creation writes a new document to `trips` with:
 
 - `name`
@@ -90,6 +105,8 @@ Trip creation writes a new document to `trips` with:
 - `expenseCount`
 - `totalAmount`
 - `isActive`
+- `createdAt`
+- `createdAtMillis`
 
 Members can be added by email or verified phone number.
 
@@ -106,6 +123,8 @@ Tabs:
 - Locations
 - Planner
 - Chat
+- Timeline
+- Recap
 
 Mobile uses a compact icon selector. Desktop uses Material UI tabs.
 
@@ -185,8 +204,17 @@ Capabilities:
 - Selection.
 - Single download.
 - Multi-file zip download.
-- Open document in a new tab after user confirmation.
-- Delete only documents uploaded by the current user.
+- In-app preview for images, PDFs, text files, and Office documents.
+- Mobile PDF previews use direct open/download actions because some mobile browsers block embedded PDF frames.
+- Google Drive folder import with recursive nested folder contents.
+- Folder selection and recursive folder download.
+- Per-file and per-folder access controls for trip members.
+- Read access allows open and download.
+- Write access allows open, download, upload into writable folders, create/import folders in writable folders, and delete.
+- Folder access is inherited by child files and folders unless a child item has its own access setting.
+- Owners can manage access and always keep write access.
+- Delete moves documents and folders to Recycle Bin instead of removing the file immediately.
+- Recycle Bin lets users restore documents and folder trees they deleted or can write to.
 
 Firestore path:
 
@@ -212,6 +240,9 @@ Document records use:
 ```text
 type: "document"
 folderId: string | null
+access: object keyed by user email with values "none", "read", or "write"
+deletedAt: timestamp when moved to Recycle Bin
+deletedBy: email of user who moved it to Recycle Bin
 ```
 
 ## 11. Participants
@@ -246,10 +277,20 @@ Location writes are throttled by time and movement:
 Required environment value:
 
 ```text
-VITE_GOOGLE_MAPS_API_KEY
+VITE_GOOGLE_API_KEY
 ```
 
-## 13. Planner
+## 13. Chat, Polls, Timeline, Recap, and Analytics
+
+Chat messages are stored in `trips/{tripId}/messages`. Poll messages support single or multiple selection. Poll options render as clear toggle controls so users can see selected state.
+
+Timeline combines finance, payment, media, and document activity into one chronological view. Multiple media or document uploads by the same user are grouped into expandable count rows.
+
+Recap summarizes trip activity, uploaded media/documents, expenses, and payments.
+
+Analytics at `/trip/:tripId/analytics` visualizes total expenses, each participant's contributions, owed amounts, and owes amounts.
+
+## 14. Planner
 
 Planner content is stored as HTML on the trip document:
 
@@ -258,16 +299,6 @@ trips/{tripId}.planner
 ```
 
 The app normalizes content direction and ensures links open in a new tab.
-
-## 14. Chat
-
-Trip chat uses:
-
-```text
-trips/{tripId}/messages
-```
-
-Messages are loaded in timestamp order and updated in realtime.
 
 ## 15. Notifications
 
@@ -351,9 +382,10 @@ Admin page supports:
 
 - User/trip data review.
 - Nested trip data review.
-- Rich HTML broadcast email.
+- Plain boxed broadcast email.
 - Test-recipient broadcast mode.
 - Video thumbnail rebuild for missing or stale thumbnails.
+- Trip created-date backfill for older trips missing saved created-date fields.
 
 Broadcast logs are stored in:
 
@@ -369,6 +401,8 @@ Features:
 
 - Installable manifest.
 - Auto-updating service worker.
+- Service worker update checks run on app start and every 5 minutes.
+- When a new app version is ready, the app asks the service worker to activate and reloads once so users do not need repeated manual refreshes.
 - App shell caching.
 - Firebase Messaging service worker.
 
@@ -460,4 +494,3 @@ Build verifies code shape. It does not verify:
 - AdSense approval or fill.
 
 See `Documentations/` for detailed runbooks, demo guide, troubleshooting, and security notes.
-

@@ -19,7 +19,7 @@ Firebase
   Cloud Functions
         |
         v
-Email SMTP, AdSense, Google Maps
+  Email SMTP, AdSense, Google Maps, Google Drive Picker
 ```
 
 ## Frontend Entry Points
@@ -27,6 +27,8 @@ Email SMTP, AdSense, Google Maps
 - `src/main.tsx`: creates the React root and loads global CSS/PWA update handling.
 - `src/App.tsx`: defines theme, providers, notifications, router, protected routes, SEO updates, and footer.
 - `src/firebase/config.ts`: initializes Firebase app, Auth, Firestore, Storage, Messaging, and notification permission helpers.
+- `src/config/releaseNotes.ts`: stores the current release id and release-note content.
+- `src/components/WhatsNewDialog.tsx`: shows release notes once per release.
 
 ## Routing
 
@@ -39,11 +41,12 @@ Routes are lazy-loaded in `src/App.tsx`.
 | `/support` | Public | Support page |
 | `/privacy-policy` | Public | Privacy policy |
 | `/terms-of-service` | Public | Terms |
-| `/` | Protected | User trip dashboard |
+| `/` | Public/protected | Public information when signed out; user trip dashboard when signed in |
 | `/profile` | Protected | Profile and phone linking |
 | `/admin` | Protected + admin check | Admin dashboard |
 | `/create-trip` | Protected | Create trip |
 | `/trip/:tripId` | Protected | Trip workspace |
+| `/trip/:tripId/analytics` | Protected | Trip finance analytics |
 
 ## State Management
 
@@ -51,6 +54,7 @@ The app uses:
 
 - React local state for form and tab state.
 - Firestore realtime listeners for persistent collaborative data.
+- Firestore persistent local cache for offline-friendly reads.
 - `DataCacheContext` for lightweight warm-cache trip data.
 - Singleton `UploadManager` for upload lifecycle and aggregate upload toasts.
 
@@ -83,11 +87,14 @@ This keeps direct URL refreshes responsive while preserving realtime collaborati
 
 - `FinancesTab`: financial lists, balances, settlements, actions.
 - `MediaTab`: media grid, preview, sort/group, selection, downloads.
-- `DocumentsTab`: document upload/list/delete.
+- `DocumentsTab`: document upload/list/preview/download/delete and Google Drive folder import.
 - `ParticipantsTab`: members and member mutations.
 - `LocationsTab`: live location sharing and map.
 - `PlannerTab`: rich trip planning content.
 - `ChatTab`: realtime trip messages.
+- `TripTimelineTab`: chronological activity feed with grouped media/document batches.
+- `TripRecapTab`: trip recap summary.
+- `TripAnalytics`: expense and balance charts.
 
 ## Build Design
 
@@ -130,5 +137,5 @@ Cloud Functions use the Firebase Functions v1 compatibility API with Node.js 22 
 - Firebase Cloud Messaging for push notifications.
 - Nodemailer SMTP for emails.
 - Google Maps JavaScript API for live location map.
+- Google Drive Picker and Drive API for folder import.
 - Google AdSense for non-intrusive banner ads.
-

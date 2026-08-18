@@ -7,6 +7,9 @@ import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import ProtectedRoute from './components/ProtectedRoute';
 import NotificationService from './components/NotificationService';
+import OfflineStatus from './components/OfflineStatus';
+import PwaInstallPrompt from './components/PwaInstallPrompt';
+import WhatsNewDialog from './components/WhatsNewDialog';
 import Footer from './components/Footer';
 import { DataCacheProvider } from './contexts/DataCacheContext';
 import { updateSeo } from './utils/seo';
@@ -16,6 +19,7 @@ const Login = lazy(() => import('./pages/Login'));
 const Home = lazy(() => import('./pages/Home'));
 const CreateTrip = lazy(() => import('./pages/CreateTrip'));
 const TripDetails = lazy(() => import('./pages/TripDetails'));
+const TripAnalytics = lazy(() => import('./pages/TripAnalytics'));
 const Invite = lazy(() => import('./pages/Invite'));
 const Profile = lazy(() => import('./pages/Profile'));
 const Admin = lazy(() => import('./pages/Admin'));
@@ -189,6 +193,9 @@ function App() {
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <NotificationService />
+      <OfflineStatus />
+      <PwaInstallPrompt />
+      <WhatsNewDialog />
       <ToastContainer
         position="top-right"
         autoClose={5000}
@@ -230,11 +237,12 @@ function App() {
                 <Route path="/support" element={<Support />} />
                 <Route path="/privacy-policy" element={<PrivacyPolicy />} />
                 <Route path="/terms-of-service" element={<TermsOfService />} />
-                <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
+                <Route path="/" element={<Home />} />
                 <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
                 <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
                 <Route path="/create-trip" element={<ProtectedRoute><CreateTrip /></ProtectedRoute>} />
                 <Route path="/trip/:tripId" element={<ProtectedRoute><TripDetails /></ProtectedRoute>} />
+                <Route path="/trip/:tripId/analytics" element={<ProtectedRoute><TripAnalytics /></ProtectedRoute>} />
               </Routes>
             </Suspense>
           </Box>

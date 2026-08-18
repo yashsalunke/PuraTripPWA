@@ -52,6 +52,10 @@ Current Firebase Hosting targets:
 - `dev`: `puratripdev`
 - `prod`: `puratrip`
 
+Before each deployment, update `src/config/releaseNotes.ts` with a new `CURRENT_RELEASE.id` and release-note sections. Users see the What's New popup once for each new release id.
+
+After deployment, the PWA service worker checks for updates on app start and every 5 minutes. When a new version is ready, it activates and reloads the app once so users should not need repeated manual refreshes.
+
 ## Deploy Functions
 
 ```powershell
@@ -79,9 +83,10 @@ admin
 Admin page actions:
 
 - Review users and trips.
-- Send rich email broadcast to test recipients.
-- Send rich email broadcast to all users.
+- Send plain boxed email broadcast to test recipients.
+- Send plain boxed email broadcast to all users.
 - Rebuild video thumbnails.
+- Backfill missing trip created dates.
 
 Use test mode before sending any broadcast to all users.
 
@@ -107,6 +112,18 @@ Callable functions exist for:
 
 Use these only during maintenance because they scan all trips.
 
+## Backfill Trip Created Dates
+
+Use `/admin` -> `Backfill Trip Dates`.
+
+Expected behavior:
+
+- Scans all trips.
+- Skips trips that already have saved created-date fields.
+- Uses older trip date fields or the first dated trip activity when available.
+- Leaves trips unchanged when no usable date exists.
+- Shows progress in the admin page and browser console.
+
 ## Incident Checklist
 
 If users report broken trip data:
@@ -125,6 +142,13 @@ If downloads fail:
 4. Confirm Storage object exists at `storagePath`.
 5. Confirm user belongs to the trip or is admin.
 
+If document preview fails:
+
+1. Confirm the document has a valid `url`.
+2. Confirm the file type is supported for preview.
+3. Use Download as fallback for unsupported or blocked file types.
+4. For Office previews, confirm the file URL is reachable by the embedded viewer.
+
 If notifications fail:
 
 1. Confirm browser notification permission.
@@ -132,4 +156,3 @@ If notifications fail:
 3. Confirm `notifications` document is created.
 4. Check Cloud Functions logs.
 5. Confirm SMTP secret only if email delivery is affected.
-

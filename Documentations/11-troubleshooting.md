@@ -34,6 +34,8 @@ Check:
 - `trips/{tripId}.isActive` is `true`.
 - `trips/{tripId}.users` contains the signed-in user's email exactly.
 - Firestore rules allow the query.
+- The trip may be under Older Settled Trips if the signed-in user is balanced and has no user-involving finance activity for 30 days.
+- The trip may be pinned, which keeps it in the current section even if settled.
 
 ## Invite Link Does Not Join User
 
@@ -73,6 +75,15 @@ Check:
 - Storage file exists.
 - User belongs to trip or is admin.
 
+## Document Preview Does Not Open
+
+Check:
+
+- The document has a `url`.
+- The file type is previewable in-app: image, PDF, text, or Office file.
+- Unsupported files should still download.
+- Office previews depend on the embedded Google document viewer being able to reach the file URL.
+
 ## Push Notifications Do Not Arrive
 
 Check:
@@ -97,10 +108,28 @@ Check:
 
 Check:
 
-- `VITE_GOOGLE_MAPS_API_KEY` is configured.
+- `VITE_GOOGLE_API_KEY` is configured.
 - API key has Maps JavaScript API enabled.
 - Browser geolocation permission is allowed.
 - Domain restrictions include the deployed hosting domain.
+
+## Google Drive Import Fails
+
+Check:
+
+- `VITE_GOOGLE_API_KEY` is configured.
+- Picker API and Drive API are enabled in Google Cloud.
+- OAuth client has the correct web origin and redirect configuration.
+- The user granted Drive permission.
+- Google app verification may be required for broad Drive read access.
+
+## What's New Popup Does Not Show
+
+Check:
+
+- `CURRENT_RELEASE.id` changed in `src/config/releaseNotes.ts`.
+- Browser local storage does not already contain that release id.
+- Logged-in user's `users/{uid}.lastSeenReleaseId` is not already the current release id.
 
 ## Ads Do Not Show
 
@@ -111,4 +140,3 @@ Check:
 - Slot IDs are configured.
 - Browser ad blockers are disabled.
 - Ad component is not intentionally rendering null because config is missing.
-

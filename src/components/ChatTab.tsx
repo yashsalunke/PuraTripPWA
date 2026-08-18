@@ -1,9 +1,9 @@
 // src/components/ChatTab.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import { Box, TextField, Button, List, ListItem, ListItemText, Typography, Paper, Popper, ListItemButton, Card, CardContent, Avatar, Stack } from '@mui/material';
-import { Send as SendIcon, Chat as ChatIcon } from '@mui/icons-material';
+import { Box, TextField, Button, List, ListItem, ListItemText, Typography, Paper, Popper, ListItemButton, Card, CardContent, Avatar, Stack, Collapse, IconButton, Divider, ToggleButton } from '@mui/material';
+import { Send as SendIcon, Chat as ChatIcon, Poll as PollIcon, Add as AddIcon, Check as CheckIcon } from '@mui/icons-material';
 import { alpha, useTheme } from '@mui/material/styles';
-import { collection, addDoc, onSnapshot, query, orderBy, Timestamp } from 'firebase/firestore';
+import { collection, addDoc, onSnapshot, query, orderBy, Timestamp, doc, updateDoc } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { createNotification } from '../utils/notificationManager';
 import { formatUserNameEmail } from '../utils/userDisplay';
@@ -14,6 +14,13 @@ interface Message {
   sender: string;
   timestamp: Timestamp;
   mentions: string[];
+  type?: 'message' | 'poll';
+  poll?: {
+    question: string;
+    options: string[];
+    allowMultiple?: boolean;
+    votes?: Record<string, number | number[]>;
+  };
 }
 
 interface User {
@@ -46,6 +53,10 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
   const [showMentions, setShowMentions] = useState(false);
   const [mentionStart, setMentionStart] = useState(-1);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
+  const [pollOpen, setPollOpen] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOptions, setPollOptions] = useState(['', '']);
+  const [pollAllowMultiple, setPollAllowMultiple] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -213,6 +224,104 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
     return null;
   };
 
+  const sendPoll = async () => {
+    const currentUserEmail = auth.currentUser?.email;
+    const options = pollOptions.map((option) => option.trim()).filter(Boolean);
+    if (!currentUserEmail || !pollQuestion.trim() || options.length < 2) return;
+
+    await addDoc(collection(db, 'trips', tripId, 'messages'), {
+      text: pollQuestion.trim(),
+      sender: currentUserEmail,
+      timestamp: Timestamp.now(),
+      mentions: [],
+      type: 'poll',
+      poll: {
+        question: pollQuestion.trim(),
+        options,
+        allowMultiple: pollAllowMultiple,
+        votes: {},
+      },
+    });
+
+    setPollQuestion('');
+    setPollOptions(['', '']);
+    setPollAllowMultiple(false);
+    setPollOpen(false);
+  };
+
+  const votePoll = async (message: Message, optionIndex: number) => {
+    const currentUserEmail = auth.currentUser?.email;
+    if (!currentUserEmail || !message.poll) return;
+    const currentVote = message.poll.votes?.[currentUserEmail];
+    const nextVote = message.poll.allowMultiple
+      ? (Array.isArray(currentVote)
+          ? (currentVote.includes(optionIndex)
+              ? currentVote.filter((vote) => vote !== optionIndex)
+              : [...currentVote, optionIndex])
+          : [optionIndex])
+      : optionIndex;
+
+    await updateDoc(doc(db, 'trips', tripId, 'messages', message.id), {
+      'poll.votes': {
+        ...(message.poll.votes || {}),
+        [currentUserEmail]: nextVote,
+      },
+    });
+  };
+
+  const renderPoll = (msg: Message, isCurrentUser: boolean) => {
+    const poll = msg.poll;
+    if (!poll) return null;
+
+    const votes = poll.votes || {};
+    const currentVote = auth.currentUser?.email ? votes[auth.currentUser.email] : undefined;
+    const counts = poll.options.map((_, index) => Object.values(votes).filter((vote) => Array.isArray(vote) ? vote.includes(index) : vote === index).length);
+    const totalVotes = Math.max(1, Object.keys(votes).length);
+
+    return (
+      <Box sx={{ mt: 1 }}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
+          {poll.question}
+        </Typography>
+        <Stack spacing={1} sx={{ mt: 1 }}>
+          {poll.options.map((option, index) => {
+            const selected = Array.isArray(currentVote) ? currentVote.includes(index) : currentVote === index;
+            return (
+              <ToggleButton
+                key={`${option}-${index}`}
+                value={index}
+                selected={selected}
+                onClick={() => votePoll(msg, index)}
+                sx={{
+                  justifyContent: 'space-between',
+                  gap: 1,
+                  textTransform: 'none',
+                  fontWeight: 700,
+                  color: selected ? 'secondary.contrastText' : isCurrentUser ? 'primary.contrastText' : 'text.primary',
+                  bgcolor: selected ? 'secondary.main' : 'transparent',
+                  borderColor: isCurrentUser && !selected ? 'rgba(255,255,255,0.55)' : undefined,
+                  '&.Mui-selected, &.Mui-selected:hover': {
+                    bgcolor: 'secondary.main',
+                    color: 'secondary.contrastText',
+                  },
+                }}
+              >
+                <Stack direction="row" spacing={0.75} alignItems="center" sx={{ minWidth: 0 }}>
+                  {selected && <CheckIcon fontSize="small" />}
+                  <span style={{ overflowWrap: 'anywhere' }}>{option}</span>
+                </Stack>
+                <span>{Math.round((counts[index] / totalVotes) * 100)}%</span>
+              </ToggleButton>
+            );
+          })}
+        </Stack>
+        <Typography variant="caption" sx={{ display: 'block', mt: 0.75, color: isCurrentUser ? 'rgba(255,255,255,0.75)' : 'text.secondary' }}>
+          {Object.keys(votes).length} votes{poll.allowMultiple ? ' · multiple selections allowed' : ''}
+        </Typography>
+      </Box>
+    );
+  };
+
   const renderMessageText = (text: string, isCurrentUser: boolean) => {
     const urlRegex = /(https?:\/\/[^\s]+)/g;
     const parts: RenderPart[] = [];
@@ -339,9 +448,13 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
                             <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                               {getUserName(msg.sender)}
                             </Typography>
-                            <Typography variant="body1" sx={{ wordBreak: 'break-word', fontSize: { xs: '0.95rem', sm: '1rem' } }}>
-                              {renderMessageText(msg.text, isCurrentUser)}
-                            </Typography>
+                            {msg.type === 'poll' ? (
+                              renderPoll(msg, isCurrentUser)
+                            ) : (
+                              <Typography variant="body1" sx={{ wordBreak: 'break-word', fontSize: { xs: '0.95rem', sm: '1rem' } }}>
+                                {renderMessageText(msg.text, isCurrentUser)}
+                              </Typography>
+                            )}
                             <Typography variant="caption" sx={{ color: isCurrentUser ? 'rgba(255,255,255,0.75)' : 'text.secondary' }}>
                               {msg.timestamp.toDate().toLocaleString()}
                             </Typography>
@@ -355,7 +468,70 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
               <div ref={messagesEndRef} />
             </Box>
 
+            <Collapse in={pollOpen} unmountOnExit sx={{ flexShrink: 0 }}>
+              <Paper
+                elevation={0}
+                sx={{
+                  p: 1.5,
+                  mb: 1.5,
+                  border: 1,
+                  borderColor: 'divider',
+                  maxHeight: { xs: 260, sm: 320 },
+                  overflowY: 'auto',
+                }}
+              >
+                <Stack spacing={1} sx={{ minWidth: 0 }}>
+                  <TextField size="small" label="Poll question" value={pollQuestion} onChange={(event) => setPollQuestion(event.target.value)} />
+                  {pollOptions.map((option, index) => (
+                    <TextField
+                      key={index}
+                      size="small"
+                      label={`Option ${index + 1}`}
+                      value={option}
+                      onChange={(event) => setPollOptions((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))}
+                    />
+                  ))}
+                  <ToggleButton
+                    value="multiple"
+                    selected={pollAllowMultiple}
+                    onChange={() => setPollAllowMultiple((current) => !current)}
+                    sx={{ alignSelf: { xs: 'stretch', sm: 'flex-start' } }}
+                  >
+                    Multiple selections
+                  </ToggleButton>
+                  <Stack
+                    direction={{ xs: 'column', sm: 'row' }}
+                    spacing={1}
+                    justifyContent="space-between"
+                    sx={{
+                      position: 'sticky',
+                      bottom: -12,
+                      bgcolor: 'background.paper',
+                      pt: 1,
+                      pb: 0.5,
+                      zIndex: 1,
+                      '& .MuiButton-root': {
+                        width: { xs: '100%', sm: 'auto' },
+                      },
+                    }}
+                  >
+                    <Button startIcon={<AddIcon />} onClick={() => setPollOptions((current) => [...current, ''])} disabled={pollOptions.length >= 5}>
+                      Option
+                    </Button>
+                    <Button variant="contained" startIcon={<PollIcon />} onClick={sendPoll}>
+                      Create Poll
+                    </Button>
+                  </Stack>
+                </Stack>
+              </Paper>
+            </Collapse>
+
+            <Divider sx={{ mb: 1.5, display: pollOpen ? 'none' : 'block' }} />
+
             <Box sx={{ display: 'flex', position: 'relative', gap: 1, alignItems: 'stretch' }}>
+              <IconButton onClick={() => setPollOpen((open) => !open)} color={pollOpen ? 'primary' : 'default'} sx={{ width: 48 }}>
+                <PollIcon />
+              </IconButton>
               <TextField
                 fullWidth
                 placeholder="Type a message..."
