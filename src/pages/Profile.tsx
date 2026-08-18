@@ -22,12 +22,12 @@ import {
   Save as SaveIcon,
 } from '@mui/icons-material';
 import { PhoneAuthProvider, RecaptchaVerifier, onAuthStateChanged, signOut, updatePhoneNumber, updateProfile, type User } from 'firebase/auth';
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { useNavigate } from 'react-router-dom';
 import { auth, db, storage } from '../firebase/config';
 import Header from '../components/Header';
-import { normalizePhoneNumber } from '../utils/profile';
+import { ensureUserProfileDocument, normalizePhoneNumber } from '../utils/profile';
 
 const Profile: React.FC = () => {
   const navigate = useNavigate();
@@ -58,17 +58,11 @@ const Profile: React.FC = () => {
       setName(currentUser.displayName || currentUser.email || '');
       setPhotoURL(currentUser.photoURL || '');
 
-      const userDoc = await getDoc(doc(db, 'users', currentUser.uid));
-      if (userDoc.exists()) {
-        const data = userDoc.data();
-        setName(data.name || currentUser.displayName || currentUser.email || '');
-        setMobileNumber(data.mobileNumber || data.phoneNumber || '');
-        setVerifiedMobileNumber(data.phoneLinked ? data.phoneNumber || '' : '');
-        setPhotoURL(data.photoURL || currentUser.photoURL || '');
-      } else {
-        setMobileNumber(currentUser.phoneNumber || '');
-        setVerifiedMobileNumber(currentUser.phoneNumber || '');
-      }
+      const data = await ensureUserProfileDocument(currentUser);
+      setName(data.name || currentUser.displayName || currentUser.email || '');
+      setMobileNumber(data.mobileNumber || data.phoneNumber || currentUser.phoneNumber || '');
+      setVerifiedMobileNumber(data.phoneLinked ? data.phoneNumber || '' : '');
+      setPhotoURL(data.photoURL || currentUser.photoURL || '');
 
       setLoading(false);
     });

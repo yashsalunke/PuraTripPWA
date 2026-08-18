@@ -134,10 +134,14 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
               border: 1,
               borderColor: expenseSplitWithError ? 'error.main' : 'divider',
               borderRadius: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              flexWrap: 'nowrap',
               px: 1,
               py: 0.5,
-              maxHeight: 240,
+              maxHeight: { xs: 220, sm: 260 },
               overflowY: 'auto',
+              overflowX: 'hidden',
             }}
           >
             {trip?.users.map(email => (
@@ -147,12 +151,25 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
                   <Checkbox
                     checked={expenseSplitWith.includes(email)}
                     onChange={() => handleSplitWithToggle(email)}
+                    sx={{
+                      flexShrink: 0,
+                      p: 0.75,
+                    }}
                   />
                 }
                 label={getUserName(email)}
                 sx={{
                   mx: 0,
+                  my: 0.25,
+                  width: '100%',
+                  minHeight: 40,
+                  alignItems: 'center',
                   borderRadius: 1,
+                  '& .MuiFormControlLabel-label': {
+                    minWidth: 0,
+                    lineHeight: 1.35,
+                    overflowWrap: 'anywhere',
+                  },
                   '&:hover': { bgcolor: 'action.hover' },
                 }}
               />

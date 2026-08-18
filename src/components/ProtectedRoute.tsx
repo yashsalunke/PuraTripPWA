@@ -3,8 +3,8 @@ import React, { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { Box, Typography } from '@mui/material';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
-import { auth, db } from '../firebase/config';
+import { auth } from '../firebase/config';
+import { ensureUserProfileDocument } from '../utils/profile';
 import PrivacyConsent from './PrivacyConsent';
 
 interface ProtectedRouteProps {
@@ -18,17 +18,8 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
   const [consentCheckTrigger, setConsentCheckTrigger] = useState(0);
 
   const checkConsentStatus = async (currentUser: User) => {
-    const userDocRef = doc(db, 'users', currentUser.uid);
-    const userDoc = await getDoc(userDocRef);
-
-    if (userDoc.exists()) {
-      const userData = userDoc.data();
-      const consented = userData.privacyConsent || false;
-      setHasConsented(consented);
-    } else {
-      // New user, hasn't consented yet
-      setHasConsented(false);
-    }
+    const userData = await ensureUserProfileDocument(currentUser);
+    setHasConsented(Boolean(userData.privacyConsent));
   };
 
   useEffect(() => {

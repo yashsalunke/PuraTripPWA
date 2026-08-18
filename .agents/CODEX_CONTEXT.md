@@ -30,3 +30,13 @@
 - 2026-08-18: Verified PWA install/open prompt with `npm.cmd run build`.
 - 2026-08-18: Deployed PWA install/open prompt to dev Hosting at `https://puratripdev.web.app`.
 - 2026-08-18: Deployed PWA install/open prompt to prod Hosting at `https://puratrip.web.app`.
+- 2026-08-18: Updated Add Expense `Split with` selector to be an explicit one-column vertical scroll list with full-width participant rows.
+- 2026-08-18: Verified Add Expense split selector layout with `npm.cmd run build`.
+- 2026-08-18: Deployed Add Expense split selector layout change to dev Hosting at `https://puratripdev.web.app`.
+- 2026-08-18: Deployed Add Expense split selector layout change to prod Hosting at `https://puratrip.web.app`.
+- 2026-08-18: Fixed Add Expense split selector checkbox/text alignment by centering row content and giving checkboxes a fixed non-shrinking slot.
+- 2026-08-18: Verified Add Expense split selector alignment with `npm.cmd run build`.
+- 2026-08-18: Deployed Add Expense split selector alignment fix to dev Hosting at `https://puratripdev.web.app`.
+- 2026-08-18: Deployed Add Expense split selector alignment fix to prod Hosting at `https://puratrip.web.app`.
+- 2026-08-18: Investigated missing new-user Firestore entries. Root cause: Google sign-in only authenticated with Firebase Auth; `users/{uid}` was created later only by profile/consent-related writes.
+- 2026-08-18: Added `ensureUserProfileDocument` and wired Login, ProtectedRoute, and Profile auth listeners to create/backfill `users/{uid}` without overwriting existing profile values. No deployment performed.

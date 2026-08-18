@@ -5,7 +5,7 @@ import { Google as GoogleIcon, TravelExplore as TravelIcon, ReceiptLong as Expen
 import { GoogleAuthProvider, signInWithRedirect, signInWithPopup, getRedirectResult, onAuthStateChanged, RecaptchaVerifier, signInWithPhoneNumber, type ConfirmationResult, type User } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { findUserByPhoneNumber, normalizePhoneNumber } from '../utils/profile';
+import { ensureUserProfileDocument, findUserByPhoneNumber, normalizePhoneNumber } from '../utils/profile';
 
 interface LocationState {
   from?: string;
@@ -42,10 +42,16 @@ const Login: React.FC = () => {
       }
     };
 
-    const unsubscribe = onAuthStateChanged(auth, (user: User | null) => {
+    const unsubscribe = onAuthStateChanged(auth, async (user: User | null) => {
       if (!mounted) return;
 
       if (user) {
+        try {
+          await ensureUserProfileDocument(user);
+        } catch (error) {
+          console.error('Could not ensure user profile document:', error);
+        }
+
         setTimeout(() => {
           if (mounted) {
             navigate(from, { replace: true });
