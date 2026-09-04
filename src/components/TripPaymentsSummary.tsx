@@ -72,7 +72,7 @@ const TripPaymentsSummary: React.FC<Props> = ({ tripId, userEmail }) => {
     return (
       <Box>
         <Typography variant="body2" sx={{ color: 'success.main', fontWeight: 600 }}>
-          You Are Owed ₹{balance.toFixed(2)}
+          You Are Owed ₹{Math.round(balance)}
         </Typography>
       </Box>
     );
@@ -82,7 +82,7 @@ const TripPaymentsSummary: React.FC<Props> = ({ tripId, userEmail }) => {
     return (
       <Box>
         <Typography variant="body2" sx={{ color: 'error.main', fontWeight: 600 }}>
-          You Owe ₹{Math.abs(balance).toFixed(2)}
+          You Owe ₹{Math.round(Math.abs(balance))}
         </Typography>
       </Box>
     );

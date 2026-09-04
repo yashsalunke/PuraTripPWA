@@ -17,7 +17,7 @@ interface TripRecapTabProps {
   getUserName: (email: string) => string;
 }
 
-const currency = (amount: number) => `Rs ${amount.toFixed(2)}`;
+const currency = (amount: number) => `Rs ${Math.round(amount)}`;
 
 const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, photos, documents, getUserName }) => {
   const totalExpense = expenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0);

@@ -39,7 +39,7 @@ const AddPaymentDialog: React.FC<AddPaymentDialogProps> = ({
   setPaymentAmount,
   paymentMethod,
   setPaymentMethod,
-  trip,
+  trip: rawTrip,
   getUserName,
   paymentFromError,
   paymentToError,
@@ -49,6 +49,8 @@ const AddPaymentDialog: React.FC<AddPaymentDialogProps> = ({
   submitting = false,
 
 }) => {
+  const trip = { ...rawTrip, users: [...rawTrip.users].sort((first, second) => getUserName(first).localeCompare(getUserName(second))) };
+
   return (
     <Dialog open={open} onClose={onClose}>
       <DialogTitle>{editingPayment ? 'Edit Payment' : 'Add Payment'}</DialogTitle>
@@ -83,6 +85,7 @@ const AddPaymentDialog: React.FC<AddPaymentDialogProps> = ({
           margin="dense"
           label="Amount"
           type="number"
+          inputProps={{ step: 1 }}
           fullWidth
           value={paymentAmount}
           onChange={(e) => setPaymentAmount(e.target.value)}

@@ -52,7 +52,7 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
   setExpensePaidBy,
   expenseSplitWith,
   setExpenseSplitWith,
-  trip,
+  trip: rawTrip,
   getUserName,
   expenseDescError,
   expenseAmountError,
@@ -61,6 +61,8 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
   onAddExpense,
   submitting = false,
 }) => {
+  const trip = { ...rawTrip, users: [...rawTrip.users].sort((first, second) => getUserName(first).localeCompare(getUserName(second))) };
+
   const handleSplitWithToggle = (email: string) => {
     if (expenseSplitWith.includes(email)) {
       setExpenseSplitWith(expenseSplitWith.filter(selectedEmail => selectedEmail !== email));
@@ -88,6 +90,7 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
           margin="dense"
           label="Amount"
           type="number"
+          inputProps={{ step: 1 }}
           fullWidth
           value={expenseAmount}
           onChange={(e) => setExpenseAmount(e.target.value)}

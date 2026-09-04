@@ -83,6 +83,9 @@ adminBroadcasts/{broadcastId}
 - Firestore realtime listeners are the main sync mechanism.
 - `DataCacheContext` warms common trip data.
 - Finance submit handlers use an in-progress ref and visible progress label.
+- Finance UI leads with extra-compact settlement lines for every suggested payment involving the logged-in user; detailed balances, controls, and history remain secondary.
+- Expenses in `FinancesTab` render directly from the real-time `expenses` prop from `TripDetails`; do not shadow it with a paginated fetch.
+- Finance count chips focus their matching Expenses or Payments section, expand it on compact screens, and briefly highlight it.
 - Cloud Functions maintain `totalAmount`, `expenseCount`, and `photoCount`.
 - Media thumbnails are stored under `trips/{tripId}/thumbnails`.
 - Video thumbnail version is `VIDEO_THUMBNAIL_VERSION = 2`.
@@ -94,6 +97,7 @@ adminBroadcasts/{broadcastId}
 ## Verification Notes
 
 - Run `npm.cmd run build` after frontend changes.
+- `npm.cmd run build` passed on 2026-08-21 after the Finance chip focus, real-time Expenses list, and compact settlement UI updates.
 - A successful build does not verify deployed Cloud Functions, SMTP, FCM, Firestore rules, Storage rules, Google Maps, or AdSense fill.
 - For video thumbnail rebuild failures, verify `downloadFile` is deployed and inspect proxy errors.
 - For deployment, verify dev target before prod target when possible.

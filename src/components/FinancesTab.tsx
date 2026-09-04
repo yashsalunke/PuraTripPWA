@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Typography,
   Card,
@@ -9,10 +9,13 @@ import {
   Grow,
   Avatar,
   IconButton,
-  CircularProgress,
   Stack,
   Chip,
   Collapse,
+  FormControl,
+  InputLabel,
+  MenuItem,
+  Select,
   useMediaQuery,
 } from '@mui/material';
 import {
@@ -32,8 +35,7 @@ import {
   ExpandMore as ExpandMoreIcon,
 } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
-import { collection, query, orderBy, limit, startAfter, getDocs, QueryDocumentSnapshot } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { auth } from '../firebase/config';
 
 interface Expense {
   id: string;
@@ -75,7 +77,7 @@ interface FinancesTabProps {
   onPaymentMenuOpen?: (event: React.MouseEvent<HTMLElement>, payment: Payment) => void;
 }
 
-const currency = (amount: number) => `Rs ${amount.toFixed(2)}`;
+const currency = (amount: number) => `Rs ${Math.round(amount)}`;
 type FinanceSection = 'balances' | 'settle' | 'payments' | 'expenses';
 
 const FinancesTab: React.FC<FinancesTabProps> = ({
@@ -94,11 +96,17 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
   const theme = useTheme();
   const isCompactScreen = useMediaQuery(theme.breakpoints.down('md'));
   const [openSections, setOpenSections] = useState<Record<FinanceSection, boolean>>({
-    balances: true,
-    settle: false,
+    balances: false,
+    settle: true,
     payments: false,
     expenses: false,
   });
+  const [highlightedSection, setHighlightedSection] = useState<FinanceSection | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [spenderFilter, setSpenderFilter] = useState('');
+  const [includedPersonFilter, setIncludedPersonFilter] = useState('');
+  const paymentsSectionRef = useRef<HTMLDivElement | null>(null);
+  const expensesSectionRef = useRef<HTMLDivElement | null>(null);
 
   const getCategoryIcon = (category: string) => {
     switch (category) {
@@ -111,58 +119,29 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
     }
   };
 
-  const EXPENSE_PAGE_SIZE = 25;
-  const [pagedExpenses, setPagedExpenses] = useState<Expense[]>(expenses || []);
-  const lastExpenseDocRef = useRef<QueryDocumentSnapshot | null>(null);
-  const [loadingExpenses, setLoadingExpenses] = useState(false);
-  const [hasMoreExpenses, setHasMoreExpenses] = useState(true);
-  const expensesSentinelRef = useRef<HTMLDivElement | null>(null);
-
-  const fetchExpensePage = useCallback(async (isFirst = false) => {
-    if (!trip?.id) return;
-    try {
-      setLoadingExpenses(true);
-      const q = isFirst
-        ? query(collection(db, 'trips', trip.id, 'expenses'), orderBy('timestamp', 'desc'), limit(EXPENSE_PAGE_SIZE))
-        : (lastExpenseDocRef.current
-            ? query(collection(db, 'trips', trip.id, 'expenses'), orderBy('timestamp', 'desc'), startAfter(lastExpenseDocRef.current), limit(EXPENSE_PAGE_SIZE))
-            : query(collection(db, 'trips', trip.id, 'expenses'), orderBy('timestamp', 'desc'), limit(EXPENSE_PAGE_SIZE)));
-
-      const snap = await getDocs(q);
-      const docs: Expense[] = [];
-      snap.forEach((d) => docs.push({ ...(d.data() as Expense), id: d.id }));
-
-      if (isFirst) setPagedExpenses(docs); else setPagedExpenses((prev) => [...prev, ...docs]);
-      lastExpenseDocRef.current = snap.docs[snap.docs.length - 1] || null;
-      setHasMoreExpenses(snap.docs.length === EXPENSE_PAGE_SIZE);
-    } catch (err) {
-      console.error('Failed to fetch expense page', err);
-    } finally {
-      setLoadingExpenses(false);
-    }
-  }, [trip?.id]);
-
-  useEffect(() => {
-    setPagedExpenses([]);
-    lastExpenseDocRef.current = null;
-    setHasMoreExpenses(true);
-    fetchExpensePage(true);
-  }, [trip?.id, fetchExpensePage]);
-
-  useEffect(() => {
-    if (!expensesSentinelRef.current) return;
-    const obs = new IntersectionObserver((entries) => {
-      const e = entries[0];
-      if (e.isIntersecting && hasMoreExpenses && !loadingExpenses) {
-        fetchExpensePage(false);
-      }
-    });
-    obs.observe(expensesSentinelRef.current);
-    return () => obs.disconnect();
-  }, [hasMoreExpenses, loadingExpenses, fetchExpensePage]);
-
   const balances = calculateBalances();
   const suggestions = calculateSettlementSuggestions();
+  const expenseCategories = Array.from(new Set(expenses.map((expense) => expense.category || 'Other'))).sort();
+  const sortedUsers = [...trip.users].sort((first, second) => getUserName(first).localeCompare(getUserName(second)));
+  const filteredExpenses = expenses.filter((expense) => {
+    const includedPeople = expense.splitWith?.length ? expense.splitWith : trip.users;
+    return (!categoryFilter || (expense.category || 'Other') === categoryFilter)
+      && (!spenderFilter || expense.paidBy === spenderFilter)
+      && (!includedPersonFilter || includedPeople.includes(includedPersonFilter));
+  });
+  const currentUserEmail = auth.currentUser?.email || '';
+  const mySettlements = suggestions.filter((suggestion) => suggestion.from === currentUserEmail || suggestion.to === currentUserEmail);
+  const mySettlement = mySettlements[0];
+  const myBalance = balances[currentUserEmail] || 0;
+  const settlementTitle = mySettlement
+    ? mySettlement.from === currentUserEmail
+      ? `You owe ${currency(mySettlement.amount)} to ${getUserName(mySettlement.to)}`
+      : `You get ${currency(mySettlement.amount)} from ${getUserName(mySettlement.from)}`
+    : myBalance < -0.01
+      ? `You owe ${currency(Math.abs(myBalance))}`
+      : myBalance > 0.01
+        ? `You are owed ${currency(myBalance)}`
+        : 'All settled';
   const sectionPanelSx = {
     p: { xs: 1, md: 2 },
     border: 1,
@@ -175,6 +154,16 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
   const toggleSection = (section: FinanceSection) => {
     if (!isCompactScreen) return;
     setOpenSections((prev) => ({ ...prev, [section]: !prev[section] }));
+  };
+
+  const focusSection = (section: 'payments' | 'expenses') => {
+    setOpenSections((prev) => ({ ...prev, [section]: true }));
+    setHighlightedSection(section);
+    window.setTimeout(() => {
+      const target = section === 'payments' ? paymentsSectionRef.current : expensesSectionRef.current;
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 0);
+    window.setTimeout(() => setHighlightedSection((current) => current === section ? null : current), 1600);
   };
 
   const SectionHeader = ({
@@ -247,26 +236,57 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
           </Typography>
           <Typography variant="h5">Trip Finances</Typography>
         </Box>
-        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" justifyContent={{ xs: 'stretch', sm: 'flex-end' }} sx={{ width: { xs: '100%', sm: 'auto' }, '& .MuiButton-root': { flex: { xs: '1 1 calc(50% - 8px)', sm: '0 0 auto' } }, '& .MuiChip-root': { flex: { xs: '1 1 calc(50% - 8px)', sm: '0 0 auto' }, justifyContent: 'center' } }}>
-          {onOpenAddExpense && (
-            <Button variant="contained" size="large" startIcon={<AddIcon />} onClick={onOpenAddExpense}>
-              Add Expense
-            </Button>
+      </Stack>
+
+      <Card sx={{ mb: 1.25, color: 'primary.contrastText', background: 'linear-gradient(135deg, #102a43 0%, #176b87 100%)' }}>
+        <CardContent sx={{ py: 0.75, px: { xs: 1, md: 1.5 }, '&:last-child': { pb: 0.75 } }}>
+          {mySettlements.length > 0 ? (
+            <Stack spacing={0.5}>
+              {mySettlements.map((settlement) => {
+                const isPaying = settlement.from === currentUserEmail;
+                const text = isPaying
+                  ? `You owe ${currency(settlement.amount)} to ${getUserName(settlement.to)}`
+                  : `You get ${currency(settlement.amount)} from ${getUserName(settlement.from)}`;
+
+                return (
+                  <Stack key={`${settlement.from}-${settlement.to}-${settlement.amount}`} direction="row" spacing={0.75} alignItems="center" justifyContent="space-between">
+                    <Typography variant="body2" sx={{ fontWeight: 700, lineHeight: 1.2 }}>{text}</Typography>
+                    <Button variant="contained" color="secondary" size="small" onClick={() => onSettlementClick?.(settlement.from, settlement.to, settlement.amount)} sx={{ minWidth: 92, px: 1, fontWeight: 800, whiteSpace: 'nowrap' }}>
+                      Settle up
+                    </Button>
+                  </Stack>
+                );
+              })}
+            </Stack>
+          ) : (
+            <Stack direction="row" spacing={0.75} alignItems="center" justifyContent="space-between">
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>{settlementTitle}</Typography>
+              <Button variant="outlined" color="inherit" size="small" onClick={onOpenAddExpense} sx={{ minWidth: 92, px: 1, borderColor: 'rgba(255,255,255,0.55)', color: 'inherit', whiteSpace: 'nowrap' }}>
+                Add expense
+              </Button>
+            </Stack>
           )}
-          {onOpenAddPayment && (
-            <Button variant="outlined" size="large" startIcon={<PaymentIcon />} onClick={onOpenAddPayment}>
-              Add Payment
-            </Button>
-          )}
-          
-          <Chip sx={{alignSelf: 'center'}} icon={<ReceiptLong />} label={`${expenses.length} expenses`} variant="outlined" />
-          <Chip sx={{alignSelf: 'center'}} icon={<PaymentIcon />} label={`${payments.length} payments`} variant="outlined" />
-        </Stack>
+        </CardContent>
+      </Card>
+
+      <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" justifyContent={{ xs: 'stretch', sm: 'flex-end' }} sx={{ mb: { xs: 2.25, md: 3 }, width: '100%', '& .MuiButton-root': { flex: { xs: '1 1 calc(50% - 8px)', sm: '0 0 auto' } }, '& .MuiChip-root': { flex: { xs: '1 1 calc(50% - 8px)', sm: '0 0 auto' }, justifyContent: 'center' } }}>
+        {onOpenAddExpense && (
+          <Button variant="contained" size="large" startIcon={<AddIcon />} onClick={onOpenAddExpense}>
+            Add Expense
+          </Button>
+        )}
+        {onOpenAddPayment && (
+          <Button variant="outlined" size="large" startIcon={<PaymentIcon />} onClick={onOpenAddPayment}>
+            Add Payment
+          </Button>
+        )}
+        <Chip icon={<ReceiptLong />} label={`${expenses.length} expenses`} variant="outlined" onClick={() => focusSection('expenses')} clickable aria-label="Show expenses" />
+        <Chip icon={<PaymentIcon />} label={`${payments.length} payments`} variant="outlined" onClick={() => focusSection('payments')} clickable aria-label="Show payments" />
       </Stack>
 
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: { xs: 2.25, md: 3 } }}>
         <Stack spacing={{ xs: 2.25, md: 3 }}>
-          <Box sx={sectionPanelSx}>
+          <Box ref={paymentsSectionRef} sx={{ ...sectionPanelSx, transition: 'background-color 180ms ease, box-shadow 180ms ease', ...(highlightedSection === 'payments' && { bgcolor: 'action.selected', boxShadow: 3 }) }}>
             <SectionHeader section="balances" title="Current Balances" summary={`${Object.keys(balances).length} member balances`} />
             <Collapse in={isSectionOpen('balances')} timeout="auto" unmountOnExit={false}>
               <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' }, gap: 2 }}>
@@ -294,9 +314,9 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
           </Box>
 
           <Box sx={sectionPanelSx}>
-            <SectionHeader section="settle" title="How to Settle Up" summary={suggestions.length ? `${suggestions.length} suggested payments` : 'Everyone is even'} />
+            <SectionHeader section="settle" title="How to Settle Up" summary={mySettlements.length ? `${mySettlements.length} suggested payments for you` : 'You are settled'} />
             <Collapse in={isSectionOpen('settle')} timeout="auto" unmountOnExit={false}>
-              {suggestions.length === 0 ? (
+              {mySettlements.length === 0 ? (
                 <Grow in>
                   <Paper elevation={0} sx={{ p: { xs: 3, md: 4 }, textAlign: 'center', borderRadius: 2, bgcolor: 'background.paper', border: 1, borderColor: 'divider' }}>
                     <AttachMoney sx={{ fontSize: 48, color: 'text.secondary', mb: 2 }} />
@@ -307,7 +327,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                 </Grow>
               ) : (
                 <Stack spacing={2}>
-                  {suggestions.map((suggestion, index) => (
+                  {mySettlements.map((suggestion, index) => (
                     <Grow in style={{ transformOrigin: '0 0 0' }} timeout={300 + index * 100} key={`${suggestion.from}-${suggestion.to}-${suggestion.amount}`}>
                       <Card>
                         <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
@@ -392,27 +412,47 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
           </Box>
         </Stack>
 
-        <Box sx={sectionPanelSx}>
-          <SectionHeader section="expenses" title="Expenses" summary={`${pagedExpenses.length || expenses.length} expenses tracked`} />
-          <Collapse in={isSectionOpen('expenses')} timeout="auto" unmountOnExit={false}>
-            {pagedExpenses.length === 0 ? (
-              loadingExpenses ? (
-                <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: 180 }}>
-                  <CircularProgress />
-                </Box>
-              ) : (
-                <Grow in>
-                  <Paper elevation={0} sx={{ p: { xs: 3, md: 4 }, textAlign: 'center', borderRadius: 2, bgcolor: 'background.paper', border: 1, borderColor: 'divider' }}>
-                    <ReceiptLong sx={{ fontSize: 48, color: 'text.secondary', mb: 2 }} />
-                    <Typography variant="h6" color="text.secondary">No expenses added yet</Typography>
-                    <Typography variant="body2" color="text.secondary">Use the add button to start tracking trip costs.</Typography>
-                  </Paper>
-                </Grow>
-              )
+        <Box ref={expensesSectionRef} sx={{ ...sectionPanelSx, transition: 'background-color 180ms ease, box-shadow 180ms ease', ...(highlightedSection === 'expenses' && { bgcolor: 'action.selected', boxShadow: 3 }) }}>
+            <SectionHeader section="expenses" title="Expenses" summary={`${filteredExpenses.length} of ${expenses.length} expenses shown`} />
+            <Collapse in={isSectionOpen('expenses')} timeout="auto" unmountOnExit={false}>
+            {expenses.length === 0 ? (
+              <Grow in>
+                <Paper elevation={0} sx={{ p: { xs: 3, md: 4 }, textAlign: 'center', borderRadius: 2, bgcolor: 'background.paper', border: 1, borderColor: 'divider' }}>
+                  <ReceiptLong sx={{ fontSize: 48, color: 'text.secondary', mb: 2 }} />
+                  <Typography variant="h6" color="text.secondary">No expenses added yet</Typography>
+                  <Typography variant="body2" color="text.secondary">Use the add button to start tracking trip costs.</Typography>
+                </Paper>
+              </Grow>
             ) : (
               <>
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))' }, gap: 1, mb: 2 }}>
+                  <FormControl size="small" fullWidth>
+                    <InputLabel id="expense-category-filter-label">Category</InputLabel>
+                    <Select labelId="expense-category-filter-label" label="Category" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
+                      <MenuItem value="">All categories</MenuItem>
+                      {expenseCategories.map((category) => <MenuItem key={category} value={category}>{category}</MenuItem>)}
+                    </Select>
+                  </FormControl>
+                  <FormControl size="small" fullWidth>
+                    <InputLabel id="expense-spender-filter-label">Spender</InputLabel>
+                    <Select labelId="expense-spender-filter-label" label="Spender" value={spenderFilter} onChange={(event) => setSpenderFilter(event.target.value)}>
+                      <MenuItem value="">All spenders</MenuItem>
+                      {sortedUsers.map((email) => <MenuItem key={email} value={email}>{getUserName(email)}</MenuItem>)}
+                    </Select>
+                  </FormControl>
+                  <FormControl size="small" fullWidth>
+                    <InputLabel id="expense-included-filter-label">Person included</InputLabel>
+                    <Select labelId="expense-included-filter-label" label="Person included" value={includedPersonFilter} onChange={(event) => setIncludedPersonFilter(event.target.value)}>
+                      <MenuItem value="">Everyone</MenuItem>
+                      {sortedUsers.map((email) => <MenuItem key={email} value={email}>{getUserName(email)}</MenuItem>)}
+                    </Select>
+                  </FormControl>
+                </Box>
+                {filteredExpenses.length === 0 ? (
+                  <Typography color="text.secondary" sx={{ py: 2, textAlign: 'center' }}>No expenses match these filters.</Typography>
+                ) : (
                 <Stack spacing={2}>
-                  {pagedExpenses.map((expense) => (
+                  {filteredExpenses.map((expense) => (
                     <Grow in key={expense.id}>
                       <Card sx={{ transition: 'transform 160ms ease, box-shadow 160ms ease', '&:hover': { transform: { sm: 'translateY(-2px)' } } }}>
                         <CardContent sx={{ p: { xs: 2, md: 2.5 }, display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'stretch', sm: 'center' }, justifyContent: 'space-between', gap: { xs: 1.5, md: 2 } }}>
@@ -446,18 +486,8 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                     </Grow>
                   ))}
                 </Stack>
+                )}
 
-                <div ref={expensesSentinelRef} style={{ height: 1 }} />
-                {loadingExpenses && (
-                  <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2 }}>
-                    <CircularProgress size={20} />
-                  </Box>
-                )}
-                {!loadingExpenses && hasMoreExpenses && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 2, textAlign: 'center' }}>
-                    Scroll to load more expenses
-                  </Typography>
-                )}
               </>
             )}
           </Collapse>

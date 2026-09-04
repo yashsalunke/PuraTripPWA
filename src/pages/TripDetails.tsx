@@ -168,6 +168,7 @@ const TripDetails: React.FC = () => {
   const getUserName = (email: string) => users[email]?.name || email;
   const getUserLabel = (email: string) => formatUserNameEmail(email, getUserName);
   const validateEmail = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const formatRupeeAmount = (amount: number): string => `₹${Math.round(amount).toLocaleString('en-IN')}`;
   const tripSections = [
     { label: 'Finances', shortLabel: 'Money', slug: 'finances', icon: <AttachMoneyIcon />, value: 0 },
     { label: 'Media', shortLabel: 'Media', slug: 'media', icon: <PermMediaIcon />, value: 1 },
@@ -256,7 +257,7 @@ const TripDetails: React.FC = () => {
         }
 
         // load limited recent expenses/photos/documents/payments to render quickly (page-size)
-        const expSnap = await getDocs(query(collection(db, 'trips', tripId, 'expenses'), orderBy('timestamp', 'desc'), limit(25)));
+        const expSnap = await getDocs(query(collection(db, 'trips', tripId, 'expenses'), orderBy('timestamp', 'desc')));
         const expensesData: Expense[] = [];
         expSnap.forEach((d) => expensesData.push({ ...(d.data() as Expense), id: d.id }));
         if (expensesData.length) setExpenses(expensesData);
@@ -659,7 +660,7 @@ const TripDetails: React.FC = () => {
         recipients,
         'payment_deleted',
         'Payment Deleted',
-        `${getUserLabel(payment.fromUser)} deleted a payment of $${payment.amount.toFixed(2)}`
+        `${getUserLabel(payment.fromUser)} deleted a payment of ${formatRupeeAmount(payment.amount)}`
       );
     }
 
@@ -959,7 +960,7 @@ const TripDetails: React.FC = () => {
     if (financeSubmitInProgressRef.current) return;
     financeSubmitInProgressRef.current = true;
 
-    const amount = parseFloat(expenseAmount);
+    const amount = Math.round(parseFloat(expenseAmount));
     const recipients = getUniqueTripUsers([expensePaidBy, ...expenseSplitWith]);
     const wasEditingExpense = Boolean(editingExpense);
     setFinanceProgressLabel(wasEditingExpense ? 'Saving expense...' : 'Adding expense...');
@@ -981,7 +982,7 @@ const TripDetails: React.FC = () => {
           recipients,
           'expense_updated',
           'Expense Updated',
-          `${getUserLabel(expensePaidBy)} updated expense: ${expenseDesc} ($${amount.toFixed(2)})`
+          `${getUserLabel(expensePaidBy)} updated expense: ${expenseDesc} (${formatRupeeAmount(amount)})`
         );
       } else {
         // Add new
@@ -999,7 +1000,7 @@ const TripDetails: React.FC = () => {
           recipients,
           'expense_added',
           'New Expense Added',
-          `${getUserLabel(expensePaidBy)} added expense: ${expenseDesc} ($${amount.toFixed(2)})`
+          `${getUserLabel(expensePaidBy)} added expense: ${expenseDesc} (${formatRupeeAmount(amount)})`
         );
       }
 
@@ -1044,7 +1045,7 @@ const TripDetails: React.FC = () => {
       recipients,
       'expense_deleted',
       'Expense Deleted',
-      `${getUserLabel(expense.paidBy)} deleted expense: ${expense.description} ($${expense.amount.toFixed(2)})`
+      `${getUserLabel(expense.paidBy)} deleted expense: ${expense.description} (${formatRupeeAmount(expense.amount)})`
     );
 
     // Update counts (handled by Cloud Function)
@@ -1062,7 +1063,7 @@ const TripDetails: React.FC = () => {
     if (financeSubmitInProgressRef.current) return;
     financeSubmitInProgressRef.current = true;
 
-    const amount = parseFloat(paymentAmount);
+    const amount = Math.round(parseFloat(paymentAmount));
     const recipients = getUniqueTripUsers([paymentFromUser, paymentToUser]);
     const wasEditingPayment = Boolean(editingPayment);
     setFinanceProgressLabel(wasEditingPayment ? 'Saving payment...' : 'Adding payment...');
@@ -1083,7 +1084,7 @@ const TripDetails: React.FC = () => {
           recipients,
           'payment_updated',
           'Payment Updated',
-          `${getUserLabel(paymentFromUser)} updated a payment: $${amount.toFixed(2)}`
+          `${getUserLabel(paymentFromUser)} updated a payment: ${formatRupeeAmount(amount)}`
         );
       } else {
         await addDoc(collection(db, 'trips', tripId, 'payments'), {
@@ -1098,7 +1099,7 @@ const TripDetails: React.FC = () => {
           recipients,
           'payment_added',
           'Payment Added',
-          `${getUserLabel(paymentFromUser)} paid ${getUserLabel(paymentToUser)} $${amount.toFixed(2)}`
+          `${getUserLabel(paymentFromUser)} paid ${getUserLabel(paymentToUser)} ${formatRupeeAmount(amount)}`
         );
       }
 

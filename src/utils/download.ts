@@ -1,3 +1,5 @@
+import { functionsBaseUrl } from '../firebase/config';
+
 export async function downloadUrl(url: string, filename: string) {
   // Robust download helper:
   // 1) Try to fetch the URL and ensure it returns a binary (not HTML).
@@ -93,7 +95,7 @@ export async function downloadUrl(url: string, filename: string) {
 
     const headers = await getAuthHeaders();
     const relativeUrl = `/download?${params.toString()}`;
-    const projectFunctionUrl = `https://us-central1-pura-trip-firebase.cloudfunctions.net/downloadFile?${params.toString()}`;
+    const projectFunctionUrl = `${functionsBaseUrl}/downloadFile?${params.toString()}`;
     const urls = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
       ? [projectFunctionUrl, relativeUrl]
       : [relativeUrl, projectFunctionUrl];

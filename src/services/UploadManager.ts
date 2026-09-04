@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable no-empty */
-import { storage, db } from '../firebase/config';
+import { storage, db, functionsBaseUrl } from '../firebase/config';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { addDoc, collection, Timestamp, getDoc, doc, updateDoc } from 'firebase/firestore';
 import { createNotification } from '../utils/notificationManager';
@@ -251,7 +251,7 @@ const fetchOriginalMediaBlob = async (tripId: string, media: ExistingMedia): Pro
     });
     const headers = await getAuthHeaders();
     const relativeUrl = `/download?${params.toString()}`;
-    const projectFunctionUrl = `https://us-central1-pura-trip-firebase.cloudfunctions.net/downloadFile?${params.toString()}`;
+    const projectFunctionUrl = `${functionsBaseUrl}/downloadFile?${params.toString()}`;
     const urls = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
       ? [projectFunctionUrl, relativeUrl]
       : [relativeUrl, projectFunctionUrl];

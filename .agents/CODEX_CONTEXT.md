@@ -1,7 +1,20 @@
 # Codex Context
 
 ## Current Task
-- Copy recent code changes from `C:\Users\yash3\OneDrive\Documents\PuraTripPWADev` into `C:\Users\yash3\OneDrive\Documents\PuraTripPWA`.
+- Repair Firebase Cloud Messaging in `C:\Users\yash3\OneDrive\Documents\PuraTripPWA`.
+
+## FCM Repair (2026-09-04)
+- Replaced the unused notification placeholder with signed-in token registration, a user-initiated permission prompt, Firestore token persistence, and foreground toasts.
+- Switched Vite PWA to one inject-manifest worker (`src/firebase-messaging-sw.ts`) so Workbox and FCM background handling share the root scope.
+- Functions use `sendEachForMulticast`, log delivery failures, and remove invalid FCM tokens.
+- No deployment performed; build and live push delivery still need verification after a deployment.
+- 2026-09-04: Moved Firebase browser configuration, FCM VAPID key, and Cloud Functions base URL from frontend source into local `.env`; `.env.example` now documents every required key. Keep `.firebaserc` static for CLI project/Hosting target selection.
+- 2026-09-04: `npm run deploy` completed production Hosting and Cloud Functions successfully. Hosting serves the FCM worker; live push delivery still needs a browser/device test with two accounts.
+- 2026-09-04: Fixed duplicate background pushes by making FCM payloads data-only; only the service worker calls `showNotification`. Local validation is pending; do not deploy without fresh explicit approval.
+- 2026-09-04: Production Hosting and Cloud Functions for the duplicate-push fix completed successfully. Verify one transaction produces one push.
+- 2026-09-04: Replaced the Android notification badge with `public/notification-badge.png`, a 96x96 transparent monochrome paper-plane matching the PuraTrip mark. SVG was removed because Android/Chrome status-bar rendering was incorrect.
+- 2026-09-04: Deployed the PNG notification badge to production Hosting; live badge and worker requests returned 200 and the worker references the PNG.
+- 2026-09-04: Updated all expense/payment notification amounts to `₹`, whole rupees, and Indian digit grouping across `TripDetails.tsx` and push Functions. Build, Function syntax, and diff validation passed; not deployed.
 
 ## Notes
 - Target repo started clean.

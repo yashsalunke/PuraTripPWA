@@ -1,0 +1,46 @@
+/// <reference lib="webworker" />
+import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
+
+declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: Array<unknown> };
+declare const firebase: {
+  initializeApp: (config: Record<string, string>) => void;
+  messaging: () => { onBackgroundMessage: (listener: (payload: any) => void) => void };
+};
+
+self.skipWaiting();
+precacheAndRoute(self.__WB_MANIFEST);
+cleanupOutdatedCaches();
+
+importScripts('https://www.gstatic.com/firebasejs/12.9.0/firebase-app-compat.js');
+importScripts('https://www.gstatic.com/firebasejs/12.9.0/firebase-messaging-compat.js');
+
+firebase.initializeApp({
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+});
+
+firebase.messaging().onBackgroundMessage((payload) => {
+  const data = payload.data || {};
+  self.registration.showNotification(data.title || 'PuraTrip', {
+    body: data.body || 'New trip activity',
+    icon: '/ic_launcher.webp',
+    badge: '/notification-badge.png',
+    data,
+    tag: data.type || 'general',
+  });
+});
+
+self.addEventListener('notificationclick', (event: NotificationEvent) => {
+  event.notification.close();
+  const tripId = event.notification.data?.tripId;
+  const targetUrl = new URL(tripId ? `/trip/${tripId}` : '/', self.location.origin).href;
+
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+    const client = windowClients.find((item) => 'focus' in item);
+    return client ? client.focus() : self.clients.openWindow(targetUrl);
+  }));
+});

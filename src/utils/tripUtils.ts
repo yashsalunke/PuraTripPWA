@@ -71,7 +71,7 @@ export const calculateSettlementSuggestions = (expenses: Expense[], payments: Pa
       suggestions.push({
         from: debtor.email,
         to: creditor.email,
-        amount: Math.round(settlementAmount * 100) / 100 // Round to 2 decimal places
+        amount: Math.round(settlementAmount)
       });
     }
 

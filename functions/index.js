@@ -291,7 +291,7 @@ async function sendNotificationEmail(userEmail, title, message, data = {}) {
 
 // Helper function to send notification to users
 async function sendNotificationToUsers(userEmails, title, body, data = {}) {
-  const tokens = [];
+  const tokenOwners = new Map();
 
   for (const email of userEmails) {
     // Find user by email and get their FCM token
@@ -303,26 +303,33 @@ async function sendNotificationToUsers(userEmails, title, body, data = {}) {
     usersSnapshot.forEach(doc => {
       const userData = doc.data();
       if (userData.fcmToken && userData.notificationsEnabled !== false) {
-        tokens.push(userData.fcmToken);
+        tokenOwners.set(userData.fcmToken, doc.ref);
       }
     });
   }
 
+  const tokens = [...tokenOwners.keys()];
   if (tokens.length > 0) {
     const message = {
-      notification: {
-        title: title,
-        body: body,
-      },
-      data: data,
+      // Data-only FCM keeps the service worker as the sole notification renderer.
+      // A `notification` payload is also rendered by FCM in the background,
+      // which created duplicate browser notifications.
+      data: Object.fromEntries(Object.entries({ ...data, title, body }).map(([key, value]) => [key, String(value)])),
       tokens: tokens,
     };
 
     try {
-      const response = await admin.messaging().sendMulticast(message);
+      const response = await admin.messaging().sendEachForMulticast(message);
+      const staleTokenUpdates = response.responses.flatMap((result, index) => {
+        const code = result.error && result.error.code;
+        return code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token'
+          ? [tokenOwners.get(tokens[index]).delete()]
+          : [];
+      });
+      await Promise.all(staleTokenUpdates);
       return response;
     } catch (error) {
-      // Error sending notifications
+      console.error('Failed to send FCM notifications', error);
     }
   } else {
     // No FCM tokens found
@@ -390,6 +397,11 @@ async function sendBroadcastEmail(userEmail, subject, htmlBody) {
 
 function uniqueEmails(emails) {
   return Array.from(new Set((emails || []).filter(Boolean)));
+}
+
+function formatRupeeAmount(amount) {
+  const value = Number(amount);
+  return `₹${Number.isFinite(value) ? Math.round(value).toLocaleString('en-IN') : '0'}`;
 }
 
 async function getUserLabel(email) {
@@ -588,7 +600,7 @@ exports.notifyExpenseAdded = functions.firestore
 
     const labels = await getUserLabels(involvedUsers);
     const title = 'New Expense Added';
-    const body = `${labels[expenseData.paidBy] || expenseData.paidBy} added a $${expenseData.amount} expense: ${expenseData.description}`;
+    const body = `${labels[expenseData.paidBy] || expenseData.paidBy} added a ${formatRupeeAmount(expenseData.amount)} expense: ${expenseData.description}`;
 
     await sendNotificationToUsers(notifyUsers, title, body, {
       type: 'expense_added',
@@ -622,7 +634,7 @@ exports.notifyExpenseUpdated = functions.firestore
 
     const labels = await getUserLabels(involvedUsers);
     const title = 'Expense Updated';
-    const body = `${labels[newData.paidBy] || newData.paidBy} updated expense: ${newData.description} ($${newData.amount})`;
+    const body = `${labels[newData.paidBy] || newData.paidBy} updated expense: ${newData.description} (${formatRupeeAmount(newData.amount)})`;
 
     await sendNotificationToUsers(notifyUsers, title, body, {
       type: 'expense_updated',
@@ -767,7 +779,7 @@ exports.notifyPaymentMade = functions.firestore
     const notifyUsers = uniqueEmails([paymentData.fromUser, paymentData.toUser]);
     const labels = await getUserLabels(notifyUsers);
     const title = 'Debt Settled';
-    const body = `${labels[paymentData.fromUser] || paymentData.fromUser} paid ${labels[paymentData.toUser] || paymentData.toUser} $${paymentData.amount}`;
+    const body = `${labels[paymentData.fromUser] || paymentData.fromUser} paid ${labels[paymentData.toUser] || paymentData.toUser} ${formatRupeeAmount(paymentData.amount)}`;
 
     await sendNotificationToUsers(notifyUsers, title, body, {
       type: 'debt_settled',

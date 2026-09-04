@@ -269,7 +269,7 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
           <Box sx={{ flex: 1 }}>
             <Typography variant="h6" sx={{ mb: 2, color: 'error.main', display: 'flex', alignItems: 'center' }}>
               <OwesIcon sx={{ mr: 1 }} />
-              You Owe (₹{displayTotalOwes.toFixed(2)})
+              You Owe (₹{Math.round(displayTotalOwes)})
             </Typography>
             {displayOweList.length === 0 ? (
               <Typography variant="body2" color="text.secondary">
@@ -291,7 +291,7 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
                       </Box>
                     </Box>
                     <Typography variant="body1" sx={{ color: 'error.main', fontWeight: 'bold' }}>
-                      ₹{amount.toFixed(2)}
+                      ₹{Math.round(amount)}
                     </Typography>
                   </Box>
                 ))}
@@ -305,7 +305,7 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
           <Box sx={{ flex: 1 }}>
             <Typography variant="h6" sx={{ mb: 2, color: 'success.main', display: 'flex', alignItems: 'center' }}>
               <OwedIcon sx={{ mr: 1 }} />
-              You Are Owed (₹{displayTotalOwed.toFixed(2)})
+              You Are Owed (₹{Math.round(displayTotalOwed)})
             </Typography>
             {displayOwedList.length === 0 ? (
               <Typography variant="body2" color="text.secondary">
@@ -327,7 +327,7 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
                       </Box>
                     </Box>
                     <Typography variant="body1" sx={{ color: 'success.main', fontWeight: 'bold' }}>
-                      ₹{amount.toFixed(2)}
+                      ₹{Math.round(amount)}
                     </Typography>
                   </Box>
                 ))}
@@ -340,7 +340,7 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
           <Divider sx={{ my: 2 }} />
           <Box sx={{ textAlign: 'center' }}>
             <Typography variant="h6" sx={{ color: totalOwed - totalOwes >= 0 ? 'success.main' : 'error.main' }}>
-              Net Balance: {totalOwed - totalOwes >= 0 ? '+' : ''}₹{(totalOwed - totalOwes).toFixed(2)}
+              Net Balance: {totalOwed - totalOwes >= 0 ? '+' : ''}₹{Math.round(totalOwed - totalOwes)}
             </Typography>
             <Typography variant="body2" color="text.secondary">
               {totalOwed - totalOwes >= 0 ? 'You are owed more than you owe' : 'You owe more than you are owed'}

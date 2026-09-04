@@ -18,6 +18,7 @@ interface Expense {
   amount: number;
   paidBy: string;
   splitWith?: string[];
+  category?: string;
 }
 
 interface Payment {
@@ -27,7 +28,7 @@ interface Payment {
   amount: number;
 }
 
-const currency = (amount: number) => `Rs ${amount.toFixed(2)}`;
+const currency = (amount: number) => `Rs ${Math.round(amount)}`;
 
 const Bar = ({ value, max, color = 'primary.main' }: { value: number; max: number; color?: string }) => (
   <Box sx={{ height: 10, bgcolor: 'action.hover', borderRadius: 1, overflow: 'hidden', minWidth: 96 }}>
@@ -82,12 +83,35 @@ const TripAnalytics: React.FC = () => {
       acc[email] = expenses.filter((expense) => expense.paidBy === email).reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
       return acc;
     }, {});
+    const expensesByPerson = trip.users.reduce<Record<string, Expense[]>>((acc, email) => {
+      acc[email] = expenses.filter((expense) => expense.paidBy === email);
+      return acc;
+    }, {});
+    const sharePerPerson = trip.users.reduce<Record<string, number>>((acc, email) => {
+      acc[email] = 0;
+      return acc;
+    }, {});
+    expenses.forEach((expense) => {
+      const includedPeople = expense.splitWith?.length ? expense.splitWith : trip.users;
+      const share = Number(expense.amount || 0) / includedPeople.length;
+      includedPeople.forEach((email) => {
+        if (email in sharePerPerson) sharePerPerson[email] += share;
+      });
+    });
     const balances = calculateBalances(expenses, payments, trip);
     const settlements = calculateSettlementSuggestions(expenses, payments, trip);
+    const categorySpend = expenses.reduce<Record<string, number>>((acc, expense) => {
+      const category = expense.category || 'Other';
+      acc[category] = (acc[category] || 0) + Number(expense.amount || 0);
+      return acc;
+    }, {});
+    const totalExpense = expenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
     const maxContribution = Math.max(1, ...Object.values(contribution));
     const maxBalance = Math.max(1, ...Object.values(balances).map((value) => Math.abs(value)));
+    const maxCategorySpend = Math.max(1, ...Object.values(categorySpend));
+    const maxShare = Math.max(1, ...Object.values(sharePerPerson));
 
-    return { contribution, balances, settlements, maxContribution, maxBalance };
+    return { contribution, expensesByPerson, sharePerPerson, balances, settlements, categorySpend, totalExpense, maxContribution, maxBalance, maxCategorySpend, maxShare };
   }, [expenses, payments, trip]);
 
   const getUserName = (email: string) => users[email]?.name || email;
@@ -135,6 +159,78 @@ const TripAnalytics: React.FC = () => {
                     <Typography sx={{ width: { sm: 120 }, textAlign: { sm: 'right' } }}>{currency(analytics.contribution[email] || 0)}</Typography>
                   </Stack>
                 ))}
+              </Stack>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent>
+              <Typography variant="h6" sx={{ mb: 2 }}>Category-wise Spend</Typography>
+              {Object.keys(analytics.categorySpend).length === 0 ? (
+                <Typography color="text.secondary">No expenses added yet.</Typography>
+              ) : (
+                <Stack spacing={1.5}>
+                  {Object.entries(analytics.categorySpend)
+                    .sort(([, first], [, second]) => second - first)
+                    .map(([category, amount]) => (
+                      <Stack key={category} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'center' }}>
+                        <Typography sx={{ width: { sm: 160 }, fontWeight: 700 }}>{category}</Typography>
+                        <Box sx={{ flex: 1 }}><Bar value={amount} max={analytics.maxCategorySpend} color="secondary.main" /></Box>
+                        <Typography sx={{ width: { sm: 160 }, textAlign: { sm: 'right' }, fontWeight: 800 }}>
+                          {currency(amount)} ({Math.round((amount / analytics.totalExpense) * 100)}%)
+                        </Typography>
+                      </Stack>
+                    ))}
+                </Stack>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent>
+              <Typography variant="h6" sx={{ mb: 2 }}>Per-person Share</Typography>
+              <Stack spacing={1.5}>
+                {trip.users.map((email) => (
+                  <Stack key={email} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'center' }}>
+                    <Typography sx={{ width: { sm: 220 }, fontWeight: 700, wordBreak: 'break-word' }}>{getUserName(email)}</Typography>
+                    <Box sx={{ flex: 1 }}><Bar value={analytics.sharePerPerson[email] || 0} max={analytics.maxShare} color="info.main" /></Box>
+                    <Typography sx={{ width: { sm: 120 }, textAlign: { sm: 'right' }, fontWeight: 800 }}>{currency(analytics.sharePerPerson[email] || 0)}</Typography>
+                  </Stack>
+                ))}
+              </Stack>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent>
+              <Typography variant="h6" sx={{ mb: 2 }}>Expenses Per Person</Typography>
+              <Stack spacing={2}>
+                {trip.users.map((email) => {
+                  const personExpenses = analytics.expensesByPerson[email] || [];
+                  const total = analytics.contribution[email] || 0;
+                  return (
+                    <Box key={email} sx={{ border: 1, borderColor: 'divider', borderRadius: 1.5, p: 1.5 }}>
+                      <Stack direction="row" justifyContent="space-between" spacing={1} alignItems="center" sx={{ mb: personExpenses.length ? 1 : 0 }}>
+                        <Typography sx={{ fontWeight: 800, wordBreak: 'break-word' }}>{getUserName(email)}</Typography>
+                        <Typography sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>{currency(total)}</Typography>
+                      </Stack>
+                      {personExpenses.length === 0 ? (
+                        <Typography variant="body2" color="text.secondary">No expenses paid.</Typography>
+                      ) : (
+                        <Stack spacing={0.75}>
+                          {personExpenses.map((expense) => (
+                            <Stack key={expense.id} direction="row" justifyContent="space-between" spacing={1} alignItems="baseline">
+                              <Typography variant="body2" sx={{ minWidth: 0, wordBreak: 'break-word' }}>
+                                {expense.description} <Box component="span" sx={{ color: 'text.secondary' }}>({expense.category || 'Other'})</Box>
+                              </Typography>
+                              <Typography variant="body2" sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{currency(expense.amount)}</Typography>
+                            </Stack>
+                          ))}
+                        </Stack>
+                      )}
+                    </Box>
+                  );
+                })}
               </Stack>
             </CardContent>
           </Card>
