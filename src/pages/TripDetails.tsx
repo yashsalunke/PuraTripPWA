@@ -629,6 +629,15 @@ const TripDetails: React.FC = () => {
       } catch {}
 
       await downloadAsZip(entries, `${trip?.name || 'trip-media'}.zip`);
+      if (tripId && auth.currentUser) {
+        await addDoc(collection(db, 'trips', tripId, 'mediaAuditLogs'), {
+          action: 'bulk_download',
+          mediaIds: selectedItems.map((photo) => photo.id),
+          count: selectedItems.length,
+          actor: auth.currentUser.email || auth.currentUser.uid,
+          createdAt: Timestamp.now(),
+        });
+      }
     } catch (err) {
       console.error('Zip download failed, falling back to individual downloads', err);
       for (const entry of entries) {
@@ -685,6 +694,15 @@ const TripDetails: React.FC = () => {
 
         await deleteDoc(doc(db, 'trips', tripId, 'photos', photo.id));
       }));
+      if (auth.currentUser) {
+        await addDoc(collection(db, 'trips', tripId, 'mediaAuditLogs'), {
+          action: 'bulk_delete',
+          mediaIds: selectedItems.map((photo) => photo.id),
+          count: selectedItems.length,
+          actor: auth.currentUser.email || auth.currentUser.uid,
+          createdAt: Timestamp.now(),
+        });
+      }
 
       setSelectedPhotos(new Set());
       setSelectionMode(false);
@@ -1443,6 +1461,7 @@ const TripDetails: React.FC = () => {
               setSelectionMode(!selectionMode);
               setSelectedPhotos(new Set());
             }}
+            onClearSelection={() => setSelectedPhotos(new Set())}
             onSelectAll={handleSelectAll}
             onPhotoSelect={handlePhotoSelect}
             onBulkDownload={handleBulkDownload}

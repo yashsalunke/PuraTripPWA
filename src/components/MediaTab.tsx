@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useCallback, useMemo, useState } from 'react';
-import { Typography, Box, Button, ImageList, ImageListItem, Checkbox, IconButton, Fade, Paper, useMediaQuery, Chip, Stack, Dialog, DialogContent, TextField, FormControl, InputLabel, MenuItem, Select } from '@mui/material';
-import { PermMedia as PermMediaIcon, Download as DownloadIcon, Sort as SortIcon, SortByAlpha as SortByAlphaIcon, Group as GroupIcon, Clear as ClearIcon, CloudUpload as CloudUploadIcon, Delete as DeleteIcon, PlayCircleFilled as PlayIcon, Close as CloseIcon } from '@mui/icons-material';
+import { Typography, Box, Button, ImageList, ImageListItem, Checkbox, IconButton, Fade, Paper, useMediaQuery, Chip, Stack, Dialog, DialogContent, TextField, FormControl, InputLabel, MenuItem, Select, Collapse } from '@mui/material';
+import { PermMedia as PermMediaIcon, Download as DownloadIcon, Sort as SortIcon, SortByAlpha as SortByAlphaIcon, Group as GroupIcon, Clear as ClearIcon, CloudUpload as CloudUploadIcon, Delete as DeleteIcon, PlayCircleFilled as PlayIcon, Close as CloseIcon, History as HistoryIcon, Storage as StorageIcon, FilterList as FilterListIcon } from '@mui/icons-material';
 import { alpha, useTheme } from '@mui/material/styles';
 import { UploadManager, PHOTO_THUMBNAIL_VERSION, VIDEO_THUMBNAIL_VERSION } from '../services/UploadManager';
 
@@ -31,6 +31,7 @@ interface MediaTabProps {
   sortOrder: 'asc' | 'desc';
   groupBy: 'date' | 'uploadedBy' | null;
   onToggleSelectionMode: () => void;
+  onClearSelection: () => void;
   onSelectAll: (visibleIds?: string[]) => void;
   onPhotoSelect: (photoId: string) => void;
   onBulkDownload: (selectedMedia?: Photo[]) => void;
@@ -56,6 +57,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
   sortOrder,
   groupBy,
   onToggleSelectionMode: _onToggleSelectionMode,
+  onClearSelection,
   onSelectAll,
   onPhotoSelect,
   onBulkDownload,
@@ -75,12 +77,60 @@ const MediaTab: React.FC<MediaTabProps> = ({
   const imageListCols = isSmallScreen ? 2 : isMediumScreen ? 3 : 4;
 
   const thumbnailBackfillIdsRef = useRef<Set<string>>(new Set());
+  const [thumbnailFailures, setThumbnailFailures] = useState<Set<string>>(new Set());
   const [previewMedia, setPreviewMedia] = useState<Photo | null>(null);
   const [typeFilter, setTypeFilter] = useState<'all' | 'photo' | 'video'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [uploaderFilter, setUploaderFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | '7days' | '30days'>('all');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [minSizeMb, setMinSizeMb] = useState('');
+  const [maxSizeMb, setMaxSizeMb] = useState('');
+  const [showUploadHistory, setShowUploadHistory] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const [uploadHistoryTick, setUploadHistoryTick] = useState(0);
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const handleMediaTouchStart = (photoId: string) => {
+    if (selectionMode) return;
+    clearLongPress();
+    longPressTimerRef.current = window.setTimeout(() => {
+      _onToggleSelectionMode();
+      onPhotoSelect(photoId);
+      longPressTimerRef.current = null;
+    }, 550);
+  };
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(`puratrip-media-filters-${tripId}`);
+      if (!saved) return;
+      const parsed = JSON.parse(saved) as Partial<{ searchQuery: string; typeFilter: typeof typeFilter; uploaderFilter: string; dateFilter: typeof dateFilter; fromDate: string; toDate: string; minSizeMb: string; maxSizeMb: string }>;
+      if (typeof parsed.searchQuery === 'string') setSearchQuery(parsed.searchQuery);
+      if (parsed.typeFilter === 'all' || parsed.typeFilter === 'photo' || parsed.typeFilter === 'video') setTypeFilter(parsed.typeFilter);
+      if (typeof parsed.uploaderFilter === 'string') setUploaderFilter(parsed.uploaderFilter);
+      if (parsed.dateFilter === 'all' || parsed.dateFilter === 'today' || parsed.dateFilter === '7days' || parsed.dateFilter === '30days') setDateFilter(parsed.dateFilter);
+      if (typeof parsed.fromDate === 'string') setFromDate(parsed.fromDate);
+      if (typeof parsed.toDate === 'string') setToDate(parsed.toDate);
+      if (typeof parsed.minSizeMb === 'string') setMinSizeMb(parsed.minSizeMb);
+      if (typeof parsed.maxSizeMb === 'string') setMaxSizeMb(parsed.maxSizeMb);
+    } catch { /* Ignore malformed local filter state. */ }
+  }, [tripId]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(`puratrip-media-filters-${tripId}`, JSON.stringify({ searchQuery, typeFilter, uploaderFilter, dateFilter, fromDate, toDate, minSizeMb, maxSizeMb }));
+    } catch { /* Local persistence is optional. */ }
+  }, [dateFilter, fromDate, maxSizeMb, minSizeMb, searchQuery, toDate, tripId, typeFilter, uploaderFilter]);
 
   useEffect(() => {
     const sentinel = loadMoreSentinelRef.current;
@@ -92,6 +142,11 @@ const MediaTab: React.FC<MediaTabProps> = ({
     observer.observe(sentinel);
     return () => observer.disconnect();
   }, [hasMoreMedia, loadingMoreMedia, onLoadMore]);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setUploadHistoryTick((value) => value + 1), 1500);
+    return () => window.clearInterval(interval);
+  }, []);
 
   const dedupePhotos = useCallback((items: Photo[]) => {
     const byId = new Map<string, Photo>();
@@ -113,6 +168,11 @@ const MediaTab: React.FC<MediaTabProps> = ({
       if (typeFilter !== 'all' && photo.type !== typeFilter) return false;
       if (uploaderFilter !== 'all' && photo.uploadedBy !== uploaderFilter) return false;
       if (dateCutoff && (photo.uploadedAt?.toDate().getTime() || 0) < dateCutoff) return false;
+      if (fromDate && (photo.uploadedAt?.toDate().getTime() || 0) < new Date(`${fromDate}T00:00:00`).getTime()) return false;
+      if (toDate && (photo.uploadedAt?.toDate().getTime() || 0) > new Date(`${toDate}T23:59:59.999`).getTime()) return false;
+      const sizeMb = (photo.size || 0) / (1024 * 1024);
+      if (minSizeMb && sizeMb < Number(minSizeMb)) return false;
+      if (maxSizeMb && sizeMb > Number(maxSizeMb)) return false;
       if (!normalizedSearch) return true;
       return `${photo.name || ''} ${getUserName(photo.uploadedBy)}`.toLowerCase().includes(normalizedSearch);
     });
@@ -173,7 +233,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
     }
 
     return sortedPhotos;
-  }, [dateFilter, dedupePhotos, getUserName, groupBy, photos, searchQuery, sortBy, sortOrder, typeFilter, uploaderFilter]);
+  }, [dateFilter, dedupePhotos, fromDate, getUserName, groupBy, maxSizeMb, minSizeMb, photos, searchQuery, sortBy, sortOrder, toDate, typeFilter, uploaderFilter]);
 
   // Helper to compute currently visible photo ids (used by Select All and counts)
   const getVisibleIds = () => {
@@ -219,6 +279,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
         } catch (error) {
           console.warn('Failed to backfill media thumbnail', photo.id, error);
           thumbnailBackfillIdsRef.current.delete(photo.id);
+          setThumbnailFailures((current) => new Set(current).add(photo.id));
         }
       }
     };
@@ -230,6 +291,22 @@ const MediaTab: React.FC<MediaTabProps> = ({
     };
   }, [tripId, photos]);
 
+  const retryThumbnail = async (photo: Photo) => {
+    setThumbnailFailures((current) => {
+      const next = new Set(current);
+      next.delete(photo.id);
+      return next;
+    });
+    thumbnailBackfillIdsRef.current.delete(photo.id);
+    thumbnailBackfillIdsRef.current.add(photo.id);
+    try {
+      await UploadManager.createThumbnailForExistingMedia(tripId, photo);
+    } catch (error) {
+      thumbnailBackfillIdsRef.current.delete(photo.id);
+      setThumbnailFailures((current) => new Set(current).add(photo.id));
+    }
+  };
+
   const getSelectedMedia = () => {
     const mediaById = new Map(getKnownPhotos().map((photo) => [photo.id, photo]));
     return Array.from(selectedPhotos)
@@ -240,11 +317,27 @@ const MediaTab: React.FC<MediaTabProps> = ({
   const hasActiveFilters = Boolean(searchQuery.trim())
     || typeFilter !== 'all'
     || uploaderFilter !== 'all'
-    || dateFilter !== 'all';
+    || dateFilter !== 'all'
+    || Boolean(fromDate || toDate || minSizeMb || maxSizeMb);
   const selectionTargetIds = hasActiveFilters ? getVisibleIds() : getKnownAllIds();
   const selectedTargetCount = selectionTargetIds.filter((id) => selectedPhotos.has(id)).length;
   const allTargetSelected = selectionTargetIds.length > 0
     && selectedTargetCount === selectionTargetIds.length;
+
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable) return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' && selectionMode) {
+        event.preventDefault();
+        onSelectAll(hasActiveFilters ? selectionTargetIds : undefined);
+      } else if (event.key === 'Escape' && selectedPhotos.size > 0) {
+        onClearSelection();
+      }
+    };
+    window.addEventListener('keydown', handleShortcut);
+    return () => window.removeEventListener('keydown', handleShortcut);
+  }, [hasActiveFilters, onClearSelection, onSelectAll, selectedPhotos.size, selectionMode, selectionTargetIds]);
 
   const handleSelectAllMedia = () => {
     onSelectAll(hasActiveFilters ? selectionTargetIds : undefined);
@@ -269,6 +362,20 @@ const MediaTab: React.FC<MediaTabProps> = ({
   const totalMediaCount = photos.length;
   const uploaderOptions = useMemo(() => Array.from(new Set(photos.map((photo) => photo.uploadedBy).filter(Boolean)))
     .sort((a, b) => getUserName(a).localeCompare(getUserName(b))), [getUserName, photos]);
+  const storageSummary = useMemo(() => {
+    const byUploader = new Map<string, number>();
+    const byType = new Map<string, number>();
+    let total = 0;
+    photos.forEach((photo) => {
+      const size = photo.size || 0;
+      total += size;
+      byUploader.set(photo.uploadedBy, (byUploader.get(photo.uploadedBy) || 0) + size);
+      byType.set(photo.type, (byType.get(photo.type) || 0) + size);
+    });
+    return { total, byUploader: Array.from(byUploader.entries()).sort((a, b) => b[1] - a[1]), byType: Array.from(byType.entries()).sort((a, b) => b[1] - a[1]) };
+  }, [photos]);
+  const uploadHistory = useMemo(() => UploadManager.getBatchSummaries().filter((batch) => batch.tripId === tripId), [tripId, uploadHistoryTick]);
+  const formatBytes = (bytes: number) => bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
 
 
   const uploadInput = (
@@ -355,6 +462,18 @@ const MediaTab: React.FC<MediaTabProps> = ({
               sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}
             >
               Download Selected ({selectedPhotos.size})
+            </Button>
+          )}
+
+          {selectionMode && selectedPhotos.size > 0 && (
+            <Button
+              variant="text"
+              onClick={onClearSelection}
+              size="small"
+              aria-label="Clear selected media"
+              sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}
+            >
+              Clear selection
             </Button>
           )}
 
@@ -448,7 +567,19 @@ const MediaTab: React.FC<MediaTabProps> = ({
         </Box>
       </Box>
 
-      <Box sx={{ mb: { xs: 2, md: 3 }, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+      <Button
+        size="small"
+        variant={showFilters || hasActiveFilters ? 'contained' : 'outlined'}
+        startIcon={<FilterListIcon />}
+        onClick={() => setShowFilters((current) => !current)}
+        aria-expanded={showFilters}
+        aria-controls="media-filters-panel"
+        sx={{ mb: 1.5 }}
+      >
+        {showFilters ? 'Hide filters' : 'Show filters'}{hasActiveFilters ? ' • Active' : ''}
+      </Button>
+      <Collapse in={showFilters} unmountOnExit>
+      <Box id="media-filters-panel" sx={{ mb: { xs: 2, md: 3 }, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         <TextField
           size="small"
           label="Search media"
@@ -481,17 +612,49 @@ const MediaTab: React.FC<MediaTabProps> = ({
             <Button key={value} size="small" variant={dateFilter === value ? 'contained' : 'outlined'} onClick={() => setDateFilter(value)}>{label}</Button>
           ))}
         </Stack>
-        {(searchQuery || typeFilter !== 'all' || uploaderFilter !== 'all' || dateFilter !== 'all') && (
+        <TextField size="small" type="date" label="From" value={fromDate} onChange={(event) => setFromDate(event.target.value)} InputLabelProps={{ shrink: true }} inputProps={{ 'aria-label': 'Media start date' }} />
+        <TextField size="small" type="date" label="To" value={toDate} onChange={(event) => setToDate(event.target.value)} InputLabelProps={{ shrink: true }} inputProps={{ 'aria-label': 'Media end date' }} />
+        <TextField size="small" type="number" label="Min MB" value={minSizeMb} onChange={(event) => setMinSizeMb(event.target.value)} inputProps={{ min: 0, step: 0.1, 'aria-label': 'Minimum media size in megabytes' }} sx={{ width: 100 }} />
+        <TextField size="small" type="number" label="Max MB" value={maxSizeMb} onChange={(event) => setMaxSizeMb(event.target.value)} inputProps={{ min: 0, step: 0.1, 'aria-label': 'Maximum media size in megabytes' }} sx={{ width: 100 }} />
+        {hasActiveFilters && (
           <Button size="small" variant="text" startIcon={<ClearIcon />} onClick={() => {
             setSearchQuery('');
             setTypeFilter('all');
             setUploaderFilter('all');
             setDateFilter('all');
+            setFromDate('');
+            setToDate('');
+            setMinSizeMb('');
+            setMaxSizeMb('');
           }}>
             Clear filters
           </Button>
         )}
       </Box>
+      </Collapse>
+
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mb: 2 }}>
+        <Button size="small" variant="outlined" startIcon={<StorageIcon />} onClick={() => setShowUploadHistory((current) => !current)} aria-expanded={showUploadHistory}>
+          Storage: {formatBytes(storageSummary.total)}
+        </Button>
+        <Button size="small" variant="outlined" startIcon={<HistoryIcon />} onClick={() => setShowUploadHistory((current) => !current)} aria-expanded={showUploadHistory}>
+          Upload history ({uploadHistory.length})
+        </Button>
+      </Stack>
+      <Collapse in={showUploadHistory}>
+        <Paper variant="outlined" sx={{ p: 1.5, mb: 2 }}>
+          <Typography variant="subtitle2">Storage usage</Typography>
+          <Typography variant="body2" color="text.secondary">This trip: {formatBytes(storageSummary.total)} · {storageSummary.byType.map(([type, size]) => `${type}: ${formatBytes(size)}`).join(' · ') || 'No size data'}</Typography>
+          <Typography variant="body2" color="text.secondary">{storageSummary.byUploader.map(([email, size]) => `${getUserName(email)}: ${formatBytes(size)}`).join(' · ') || 'No uploader size data'}</Typography>
+          <Typography variant="subtitle2" sx={{ mt: 1 }}>Upload history</Typography>
+          {uploadHistory.length === 0 ? <Typography variant="body2" color="text.secondary">No upload batches recorded on this device.</Typography> : uploadHistory.map((batch) => {
+            const completed = batch.uploads.filter((upload) => upload.status === 'completed').length;
+            const failed = batch.uploads.filter((upload) => upload.status === 'failed').length;
+            const canceled = batch.uploads.filter((upload) => upload.status === 'canceled').length;
+            return <Typography key={batch.batchId} variant="body2" color="text.secondary">{batch.batchId.slice(0, 8)}… · {completed}/{batch.total} completed · {failed} failed · {canceled} canceled · {batch.uploads.some((upload) => upload.status === 'paused') ? 'paused' : 'active/complete'}</Typography>;
+          })}
+        </Paper>
+      </Collapse>
 
       {selectionMode && (
         <Box sx={{ mb: 2 }}>
@@ -519,12 +682,13 @@ const MediaTab: React.FC<MediaTabProps> = ({
             {Array.from({ length: Math.ceil(result.length / MEDIA_PAGE_BLOCK_SIZE) }, (_, pageIndex) => (
               <ImageList key={`media-page-${pageIndex}`} variant="masonry" cols={imageListCols} gap={isSmallScreen ? 4 : 8}>
               {result.slice(pageIndex * MEDIA_PAGE_BLOCK_SIZE, (pageIndex + 1) * MEDIA_PAGE_BLOCK_SIZE).map((photo) => (
-                <ImageListItem key={photo.id} sx={{ borderRadius: 2, overflow: 'hidden', position: 'relative' }}>
+                <ImageListItem key={photo.id} onTouchStart={() => handleMediaTouchStart(photo.id)} onTouchEnd={clearLongPress} onTouchCancel={clearLongPress} sx={{ borderRadius: 2, overflow: 'hidden', position: 'relative' }}>
                   <Box sx={{ position: 'relative' }}>
                     {selectionMode && (
                       <Checkbox
                         checked={selectedPhotos.has(photo.id)}
                         onChange={() => onPhotoSelect(photo.id)}
+                        inputProps={{ 'aria-label': `Select media uploaded by ${getUserName(photo.uploadedBy)}` }}
                         sx={{
                           position: 'absolute',
                           top: 8,
@@ -574,7 +738,14 @@ const MediaTab: React.FC<MediaTabProps> = ({
                           cursor: selectionMode ? 'default' : 'pointer',
                         }}
                       >
-                        <PlayIcon sx={{ fontSize: 48, color: 'text.secondary' }} />
+                        <Box sx={{ textAlign: 'center' }}>
+                          <PlayIcon sx={{ fontSize: 48, color: 'text.secondary' }} />
+                          {photo.type === 'video' && thumbnailFailures.has(photo.id) && (
+                            <Button size="small" onClick={(event) => { event.stopPropagation(); void retryThumbnail(photo); }} aria-label={`Retry thumbnail for ${photo.name || 'video'}`} sx={{ display: 'block' }}>
+                              Retry thumbnail
+                            </Button>
+                          )}
+                        </Box>
                       </Box>
                     )}
                     {photo.type === 'video' && (
@@ -616,6 +787,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
                       >
                         <IconButton
                           size="small"
+                          aria-label={`Download ${photo.name || 'media item'}`}
                           onClick={async (e) => {
                             e.stopPropagation();
                             await onDownload(photo.url, getDownloadFilename(photo));
@@ -628,11 +800,14 @@ const MediaTab: React.FC<MediaTabProps> = ({
                             },
                           }}
                         >
-                          <DownloadIcon fontSize="small" />
+                            <DownloadIcon fontSize="small" />
                         </IconButton>
                       </Box>
                     )}
                   </Box>
+                  <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block', px: 0.5, pt: 0.5 }} title={getUserName(photo.uploadedBy)}>
+                    Uploaded by {getUserName(photo.uploadedBy)}
+                  </Typography>
                 </ImageListItem>
               ))}
               </ImageList>
@@ -652,12 +827,13 @@ const MediaTab: React.FC<MediaTabProps> = ({
                 {Array.from({ length: Math.ceil(grouped[groupKey].length / MEDIA_PAGE_BLOCK_SIZE) }, (_, pageIndex) => (
                 <ImageList key={`${groupKey}-media-page-${pageIndex}`} variant="masonry" cols={imageListCols} gap={isSmallScreen ? 4 : 8}>
                   {grouped[groupKey].slice(pageIndex * MEDIA_PAGE_BLOCK_SIZE, (pageIndex + 1) * MEDIA_PAGE_BLOCK_SIZE).map((photo) => (
-                    <ImageListItem key={photo.id} sx={{ borderRadius: 2, overflow: 'hidden', position: 'relative' }}>
+                    <ImageListItem key={photo.id} onTouchStart={() => handleMediaTouchStart(photo.id)} onTouchEnd={clearLongPress} onTouchCancel={clearLongPress} sx={{ borderRadius: 2, overflow: 'hidden', position: 'relative' }}>
                       <Box sx={{ position: 'relative' }}>
                         {selectionMode && (
                           <Checkbox
                             checked={selectedPhotos.has(photo.id)}
                             onChange={() => onPhotoSelect(photo.id)}
+                            inputProps={{ 'aria-label': `Select media uploaded by ${getUserName(photo.uploadedBy)}` }}
                             sx={{
                               position: 'absolute',
                               top: 8,
@@ -707,7 +883,14 @@ const MediaTab: React.FC<MediaTabProps> = ({
                               cursor: selectionMode ? 'default' : 'pointer',
                             }}
                           >
-                            <PlayIcon sx={{ fontSize: 48, color: 'text.secondary' }} />
+                            <Box sx={{ textAlign: 'center' }}>
+                              <PlayIcon sx={{ fontSize: 48, color: 'text.secondary' }} />
+                              {photo.type === 'video' && thumbnailFailures.has(photo.id) && (
+                                <Button size="small" onClick={(event) => { event.stopPropagation(); void retryThumbnail(photo); }} aria-label={`Retry thumbnail for ${photo.name || 'video'}`} sx={{ display: 'block' }}>
+                                  Retry thumbnail
+                                </Button>
+                              )}
+                            </Box>
                           </Box>
                         )}
                         {photo.type === 'video' && (
@@ -749,6 +932,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
                           >
                             <IconButton
                               size="small"
+                              aria-label={`Download ${photo.name || 'media item'}`}
                               onClick={async (e) => {
                                 e.stopPropagation();
                                 await onDownload(photo.url, getDownloadFilename(photo));
@@ -766,6 +950,9 @@ const MediaTab: React.FC<MediaTabProps> = ({
                           </Box>
                         )}
                       </Box>
+                      <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block', px: 0.5, pt: 0.5 }} title={getUserName(photo.uploadedBy)}>
+                        Uploaded by {getUserName(photo.uploadedBy)}
+                      </Typography>
                     </ImageListItem>
                   ))}
                 </ImageList>
