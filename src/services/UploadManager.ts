@@ -708,10 +708,6 @@ class UploadManagerClass {
     };
     void this.persistBatch(batchId);
 
-    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-      void Notification.requestPermission().catch(() => undefined);
-    }
-
     const ids = validFiles.map((file, index) => this.enqueueMediaUpload(tripId, file, batchId, index));
     void Promise.all(ids.map((id) => this.persistUpload(id))).then(() => this.drainMediaUploadQueue());
     void this.showUploadNotification(batchId);
