@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Box, TextField, Button, List, ListItem, ListItemText, Typography, Paper, Popper, ListItemButton, Card, CardContent, Avatar, Stack, Collapse, IconButton, Divider, ToggleButton } from '@mui/material';
 import { Send as SendIcon, Chat as ChatIcon, Poll as PollIcon, Add as AddIcon, Check as CheckIcon } from '@mui/icons-material';
 import { alpha, useTheme } from '@mui/material/styles';
-import { collection, addDoc, onSnapshot, query, orderBy, Timestamp, doc, updateDoc } from 'firebase/firestore';
+import { collection, addDoc, onSnapshot, query, orderBy, Timestamp, doc, runTransaction, FieldPath } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { createNotification } from '../utils/notificationManager';
 import { formatUserNameEmail } from '../utils/userDisplay';
@@ -252,20 +252,21 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
   const votePoll = async (message: Message, optionIndex: number) => {
     const currentUserEmail = auth.currentUser?.email;
     if (!currentUserEmail || !message.poll) return;
-    const currentVote = message.poll.votes?.[currentUserEmail];
-    const nextVote = message.poll.allowMultiple
-      ? (Array.isArray(currentVote)
-          ? (currentVote.includes(optionIndex)
-              ? currentVote.filter((vote) => vote !== optionIndex)
-              : [...currentVote, optionIndex])
-          : [optionIndex])
-      : optionIndex;
+    const messageRef = doc(db, 'trips', tripId, 'messages', message.id);
+    await runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(messageRef);
+      const latestPoll = snapshot.data()?.poll;
+      if (!latestPoll) return;
+      const currentVote = latestPoll.votes?.[currentUserEmail];
+      const nextVote = latestPoll.allowMultiple
+        ? (Array.isArray(currentVote)
+            ? (currentVote.includes(optionIndex)
+                ? currentVote.filter((vote: number) => vote !== optionIndex)
+                : [...currentVote, optionIndex])
+            : [optionIndex])
+        : optionIndex;
 
-    await updateDoc(doc(db, 'trips', tripId, 'messages', message.id), {
-      'poll.votes': {
-        ...(message.poll.votes || {}),
-        [currentUserEmail]: nextVote,
-      },
+      transaction.update(messageRef, new FieldPath('poll', 'votes', currentUserEmail), nextVote);
     });
   };
 

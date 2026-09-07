@@ -60,8 +60,8 @@ const TripHeader: React.FC<TripHeaderProps> = ({
 
           <Stack direction="row" spacing={0.5} alignItems="center">
             <NotificationCenter tripIdFilter={tripId} />
-            <Tooltip title="Share invite">
-              <IconButton color="inherit" onClick={onShare} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
+            <Tooltip title="Share trip">
+              <IconButton color="inherit" aria-label="Share trip" onClick={onShare} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
                 <ShareIcon />
               </IconButton>
             </Tooltip>

@@ -11,8 +11,12 @@ import OfflineStatus from './components/OfflineStatus';
 import PwaInstallPrompt from './components/PwaInstallPrompt';
 import WhatsNewDialog from './components/WhatsNewDialog';
 import Footer from './components/Footer';
+import UploadProgressPanel from './components/UploadProgressPanel';
 import { DataCacheProvider } from './contexts/DataCacheContext';
 import { updateSeo } from './utils/seo';
+import { auth } from './firebase/config';
+import { onAuthStateChanged } from 'firebase/auth';
+import { logAnalyticsEvent } from './utils/analytics';
 
 // Lazy load pages for code splitting
 const Login = lazy(() => import('./pages/Login'));
@@ -185,6 +189,41 @@ const SeoManager = () => {
   return null;
 };
 
+const AnalyticsTracker = () => {
+  const location = useLocation();
+
+  useEffect(() => {
+    const route = `${location.pathname}${location.search}`;
+    logAnalyticsEvent('site_visit', route, { referrer: document.referrer ? new URL(document.referrer).hostname : '' });
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (!user) return;
+      const loginKey = `puratrip-analytics-login-${user.uid}-${user.metadata.lastSignInTime || ''}`;
+      if (sessionStorage.getItem(loginKey)) return;
+      sessionStorage.setItem(loginKey, '1');
+      logAnalyticsEvent('login', window.location.pathname, { provider: user.providerData[0]?.providerId || 'unknown' });
+    });
+    let lastActivity = 0;
+    const recordActivity = () => {
+      const now = Date.now();
+      if (now - lastActivity < 60_000) return;
+      lastActivity = now;
+      logAnalyticsEvent('activity', window.location.pathname, { action: 'interaction' });
+    };
+    window.addEventListener('click', recordActivity, { passive: true });
+    window.addEventListener('keydown', recordActivity, { passive: true });
+    return () => {
+      unsubscribe();
+      window.removeEventListener('click', recordActivity);
+      window.removeEventListener('keydown', recordActivity);
+    };
+  }, []);
+
+  return null;
+};
+
 function App() {
   const prefersDarkMode = useMediaQuery('(prefers-color-scheme: dark)');
   const theme = getTheme(prefersDarkMode ? 'dark' : 'light');
@@ -225,11 +264,12 @@ function App() {
         theme={prefersDarkMode ? 'dark' : 'light'}
       />
       <DataCacheProvider>
-      {/*<UploadProgressPanel />*/}
+      <UploadProgressPanel />
       <Router>
         <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }}>
           <Box sx={{ flexGrow: 1 }}>
             <SeoManager />
+            <AnalyticsTracker />
             <Suspense fallback={<LoadingFallback />}>
               <Routes>
                 <Route path="/login" element={<Login />} />

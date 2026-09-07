@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { UploadManager } from '../services/UploadManager';
-import { Box, LinearProgress, Typography, IconButton, Paper } from '@mui/material';
+import { Box, LinearProgress, Typography, IconButton, Paper, Collapse } from '@mui/material';
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import CancelIcon from '@mui/icons-material/Cancel';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 
 const UploadItem: React.FC<{ u: any }> = ({ u }) => {
   return (
@@ -26,6 +28,11 @@ const UploadItem: React.FC<{ u: any }> = ({ u }) => {
             <PlayArrowIcon />
           </IconButton>
         )}
+        {u.status === 'failed' && (
+          <IconButton size="small" onClick={() => UploadManager.retryUpload(u.id)} title="Retry">
+            <PlayArrowIcon />
+          </IconButton>
+        )}
         <IconButton size="small" onClick={() => UploadManager.cancelUpload(u.id)} title="Cancel">
           <CancelIcon />
         </IconButton>
@@ -35,10 +42,8 @@ const UploadItem: React.FC<{ u: any }> = ({ u }) => {
 };
 
 const UploadProgressPanel: React.FC = () => {
-  // If uploads are active we hide this panel to keep only the aggregate toast visible
-  if (UploadManager.hasActiveUploads()) return null;
-
   const [uploads, setUploads] = useState<any[]>([]);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     const arr = UploadManager.getAll();
@@ -76,13 +81,43 @@ const UploadProgressPanel: React.FC = () => {
     };
   }, []);
 
-  if (uploads.length === 0) return null;
+  const visibleUploads = uploads.filter((upload) => upload.status !== 'completed' && upload.status !== 'canceled');
+  if (visibleUploads.length === 0) return null;
+
+  const pauseAll = () => visibleUploads.forEach((upload) => UploadManager.pauseUpload(upload.id));
+  const resumeAll = () => visibleUploads.forEach((upload) => UploadManager.resumeUpload(upload.id));
+  const cancelAll = () => visibleUploads.forEach((upload) => UploadManager.cancelUpload(upload.id));
+  const summaries = UploadManager.getBatchSummaries().filter((batch) => batch.uploads.some((upload) => visibleUploads.some((item) => item.id === upload.id)));
+  const displayedUploads = expanded ? visibleUploads.slice(0, 12) : [];
 
   return (
-    <Box sx={{ position: 'fixed', right: 16, bottom: 80, width: 360, zIndex: 1400 }}>
-      {uploads.map(u => (
-        <UploadItem key={u.id} u={u} />
-      ))}
+    <Box sx={{ position: 'fixed', right: 16, bottom: 80, width: { xs: 'calc(100vw - 32px)', sm: 360 }, zIndex: 1400, contain: 'layout paint' }}>
+      <Paper sx={{ px: 1, py: 0.5, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+        <Typography variant="caption" sx={{ flex: 1, fontWeight: 700, pl: 1 }}>
+          {visibleUploads.length} upload{visibleUploads.length === 1 ? '' : 's'} in progress
+        </Typography>
+        <IconButton size="small" onClick={() => setExpanded((current) => !current)} title={expanded ? 'Hide upload details' : 'Show upload details'}>
+          {expanded ? <ExpandMoreIcon /> : <ExpandLessIcon />}
+        </IconButton>
+        <IconButton size="small" onClick={pauseAll} title="Pause all uploads"><PauseIcon /></IconButton>
+        <IconButton size="small" onClick={resumeAll} title="Resume all uploads"><PlayArrowIcon /></IconButton>
+        <IconButton size="small" onClick={cancelAll} title="Cancel all uploads"><CancelIcon /></IconButton>
+      </Paper>
+      <Collapse in={expanded} timeout={150} unmountOnExit>
+        <Box sx={{ mt: 1, maxHeight: 'min(55vh, 520px)', overflowY: 'auto' }}>
+          {summaries.map((batch) => (
+            <Typography key={batch.batchId} variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+              Batch: {batch.completed}/{batch.total} uploaded{batch.failed ? `, ${batch.failed} failed` : ''}
+            </Typography>
+          ))}
+          {displayedUploads.map(u => <UploadItem key={u.id} u={u} />)}
+          {visibleUploads.length > displayedUploads.length && (
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', textAlign: 'center', py: 1 }}>
+              {visibleUploads.length - displayedUploads.length} more uploads hidden
+            </Typography>
+          )}
+        </Box>
+      </Collapse>
     </Box>
   );
 };

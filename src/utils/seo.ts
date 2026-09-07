@@ -1,12 +1,14 @@
 const APP_NAME = 'PuraTrip';
+const PRODUCTION_ORIGIN = 'https://puratrip.web.app';
 const DEFAULT_DESCRIPTION = 'PuraTrip helps groups plan trips, split expenses, share photos, and manage travel budgets in one place.';
 const DEFAULT_KEYWORDS = 'trip planning app, travel budget app, group trip planner, shared expenses app, trip organizer';
 
-const ROUTE_META: Record<string, { title: string; description: string; keywords?: string }> = {
+const ROUTE_META: Record<string, { title: string; description: string; keywords?: string; indexable?: boolean }> = {
   '/': {
     title: 'Plan Trips & Share Expenses',
     description: 'Organize group trips, track shared expenses, and keep travel memories together with PuraTrip.',
     keywords: 'trip planning app, group travel planner, expense tracker, travel budget app',
+    indexable: true,
   },
   '/login': {
     title: 'Log In to PuraTrip',
@@ -22,21 +24,37 @@ const ROUTE_META: Record<string, { title: string; description: string; keywords?
     title: 'Support & Help',
     description: 'Get help with PuraTrip, trip planning, payments, and shared travel organization.',
     keywords: 'puratrip support, trip app help, customer support',
+    indexable: true,
   },
   '/privacy-policy': {
     title: 'Privacy Policy',
     description: 'Review how PuraTrip handles your personal data and trip information.',
     keywords: 'privacy policy, puratrip privacy',
+    indexable: true,
   },
   '/terms-of-service': {
     title: 'Terms of Service',
     description: 'Read the terms for using PuraTrip and its trip planning features.',
     keywords: 'terms of service, puratrip terms',
+    indexable: true,
   },
   '/trip/:tripId': {
     title: 'Trip Details',
     description: 'View trip details, payments, shared media, and planning updates in one place.',
     keywords: 'trip details, travel itinerary, shared trip dashboard',
+  },
+  '/trip/:tripId/analytics': {
+    title: 'Trip Analytics',
+    description: 'Review private trip spending insights and member allocations in PuraTrip.',
+    keywords: 'trip analytics, travel expense insights',
+  },
+  '/profile': {
+    title: 'Your Profile',
+    description: 'Manage your PuraTrip profile, payment details, notifications, and privacy controls.',
+  },
+  '/admin': {
+    title: 'Admin Dashboard',
+    description: 'Manage PuraTrip administration tools.',
   },
   '/invite/:tripId': {
     title: 'Join a Trip',
@@ -80,26 +98,27 @@ const removeTag = (id: string) => {
 
 export const updateSeo = (pathname: string) => {
   const normalizedPath = pathname.split('?')[0] || '/';
-  const routeMatch = normalizedPath.startsWith('/trip/')
+  const routeMatch = normalizedPath.startsWith('/trip/') && normalizedPath.endsWith('/analytics')
+    ? '/trip/:tripId/analytics'
+    : normalizedPath.startsWith('/trip/')
     ? '/trip/:tripId'
     : normalizedPath.startsWith('/invite/')
       ? '/invite/:tripId'
       : normalizedPath;
 
-  const routeMeta = ROUTE_META[routeMatch] ?? ROUTE_META['/'];
+  const matchedRouteMeta = ROUTE_META[routeMatch];
+  const routeMeta = matchedRouteMeta ?? ROUTE_META['/'];
+  const isIndexable = Boolean(matchedRouteMeta?.indexable);
   const title = `${routeMeta.title} | ${APP_NAME}`;
   const description = routeMeta.description || DEFAULT_DESCRIPTION;
   const keywords = routeMeta.keywords || DEFAULT_KEYWORDS;
-  const origin = typeof window !== 'undefined' && window.location.origin
-    ? window.location.origin
-    : 'https://puratrip.app';
-  const canonicalUrl = `${origin}${normalizedPath === '/' ? '' : normalizedPath}`;
-  const imageUrl = `${origin}/ic_launcher.webp`;
+  const canonicalUrl = `${PRODUCTION_ORIGIN}${normalizedPath === '/' ? '' : normalizedPath}`;
+  const imageUrl = `${PRODUCTION_ORIGIN}/ic_launcher.webp`;
 
   document.title = title;
   setMetaTag('description', description);
   setMetaTag('keywords', keywords);
-  setMetaTag('robots', 'index,follow,max-image-preview:large,max-snippet:-1');
+  setMetaTag('robots', isIndexable ? 'index,follow,max-image-preview:large,max-snippet:-1' : 'noindex,nofollow');
   setMetaTag('author', APP_NAME);
   setMetaTag('theme-color', '#2457D6');
   setMetaTag('application-name', APP_NAME);
@@ -117,25 +136,38 @@ export const updateSeo = (pathname: string) => {
   setMetaTag('twitter:description', description);
   setMetaTag('twitter:image', imageUrl);
   setLinkTag('canonical', canonicalUrl);
-  setLinkTag('alternate', canonicalUrl);
 
   removeTag('app-structured-data');
-  const structuredData = document.createElement('script');
-  structuredData.id = 'app-structured-data';
-  structuredData.type = 'application/ld+json';
-  structuredData.textContent = JSON.stringify({
-    '@context': 'https://schema.org',
-    '@type': 'WebApplication',
-    name: APP_NAME,
-    url: canonicalUrl,
-    description,
-    applicationCategory: 'TravelApplication',
-    operatingSystem: 'Web',
-    offers: {
-      '@type': 'Offer',
-      category: 'Travel Planning',
-    },
-    image: imageUrl,
-  });
-  document.head.appendChild(structuredData);
+  if (isIndexable && routeMatch === '/') {
+    const structuredData = document.createElement('script');
+    structuredData.id = 'app-structured-data';
+    structuredData.type = 'application/ld+json';
+    structuredData.textContent = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'Organization',
+          name: APP_NAME,
+          url: PRODUCTION_ORIGIN,
+          logo: imageUrl,
+        },
+        {
+          '@type': 'WebSite',
+          name: APP_NAME,
+          url: PRODUCTION_ORIGIN,
+          description,
+        },
+        {
+          '@type': 'SoftwareApplication',
+          name: APP_NAME,
+          url: PRODUCTION_ORIGIN,
+          description,
+          applicationCategory: 'TravelApplication',
+          operatingSystem: 'Web',
+          image: imageUrl,
+        },
+      ],
+    });
+    document.head.appendChild(structuredData);
+  }
 };

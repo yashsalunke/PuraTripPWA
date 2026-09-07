@@ -37,7 +37,8 @@ firebase.messaging().onBackgroundMessage((payload) => {
 self.addEventListener('notificationclick', (event: NotificationEvent) => {
   event.notification.close();
   const tripId = event.notification.data?.tripId;
-  const targetUrl = new URL(tripId ? `/trip/${tripId}` : '/', self.location.origin).href;
+  const requestedUrl = event.notification.data?.url;
+  const targetUrl = new URL(requestedUrl || (tripId ? `/trip/${tripId}` : '/'), self.location.origin).href;
 
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
     const client = windowClients.find((item) => 'focus' in item);

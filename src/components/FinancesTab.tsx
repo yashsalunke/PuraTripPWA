@@ -63,11 +63,21 @@ interface Trip {
   createdBy: string;
 }
 
+interface UserProfile {
+  name?: string;
+  upiId?: string;
+  bankName?: string;
+  accountHolderName?: string;
+  accountNumber?: string;
+  ifscCode?: string;
+}
+
 interface FinancesTabProps {
   trip: Trip;
   expenses: Expense[];
   payments: Payment[];
   getUserName: (email: string) => string;
+  users?: Record<string, UserProfile>;
   calculateBalances: () => Record<string, number>;
   calculateSettlementSuggestions: () => Array<{ from: string; to: string; amount: number }>;
   onExpenseMenuOpen: (event: React.MouseEvent<HTMLElement>, expense: Expense) => void;
@@ -85,6 +95,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
   expenses,
   payments,
   getUserName,
+  users = {},
   calculateBalances,
   calculateSettlementSuggestions,
   onExpenseMenuOpen,
@@ -133,6 +144,12 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
   const mySettlements = suggestions.filter((suggestion) => suggestion.from === currentUserEmail || suggestion.to === currentUserEmail);
   const mySettlement = mySettlements[0];
   const myBalance = balances[currentUserEmail] || 0;
+  const getPaymentDetails = (email: string) => {
+    const profile = users[email];
+    if (!profile) return '';
+    const details = [profile.upiId ? `UPI: ${profile.upiId}` : '', profile.bankName ? `Bank: ${profile.bankName}` : '', profile.ifscCode ? `IFSC: ${profile.ifscCode}` : '', profile.accountNumber ? `A/C ending ${profile.accountNumber.slice(-4)}` : ''].filter(Boolean);
+    return details.join(' · ');
+  };
   const settlementTitle = mySettlement
     ? mySettlement.from === currentUserEmail
       ? `You owe ${currency(mySettlement.amount)} to ${getUserName(mySettlement.to)}`
@@ -343,6 +360,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                                 <Typography variant="body2" color="text.secondary">
                                   Suggested settlement
                                 </Typography>
+                                {getPaymentDetails(suggestion.to) && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{getPaymentDetails(suggestion.to)}</Typography>}
                               </Box>
                             </Stack>
                             <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="space-between" sx={{ width: { xs: '100%', sm: 'auto' } }}>

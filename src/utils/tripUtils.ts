@@ -20,15 +20,21 @@ interface Trip {
 export const calculateBalances = (expenses: Expense[], payments: Payment[], trip: Trip): Record<string, number> => {
   const balances: Record<string, number> = {};
 
+  const ensureUser = (email: string) => {
+    if (email && !Object.prototype.hasOwnProperty.call(balances, email)) balances[email] = 0;
+  };
+
   // Initialize balances
-  trip.users.forEach(email => {
-    balances[email] = 0;
-  });
+  (trip.users || []).forEach(ensureUser);
 
   // Add expenses
   expenses.forEach(expense => {
+    ensureUser(expense.paidBy);
     balances[expense.paidBy] += expense.amount;
-    const splitUsers = expense.splitWith && expense.splitWith.length > 0 ? expense.splitWith : trip.users;
+    const splitUsers = (expense.splitWith && expense.splitWith.length > 0 ? expense.splitWith : (trip.users || []))
+      .filter((email, index, users) => email && users.indexOf(email) === index);
+    splitUsers.forEach(ensureUser);
+    if (splitUsers.length === 0) return;
     const splitAmount = expense.amount / splitUsers.length;
     splitUsers.forEach(email => {
       balances[email] -= splitAmount;
@@ -37,6 +43,8 @@ export const calculateBalances = (expenses: Expense[], payments: Payment[], trip
 
   // Adjust for payments
   payments.forEach(payment => {
+    ensureUser(payment.fromUser);
+    ensureUser(payment.toUser);
     balances[payment.toUser] -= payment.amount;
     balances[payment.fromUser] += payment.amount;
   });
@@ -45,17 +53,24 @@ export const calculateBalances = (expenses: Expense[], payments: Payment[], trip
 };
 
 export const calculateSettlementSuggestions = (expenses: Expense[], payments: Payment[], trip: Trip): Array<{ from: string; to: string; amount: number }> => {
-  const balances = calculateBalances(expenses, payments, trip);
+  const exactBalances = calculateBalances(expenses, payments, trip);
+  const balances = Object.fromEntries(Object.entries(exactBalances).map(([email, balance]) => [email, Math.round(balance)]));
+  const roundedTotal = Object.values(balances).reduce((total, balance) => total + balance, 0);
+  if (roundedTotal !== 0) {
+    const adjustmentEmail = Object.entries(exactBalances)
+      .sort(([, first], [, second]) => Math.abs(second) - Math.abs(first))[0]?.[0];
+    if (adjustmentEmail) balances[adjustmentEmail] -= roundedTotal;
+  }
   const suggestions: Array<{ from: string; to: string; amount: number }> = [];
 
   // Separate debtors (negative balances) and creditors (positive balances)
   const debtors = Object.entries(balances)
-    .filter(([, balance]) => balance < -0.01) // Account for floating point precision
+    .filter(([, balance]) => balance < 0)
     .map(([email, balance]) => ({ email, amount: Math.abs(balance) }))
     .sort((a, b) => b.amount - a.amount); // Sort by amount owed (descending)
 
   const creditors = Object.entries(balances)
-    .filter(([, balance]) => balance > 0.01) // Account for floating point precision
+    .filter(([, balance]) => balance > 0)
     .map(([email, balance]) => ({ email, amount: balance }))
     .sort((a, b) => b.amount - a.amount); // Sort by amount owed (descending)
 
@@ -67,11 +82,11 @@ export const calculateSettlementSuggestions = (expenses: Expense[], payments: Pa
 
     const settlementAmount = Math.min(debtor.amount, creditor.amount);
 
-    if (settlementAmount > 0.01) { // Only suggest meaningful payments
+    if (settlementAmount > 0) {
       suggestions.push({
         from: debtor.email,
         to: creditor.email,
-        amount: Math.round(settlementAmount)
+        amount: settlementAmount
       });
     }
 
@@ -80,8 +95,8 @@ export const calculateSettlementSuggestions = (expenses: Expense[], payments: Pa
     creditor.amount -= settlementAmount;
 
     // Move to next debtor/creditor if their amount is settled
-    if (debtor.amount <= 0.01) i++;
-    if (creditor.amount <= 0.01) j++;
+    if (debtor.amount <= 0) i++;
+    if (creditor.amount <= 0) j++;
   }
 
   return suggestions;

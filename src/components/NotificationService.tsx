@@ -4,9 +4,9 @@
 import React, { useEffect } from 'react';
 import { Button } from '@mui/material';
 import { onAuthStateChanged } from 'firebase/auth';
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { arrayUnion, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { toast } from 'react-toastify';
-import { auth, db, onMessageListener, requestNotificationPermission } from '../firebase/config';
+import { auth, db, onMessageListener, requestNotificationPermission, syncNotificationToken } from '../firebase/config';
 
 const NotificationService: React.FC = () => {
   useEffect(() => {
@@ -16,10 +16,13 @@ const NotificationService: React.FC = () => {
     const saveToken = async () => {
       const user = auth.currentUser;
       if (!user) return;
-      const token = await requestNotificationPermission();
+      const token = Notification.permission === 'granted'
+        ? await syncNotificationToken()
+        : await requestNotificationPermission();
       if (!token) return;
       await setDoc(doc(db, 'users', user.uid), {
         fcmToken: token,
+        fcmTokens: arrayUnion(token),
         notificationsEnabled: true,
         fcmTokenUpdatedAt: serverTimestamp(),
       }, { merge: true });
@@ -34,6 +37,15 @@ const NotificationService: React.FC = () => {
       }
     });
 
+    const refreshToken = () => {
+      if (active && auth.currentUser && Notification.permission === 'granted') {
+        void saveToken().catch((error) => console.error('Could not refresh FCM token', error));
+      }
+    };
+    window.addEventListener('focus', refreshToken);
+    window.addEventListener('online', refreshToken);
+    document.addEventListener('visibilitychange', refreshToken);
+
     void onMessageListener().then((payload: any) => {
       if (active) toast.info(payload.data?.body || 'New trip activity', { toastId: `push-${payload.messageId || Date.now()}` });
     });
@@ -43,6 +55,9 @@ const NotificationService: React.FC = () => {
       active = false;
       unsubscribeAuth();
       unsubscribeMessage?.();
+      window.removeEventListener('focus', refreshToken);
+      window.removeEventListener('online', refreshToken);
+      document.removeEventListener('visibilitychange', refreshToken);
     };
   }, []);
 

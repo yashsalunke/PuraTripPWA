@@ -10,6 +10,7 @@ import {
   CardContent,
   Chip,
   CircularProgress,
+  Collapse,
   Container,
   Dialog,
   DialogActions,
@@ -19,6 +20,18 @@ import {
   Stack,
   TextField,
   Typography,
+  Avatar,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TableSortLabel,
+  FormControl,
+  InputLabel,
+  MenuItem,
+  Select,
 } from '@mui/material';
 import {
   AdminPanelSettings as AdminIcon,
@@ -31,8 +44,8 @@ import {
   Payment as PaymentIcon,
   Send as SendIcon,
   Visibility as VisibilityIcon,
-  VideoLibrary as VideoIcon,
   EventAvailable as EventAvailableIcon,
+  BarChart as AnalyticsIcon,
 } from '@mui/icons-material';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { collection, doc, getDocs, limit, orderBy, query, Timestamp, updateDoc } from 'firebase/firestore';
@@ -42,9 +55,12 @@ import Header from '../components/Header';
 import { auth, db, firebaseApp } from '../firebase/config';
 import { UploadManager } from '../services/UploadManager';
 import { isAdminEmail } from '../utils/admin';
+import { getAdminAnalytics } from '../utils/analytics';
 
 type FirestoreRecord = Record<string, unknown>;
 type DateLike = Date | string | number | { toDate?: () => Date; toMillis?: () => number; seconds?: number } | null | undefined;
+type AdminAnalytics = Awaited<ReturnType<typeof getAdminAnalytics>>;
+type UserSortKey = 'name' | 'email' | 'phone' | 'joined' | 'active' | 'notifications';
 
 const TRIP_ACTIVITY_DATE_FIELDS = [
   { collectionName: 'expenses', field: 'timestamp' },
@@ -71,6 +87,11 @@ const getDateTime = (value: DateLike): number => {
   if (value.toDate) return value.toDate().getTime();
   if (value.seconds) return value.seconds * 1000;
   return 0;
+};
+
+const formatAdminDate = (value: unknown) => {
+  const time = getDateTime(value as DateLike);
+  return time ? new Date(time).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 };
 
 const hasStoredCreatedDate = (trip: FirestoreRecord) => (
@@ -193,12 +214,17 @@ const Admin: React.FC = () => {
   const [broadcastSending, setBroadcastSending] = useState(false);
   const [broadcastMessage, setBroadcastMessage] = useState('');
   const [broadcastError, setBroadcastError] = useState('');
-  const [videoThumbnailRebuildRunning, setVideoThumbnailRebuildRunning] = useState(false);
-  const [videoThumbnailRebuildMessage, setVideoThumbnailRebuildMessage] = useState('');
-  const [videoThumbnailRebuildError, setVideoThumbnailRebuildError] = useState('');
+  const [mediaThumbnailRebuildRunning, setMediaThumbnailRebuildRunning] = useState(false);
+  const [mediaThumbnailRebuildMessage, setMediaThumbnailRebuildMessage] = useState('');
+  const [mediaThumbnailRebuildError, setMediaThumbnailRebuildError] = useState('');
   const [tripDateBackfillRunning, setTripDateBackfillRunning] = useState(false);
   const [tripDateBackfillMessage, setTripDateBackfillMessage] = useState('');
   const [tripDateBackfillError, setTripDateBackfillError] = useState('');
+  const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
+  const [analyticsError, setAnalyticsError] = useState('');
+  const [analyticsOpen, setAnalyticsOpen] = useState(true);
+  const [selectedUser, setSelectedUser] = useState<FirestoreRecord | null>(null);
+  const [userSort, setUserSort] = useState<{ key: UserSortKey; direction: 'asc' | 'desc' }>({ key: 'name', direction: 'asc' });
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -236,6 +262,14 @@ const Admin: React.FC = () => {
           getDocs(collection(db, 'trips')),
           getDocs(collection(db, 'users')),
         ]);
+        try {
+          setAnalytics(await getAdminAnalytics(30));
+          setAnalyticsError('');
+        } catch (analyticsError) {
+          console.warn('Could not load app analytics', analyticsError);
+          setAnalytics(null);
+          setAnalyticsError('Analytics are unavailable. Deploy the updated Firebase Functions, then refresh this page.');
+        }
 
         const userRows = usersSnapshot.docs.map((userDoc) => ({
           id: userDoc.id,
@@ -273,6 +307,32 @@ const Admin: React.FC = () => {
 
     loadAdminData();
   }, [isAdmin]);
+
+  const sortedUsers = useMemo(() => {
+    const getSortValue = (userRow: FirestoreRecord, key: UserSortKey): string | number => {
+      if (key === 'name') return String(userRow.name || userRow.displayName || '').toLowerCase();
+      if (key === 'email') return String(userRow.email || userRow.id || '').toLowerCase();
+      if (key === 'phone') return String(userRow.phoneNumber || userRow.mobileNumber || '').toLowerCase();
+      if (key === 'joined') return getDateTime((userRow.createdAt || userRow.createdAtMillis) as DateLike);
+      if (key === 'active') return getDateTime((userRow.lastLoginAt || userRow.lastActiveAt) as DateLike);
+      const preferences = userRow.notificationPreferences || userRow.notifications;
+      return preferences && typeof preferences === 'object' ? Object.values(preferences as Record<string, unknown>).filter(Boolean).length : -1;
+    };
+    return [...users].sort((left, right) => {
+      const leftValue = getSortValue(left, userSort.key);
+      const rightValue = getSortValue(right, userSort.key);
+      const comparison = typeof leftValue === 'number' && typeof rightValue === 'number'
+        ? leftValue - rightValue
+        : String(leftValue).localeCompare(String(rightValue), undefined, { sensitivity: 'base' });
+      return userSort.direction === 'asc' ? comparison : -comparison;
+    });
+  }, [users, userSort]);
+
+  const handleUserSort = (key: UserSortKey) => {
+    setUserSort((current) => current.key === key
+      ? { key, direction: current.direction === 'asc' ? 'desc' : 'asc' }
+      : { key, direction: 'asc' });
+  };
 
   const totals = useMemo(() => {
     return trips.reduce(
@@ -341,42 +401,43 @@ const Admin: React.FC = () => {
     }
   };
 
-  const handleRebuildVideoThumbnails = async () => {
-    const confirmRebuild = window.confirm('Build thumbnails only for videos with missing or outdated thumbnail metadata?');
+  const handleRebuildMediaThumbnails = async () => {
+    const confirmRebuild = window.confirm('Build thumbnails for media with missing or outdated thumbnail metadata?');
     if (!confirmRebuild) return;
 
-    setVideoThumbnailRebuildRunning(true);
-    setVideoThumbnailRebuildMessage('Scanning trips for videos...');
-    setVideoThumbnailRebuildError('');
+    setMediaThumbnailRebuildRunning(true);
+    setMediaThumbnailRebuildMessage('Scanning trips for media...');
+    setMediaThumbnailRebuildError('');
 
-    let totalVideos = 0;
+    let totalMedia = 0;
     let rebuilt = 0;
     let failed = 0;
 
     try {
       const tripsSnapshot = await getDocs(collection(db, 'trips'));
-      const { VIDEO_THUMBNAIL_VERSION } = await import('../services/UploadManager');
-      const videoItems: Array<{ tripId: string; media: FirestoreRecord & { id: string; url: string; type: string; name?: string; storagePath?: string; thumbnailUrl?: string; thumbnailVersion?: number } }> = [];
+      const { PHOTO_THUMBNAIL_VERSION, VIDEO_THUMBNAIL_VERSION } = await import('../services/UploadManager');
+      const mediaItems: Array<{ tripId: string; media: FirestoreRecord & { id: string; url: string; type: string; name?: string; storagePath?: string; thumbnailUrl?: string; thumbnailVersion?: number } }> = [];
 
       for (const tripDoc of tripsSnapshot.docs) {
         const photosSnapshot = await getDocs(collection(db, 'trips', tripDoc.id, 'photos'));
         photosSnapshot.docs.forEach((photoDoc) => {
           const media = { id: photoDoc.id, ...photoDoc.data() } as FirestoreRecord & { id: string; url: string; type: string; name?: string; storagePath?: string; thumbnailUrl?: string; thumbnailVersion?: number };
-          const needsThumbnail = !media.thumbnailUrl || media.thumbnailVersion !== VIDEO_THUMBNAIL_VERSION;
-          if (media.type === 'video' && typeof media.url === 'string' && media.url && needsThumbnail) {
-            videoItems.push({ tripId: tripDoc.id, media });
+          const expectedVersion = media.type === 'video' ? VIDEO_THUMBNAIL_VERSION : PHOTO_THUMBNAIL_VERSION;
+          const needsThumbnail = !media.thumbnailUrl || media.thumbnailVersion !== expectedVersion;
+          if ((media.type === 'video' || media.type === 'photo') && typeof media.url === 'string' && media.url && needsThumbnail) {
+            mediaItems.push({ tripId: tripDoc.id, media });
           }
         });
       }
 
-      totalVideos = videoItems.length;
-      if (totalVideos === 0) {
-        setVideoThumbnailRebuildMessage('No videos need thumbnail rebuild.');
+      totalMedia = mediaItems.length;
+      if (totalMedia === 0) {
+        setMediaThumbnailRebuildMessage('No media needs thumbnail rebuild.');
         return;
       }
 
-      for (const item of videoItems) {
-        setVideoThumbnailRebuildMessage(`Rebuilding video thumbnails ${rebuilt + failed + 1}/${totalVideos}...`);
+      for (const item of mediaItems) {
+        setMediaThumbnailRebuildMessage(`Rebuilding media thumbnails ${rebuilt + failed + 1}/${totalMedia}...`);
         try {
           await UploadManager.createThumbnailForExistingMedia(item.tripId, {
             id: item.media.id,
@@ -394,11 +455,11 @@ const Admin: React.FC = () => {
         }
       }
 
-      setVideoThumbnailRebuildMessage(`Video thumbnail rebuild complete. Rebuilt ${rebuilt}/${totalVideos}. Failed: ${failed}.`);
+      setMediaThumbnailRebuildMessage(`Media thumbnail rebuild complete. Rebuilt ${rebuilt}/${totalMedia}. Failed: ${failed}.`);
     } catch (err) {
-      setVideoThumbnailRebuildError((err as Error).message || 'Could not rebuild video thumbnails.');
+      setMediaThumbnailRebuildError((err as Error).message || 'Could not rebuild media thumbnails.');
     } finally {
-      setVideoThumbnailRebuildRunning(false);
+      setMediaThumbnailRebuildRunning(false);
     }
   };
 
@@ -540,11 +601,11 @@ const Admin: React.FC = () => {
             </Button>
             <Button
               variant="outlined"
-              startIcon={<VideoIcon />}
-              onClick={handleRebuildVideoThumbnails}
-              disabled={videoThumbnailRebuildRunning}
+              startIcon={<MediaIcon />}
+              onClick={handleRebuildMediaThumbnails}
+              disabled={mediaThumbnailRebuildRunning}
             >
-              {videoThumbnailRebuildRunning ? 'Rebuilding...' : 'Rebuild Video Thumbnails'}
+              {mediaThumbnailRebuildRunning ? 'Rebuilding...' : 'Rebuild Media Thumbnails'}
             </Button>
             <Button
               variant="outlined"
@@ -561,8 +622,8 @@ const Admin: React.FC = () => {
         </Stack>
 
         {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
-        {videoThumbnailRebuildError && <Alert severity="error" sx={{ mb: 3 }}>{videoThumbnailRebuildError}</Alert>}
-        {videoThumbnailRebuildMessage && <Alert severity="info" sx={{ mb: 3 }}>{videoThumbnailRebuildMessage}</Alert>}
+        {mediaThumbnailRebuildError && <Alert severity="error" sx={{ mb: 3 }}>{mediaThumbnailRebuildError}</Alert>}
+        {mediaThumbnailRebuildMessage && <Alert severity="info" sx={{ mb: 3 }}>{mediaThumbnailRebuildMessage}</Alert>}
         {tripDateBackfillError && <Alert severity="error" sx={{ mb: 3 }}>{tripDateBackfillError}</Alert>}
         {tripDateBackfillMessage && <Alert severity="info" sx={{ mb: 3 }}>{tripDateBackfillMessage}</Alert>}
 
@@ -606,11 +667,140 @@ const Admin: React.FC = () => {
         ) : (
           <Stack spacing={3}>
             <Card>
+              <CardContent>
+                {analytics ? (
+                  <>
+                  <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} justifyContent="space-between" alignItems={{ xs: 'flex-start', md: 'center' }} onClick={() => setAnalyticsOpen((open) => !open)} sx={{ cursor: 'pointer' }} role="button" tabIndex={0}>
+                    <Box>
+                      <Typography variant="h5" component="h2">App Analytics</Typography>
+                      <Typography color="text.secondary">Last {analytics.days} days · privacy-safe event counts</Typography>
+                    </Box>
+                    <Chip icon={<AnalyticsIcon />} label={`${analytics.totalEvents} events · ${analytics.uniqueUsers} signed-in users`} color="primary" variant="outlined" />
+                  </Stack>
+                  <Collapse in={analyticsOpen} timeout="auto" unmountOnExit>
+                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' }, gap: 2, mt: 2 }}>
+                    {Object.entries(analytics.byEvent).sort(([, a], [, b]) => b - a).slice(0, 6).map(([eventName, count]) => (
+                      <Box key={eventName} sx={{ p: 1.5, border: 1, borderColor: 'divider', borderRadius: 1 }}>
+                        <Typography variant="body2" color="text.secondary">{eventName}</Typography>
+                        <Typography variant="h5">{count}</Typography>
+                      </Box>
+                    ))}
+                  </Box>
+                  <Divider sx={{ my: 2 }} />
+                  <Typography variant="h6" gutterBottom>Most visited routes</Typography>
+                  <Stack spacing={0.75}>
+                    {Object.entries(analytics.byRoute).sort(([, a], [, b]) => b - a).slice(0, 8).map(([route, count]) => (
+                      <Stack key={route} direction="row" justifyContent="space-between" sx={{ borderBottom: 1, borderColor: 'divider', py: 0.5 }}>
+                        <Typography sx={{ wordBreak: 'break-all' }}>{route}</Typography>
+                        <Typography fontWeight={700}>{count}</Typography>
+                      </Stack>
+                    ))}
+                  </Stack>
+                  </Collapse>
+                  </>
+                ) : (
+                  <>
+                    <Typography variant="h5" component="h2" sx={{ mb: 1 }}>App Analytics</Typography>
+                    <Alert severity="info">{analyticsError || 'No analytics data is available yet.'}</Alert>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+            <Card>
               <CardContent sx={{ p: { xs: 2.5, md: 3 } }}>
                 <Typography variant="h5" component="h2" sx={{ mb: 2 }}>
                   Users Collection
                 </Typography>
-                <JsonBlock data={users} />
+                <FormControl size="small" fullWidth sx={{ display: { xs: 'flex', md: 'none' }, mb: 2 }}>
+                  <InputLabel id="user-sort-mobile-label">Sort users</InputLabel>
+                  <Select
+                    labelId="user-sort-mobile-label"
+                    label="Sort users"
+                    value={`${userSort.key}:${userSort.direction}`}
+                    onChange={(event) => {
+                      const [key, direction] = String(event.target.value).split(':') as [UserSortKey, 'asc' | 'desc'];
+                      setUserSort({ key, direction });
+                    }}
+                  >
+                    <MenuItem value="name:asc">Name: A to Z</MenuItem>
+                    <MenuItem value="name:desc">Name: Z to A</MenuItem>
+                    <MenuItem value="email:asc">Email: A to Z</MenuItem>
+                    <MenuItem value="email:desc">Email: Z to A</MenuItem>
+                    <MenuItem value="joined:desc">Newest joined</MenuItem>
+                    <MenuItem value="joined:asc">Oldest joined</MenuItem>
+                    <MenuItem value="active:desc">Recently active</MenuItem>
+                    <MenuItem value="active:asc">Least recently active</MenuItem>
+                    <MenuItem value="notifications:desc">Most notifications enabled</MenuItem>
+                    <MenuItem value="notifications:asc">Fewest notifications enabled</MenuItem>
+                  </Select>
+                </FormControl>
+                <TableContainer sx={{ maxHeight: 560 }}>
+                  <Table stickyHeader size="small" aria-label="PuraTrip users" sx={{ minWidth: 760 }}>
+                    <TableHead>
+                      <TableRow>
+                        {([
+                          ['name', 'User'],
+                          ['email', 'Email'],
+                          ['phone', 'Phone'],
+                          ['joined', 'Joined'],
+                          ['active', 'Last active'],
+                          ['notifications', 'Notifications'],
+                        ] as Array<[UserSortKey, string]>).map(([key, label]) => (
+                          <TableCell key={key} sortDirection={userSort.key === key ? userSort.direction : false} sx={{ display: { xs: 'none', md: 'table-cell' } }}>
+                            <TableSortLabel
+                              active={userSort.key === key}
+                              direction={userSort.key === key ? userSort.direction : 'asc'}
+                              onClick={() => handleUserSort(key)}
+                            >
+                              {label}
+                            </TableSortLabel>
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {sortedUsers.map((userRow) => {
+                        const name = String(userRow.name || userRow.displayName || 'Unnamed user');
+                        const email = String(userRow.email || userRow.id || '—');
+                        const phone = String(userRow.phoneNumber || userRow.mobileNumber || '—');
+                        const preferences = userRow.notificationPreferences || userRow.notifications;
+                        const notificationLabel = preferences && typeof preferences === 'object'
+                          ? `${Object.values(preferences as Record<string, unknown>).filter(Boolean).length} enabled`
+                          : 'Default';
+                        return (
+                          <TableRow
+                            key={String(userRow.id)}
+                            hover
+                            onClick={() => setSelectedUser(userRow)}
+                            sx={{ cursor: 'pointer' }}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter' || event.key === ' ') setSelectedUser(userRow);
+                            }}
+                          >
+                            <TableCell>
+                              <Stack direction="row" spacing={1.25} alignItems="center">
+                                <Avatar src={typeof userRow.photoURL === 'string' ? userRow.photoURL : undefined} alt="">
+                                  {name.charAt(0).toUpperCase()}
+                                </Avatar>
+                                <Box>
+                                  <Typography variant="body2" fontWeight={700}>{name}</Typography>
+                                  <Typography variant="caption" color="text.secondary">{String(userRow.id)}</Typography>
+                                </Box>
+                              </Stack>
+                            </TableCell>
+                            <TableCell>{email}</TableCell>
+                            <TableCell>{phone}</TableCell>
+                            <TableCell>{formatAdminDate(userRow.createdAt || userRow.createdAtMillis)}</TableCell>
+                            <TableCell>{formatAdminDate(userRow.lastLoginAt || userRow.lastActiveAt)}</TableCell>
+                            <TableCell><Chip size="small" label={notificationLabel} variant="outlined" /></TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
               </CardContent>
             </Card>
 
@@ -737,6 +927,67 @@ const Admin: React.FC = () => {
           <Button variant="contained" startIcon={<SendIcon />} onClick={handleSendBroadcast} disabled={broadcastSending}>
             {broadcastSending ? 'Sending...' : broadcastTestMode ? 'Send Test' : 'Submit and Send'}
           </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={Boolean(selectedUser)} onClose={() => setSelectedUser(null)} fullWidth maxWidth="lg">
+        <DialogTitle>User details</DialogTitle>
+        <DialogContent dividers>
+          {selectedUser && (() => {
+            const selectedEmail = String(selectedUser.email || '').toLowerCase();
+            const userTrips = trips.filter((tripData) => (
+              Array.isArray(tripData.trip.users)
+              && (tripData.trip.users as unknown[]).some((member) => String(member).toLowerCase() === selectedEmail)
+            ));
+            return (
+              <Stack spacing={3}>
+                <Stack direction="row" spacing={2} alignItems="center">
+                  <Avatar src={typeof selectedUser.photoURL === 'string' ? selectedUser.photoURL : undefined}>
+                    {String(selectedUser.name || selectedUser.displayName || selectedUser.email || '?').charAt(0).toUpperCase()}
+                  </Avatar>
+                  <Box>
+                    <Typography variant="h6">{String(selectedUser.name || selectedUser.displayName || 'Unnamed user')}</Typography>
+                    <Typography color="text.secondary">{String(selectedUser.email || selectedUser.id)}</Typography>
+                  </Box>
+                </Stack>
+                <JsonBlock data={selectedUser} />
+                <Divider />
+                <Typography variant="h6">Trips ({userTrips.length})</Typography>
+                {userTrips.length === 0 ? (
+                  <Alert severity="info">This user is not currently listed on any trip.</Alert>
+                ) : (
+                  <Stack spacing={1.5}>
+                    {userTrips.map((tripData) => (
+                      <Card key={tripData.id} variant="outlined">
+                        <CardContent sx={{ '&:last-child': { pb: 2 } }}>
+                          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }}>
+                            <Box>
+                              <Typography variant="subtitle1" fontWeight={800}>{String(tripData.trip.name || tripData.id)}</Typography>
+                              <Typography variant="caption" color="text.secondary">Trip ID: {tripData.id}</Typography>
+                            </Box>
+                            <Button size="small" variant="outlined" onClick={() => navigate(`/trip/${tripData.id}`)}>View trip</Button>
+                          </Stack>
+                          <Stack direction="row" flexWrap="wrap" gap={0.75} sx={{ mt: 1.5 }}>
+                            <Chip icon={<GroupsIcon />} label={`${(tripData.trip.users as string[] | undefined)?.length || 0} members`} size="small" />
+                            <Chip icon={<ExpenseIcon />} label={`${tripData.expenses.length} expenses`} size="small" />
+                            <Chip icon={<PaymentIcon />} label={`${tripData.payments.length} payments`} size="small" />
+                            <Chip icon={<MediaIcon />} label={`${tripData.photos.length} media`} size="small" />
+                            <Chip icon={<ChatIcon />} label={`${tripData.messages.length} messages`} size="small" />
+                          </Stack>
+                          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                            Created: {formatAdminDate(tripData.trip.createdAtMillis || tripData.trip.createdAt || tripData.trip.createdDate)}
+                          </Typography>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </Stack>
+                )}
+              </Stack>
+            );
+          })()}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setSelectedUser(null)}>Close</Button>
         </DialogActions>
       </Dialog>
     </Box>

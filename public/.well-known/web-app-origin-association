@@ -1,12 +1,6 @@
 {
   "web_apps": [
     {
-      "manifest": "https://puratrip.app/manifest.webmanifest",
-      "details": {
-        "paths": ["/*"]
-      }
-    },
-    {
       "manifest": "https://puratrip.web.app/manifest.webmanifest",
       "details": {
         "paths": ["/*"]

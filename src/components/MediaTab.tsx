@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useCallback, useState } from 'react';
-import { Typography, Box, Button, ImageList, ImageListItem, Checkbox, IconButton, Fade, Paper, useMediaQuery, Chip, Stack, Dialog, DialogContent } from '@mui/material';
+import React, { useEffect, useRef, useCallback, useMemo, useState } from 'react';
+import { Typography, Box, Button, ImageList, ImageListItem, Checkbox, IconButton, Fade, Paper, useMediaQuery, Chip, Stack, Dialog, DialogContent, TextField, FormControl, InputLabel, MenuItem, Select } from '@mui/material';
 import { PermMedia as PermMediaIcon, Download as DownloadIcon, Sort as SortIcon, SortByAlpha as SortByAlphaIcon, Group as GroupIcon, Clear as ClearIcon, CloudUpload as CloudUploadIcon, Delete as DeleteIcon, PlayCircleFilled as PlayIcon, Close as CloseIcon } from '@mui/icons-material';
 import { alpha, useTheme } from '@mui/material/styles';
-import { UploadManager, VIDEO_THUMBNAIL_VERSION } from '../services/UploadManager';
+import { UploadManager, PHOTO_THUMBNAIL_VERSION, VIDEO_THUMBNAIL_VERSION } from '../services/UploadManager';
 
 interface Photo {
   id: string;
@@ -39,7 +39,13 @@ interface MediaTabProps {
   onGroup: (groupType: 'date' | 'uploadedBy') => void;
   onClearSortAndGroup: () => void;
   onDownload: (url: string, filename: string) => void;
+  getUserName: (email: string) => string;
+  hasMoreMedia: boolean;
+  loadingMoreMedia: boolean;
+  onLoadMore: () => void;
 }
+
+const MEDIA_PAGE_BLOCK_SIZE = 48;
 
 const MediaTab: React.FC<MediaTabProps> = ({
   tripId,
@@ -58,6 +64,10 @@ const MediaTab: React.FC<MediaTabProps> = ({
   onGroup,
   onClearSortAndGroup,
   onDownload,
+  getUserName,
+  hasMoreMedia,
+  loadingMoreMedia,
+  onLoadMore,
 }) => {
   const theme = useTheme();
   const isSmallScreen = useMediaQuery(theme.breakpoints.down('sm'));
@@ -66,6 +76,22 @@ const MediaTab: React.FC<MediaTabProps> = ({
 
   const thumbnailBackfillIdsRef = useRef<Set<string>>(new Set());
   const [previewMedia, setPreviewMedia] = useState<Photo | null>(null);
+  const [typeFilter, setTypeFilter] = useState<'all' | 'photo' | 'video'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [uploaderFilter, setUploaderFilter] = useState('all');
+  const [dateFilter, setDateFilter] = useState<'all' | 'today' | '7days' | '30days'>('all');
+  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const sentinel = loadMoreSentinelRef.current;
+    if (!sentinel || !hasMoreMedia || loadingMoreMedia) return;
+
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) onLoadMore();
+    }, { rootMargin: '500px' });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMoreMedia, loadingMoreMedia, onLoadMore]);
 
   const dedupePhotos = useCallback((items: Photo[]) => {
     const byId = new Map<string, Photo>();
@@ -73,8 +99,23 @@ const MediaTab: React.FC<MediaTabProps> = ({
     return Array.from(byId.values());
   }, []);
 
-  const getSortedAndGroupedPhotos = () => {
-    const sortedPhotos = dedupePhotos(photos);
+  const getSortedAndGroupedPhotos = useMemo(() => {
+    const normalizedSearch = searchQuery.trim().toLowerCase();
+    const now = Date.now();
+    const dateCutoff = dateFilter === 'today'
+      ? new Date().setHours(0, 0, 0, 0)
+      : dateFilter === '7days'
+        ? now - 7 * 24 * 60 * 60 * 1000
+        : dateFilter === '30days'
+          ? now - 30 * 24 * 60 * 60 * 1000
+          : 0;
+    const sortedPhotos = dedupePhotos(photos).filter((photo) => {
+      if (typeFilter !== 'all' && photo.type !== typeFilter) return false;
+      if (uploaderFilter !== 'all' && photo.uploadedBy !== uploaderFilter) return false;
+      if (dateCutoff && (photo.uploadedAt?.toDate().getTime() || 0) < dateCutoff) return false;
+      if (!normalizedSearch) return true;
+      return `${photo.name || ''} ${getUserName(photo.uploadedBy)}`.toLowerCase().includes(normalizedSearch);
+    });
 
     if (sortBy) {
       sortedPhotos.sort((a, b) => {
@@ -90,8 +131,8 @@ const MediaTab: React.FC<MediaTabProps> = ({
             bValue = b.size || 0;
             break;
           case 'uploadedBy':
-            aValue = a.uploadedBy;
-            bValue = b.uploadedBy;
+            aValue = getUserName(a.uploadedBy);
+            bValue = getUserName(b.uploadedBy);
             break;
           default:
             return 0;
@@ -132,11 +173,11 @@ const MediaTab: React.FC<MediaTabProps> = ({
     }
 
     return sortedPhotos;
-  };
+  }, [dateFilter, dedupePhotos, getUserName, groupBy, photos, searchQuery, sortBy, sortOrder, typeFilter, uploaderFilter]);
 
   // Helper to compute currently visible photo ids (used by Select All and counts)
   const getVisibleIds = () => {
-    const result = getSortedAndGroupedPhotos();
+    const result = getSortedAndGroupedPhotos;
     const ids = Array.isArray(result)
       ? result.map(p => p.id)
       : Object.keys(result).reduce((acc: string[], k) => acc.concat(result[k].map(p => p.id)), []);
@@ -160,7 +201,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
         && !thumbnailBackfillIdsRef.current.has(photo.id)
         && (
           !photo.thumbnailUrl
-          || (photo.type === 'video' && photo.thumbnailVersion !== VIDEO_THUMBNAIL_VERSION)
+          || photo.thumbnailVersion !== (photo.type === 'video' ? VIDEO_THUMBNAIL_VERSION : PHOTO_THUMBNAIL_VERSION)
         )
       ))
       .slice(0, 4);
@@ -196,8 +237,17 @@ const MediaTab: React.FC<MediaTabProps> = ({
       .filter((photo): photo is Photo => Boolean(photo));
   };
 
-  const handleSelectAllMedia = async () => {
-    onSelectAll(getKnownAllIds());
+  const hasActiveFilters = Boolean(searchQuery.trim())
+    || typeFilter !== 'all'
+    || uploaderFilter !== 'all'
+    || dateFilter !== 'all';
+  const selectionTargetIds = hasActiveFilters ? getVisibleIds() : getKnownAllIds();
+  const selectedTargetCount = selectionTargetIds.filter((id) => selectedPhotos.has(id)).length;
+  const allTargetSelected = selectionTargetIds.length > 0
+    && selectedTargetCount === selectionTargetIds.length;
+
+  const handleSelectAllMedia = () => {
+    onSelectAll(hasActiveFilters ? selectionTargetIds : undefined);
   };
 
   const getDownloadFilename = (photo: Photo) => {
@@ -217,6 +267,8 @@ const MediaTab: React.FC<MediaTabProps> = ({
 
   const visibleMediaCount = getVisibleIds().length;
   const totalMediaCount = photos.length;
+  const uploaderOptions = useMemo(() => Array.from(new Set(photos.map((photo) => photo.uploadedBy).filter(Boolean)))
+    .sort((a, b) => getUserName(a).localeCompare(getUserName(b))), [getUserName, photos]);
 
 
   const uploadInput = (
@@ -229,13 +281,11 @@ const MediaTab: React.FC<MediaTabProps> = ({
       onChange={(e) => {
         const files = e.target.files;
         if (!files) return;
-        Array.from(files).forEach((f) => {
-          try {
-            UploadManager.startUpload(tripId, f);
-          } catch (err) {
-            console.error('Upload start failed', err);
-          }
-        });
+        try {
+          UploadManager.startBatchUpload(tripId, Array.from(files));
+        } catch (err) {
+          console.error('Upload batch start failed', err);
+        }
         (e.target as HTMLInputElement).value = '';
       }}
     />
@@ -398,6 +448,51 @@ const MediaTab: React.FC<MediaTabProps> = ({
         </Box>
       </Box>
 
+      <Box sx={{ mb: { xs: 2, md: 3 }, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+        <TextField
+          size="small"
+          label="Search media"
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+          sx={{ minWidth: { xs: '100%', sm: 240 } }}
+        />
+        <Button size="small" variant={typeFilter === 'all' ? 'contained' : 'outlined'} onClick={() => setTypeFilter('all')}>All</Button>
+        <Button size="small" variant={typeFilter === 'photo' ? 'contained' : 'outlined'} onClick={() => setTypeFilter('photo')}>Photos</Button>
+        <Button size="small" variant={typeFilter === 'video' ? 'contained' : 'outlined'} onClick={() => setTypeFilter('video')}>Videos</Button>
+        <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 180 } }}>
+          <InputLabel id="media-uploader-filter-label">Uploader</InputLabel>
+          <Select
+            labelId="media-uploader-filter-label"
+            label="Uploader"
+            value={uploaderFilter}
+            onChange={(event) => setUploaderFilter(String(event.target.value))}
+          >
+            <MenuItem value="all">All uploaders</MenuItem>
+            {uploaderOptions.map((uploader) => <MenuItem key={uploader} value={uploader}>{getUserName(uploader)}</MenuItem>)}
+          </Select>
+        </FormControl>
+        <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+          {([
+            ['all', 'Any date'],
+            ['today', 'Today'],
+            ['7days', '7 days'],
+            ['30days', '30 days'],
+          ] as Array<[typeof dateFilter, string]>).map(([value, label]) => (
+            <Button key={value} size="small" variant={dateFilter === value ? 'contained' : 'outlined'} onClick={() => setDateFilter(value)}>{label}</Button>
+          ))}
+        </Stack>
+        {(searchQuery || typeFilter !== 'all' || uploaderFilter !== 'all' || dateFilter !== 'all') && (
+          <Button size="small" variant="text" startIcon={<ClearIcon />} onClick={() => {
+            setSearchQuery('');
+            setTypeFilter('all');
+            setUploaderFilter('all');
+            setDateFilter('all');
+          }}>
+            Clear filters
+          </Button>
+        )}
+      </Box>
+
       {selectionMode && (
         <Box sx={{ mb: 2 }}>
           <Button
@@ -405,24 +500,25 @@ const MediaTab: React.FC<MediaTabProps> = ({
             onClick={handleSelectAllMedia}
             sx={{ mr: 2 }}
           >
-            {selectedPhotos.size > 0 && selectedPhotos.size === getKnownAllIds().length ? 'Deselect All' : 'Select All'}
+            {allTargetSelected ? 'Deselect All' : 'Select All'}
           </Button>
-          {selectedPhotos.size > 0 && (
+          {selectedTargetCount > 0 && (
             <Typography variant="body2" color="text.secondary">
-              {selectedPhotos.size} of {Math.max(getKnownAllIds().length, getVisibleIds().length)} selected
+              {selectedTargetCount} of {selectionTargetIds.length} selected
             </Typography>
           )}
         </Box>
       )}
 
       {(() => {
-        const result = getSortedAndGroupedPhotos();
+    const result = getSortedAndGroupedPhotos;
 
         if (Array.isArray(result)) {
           return (
-            <>
-            <ImageList variant="masonry" cols={imageListCols} gap={isSmallScreen ? 10 : 16}>
-              {result.map((photo) => (
+            <Box>
+            {Array.from({ length: Math.ceil(result.length / MEDIA_PAGE_BLOCK_SIZE) }, (_, pageIndex) => (
+              <ImageList key={`media-page-${pageIndex}`} variant="masonry" cols={imageListCols} gap={isSmallScreen ? 4 : 8}>
+              {result.slice(pageIndex * MEDIA_PAGE_BLOCK_SIZE, (pageIndex + 1) * MEDIA_PAGE_BLOCK_SIZE).map((photo) => (
                 <ImageListItem key={photo.id} sx={{ borderRadius: 2, overflow: 'hidden', position: 'relative' }}>
                   <Box sx={{ position: 'relative' }}>
                     {selectionMode && (
@@ -445,7 +541,10 @@ const MediaTab: React.FC<MediaTabProps> = ({
                       <img
                         src={getPreviewUrl(photo)}
                         alt={photo.type === 'video' ? 'Trip video thumbnail' : 'Trip photo thumbnail'}
+                        width={photo.thumbnailWidth || undefined}
+                        height={photo.thumbnailHeight || undefined}
                         loading="lazy"
+                        decoding="async"
                         style={{
                           width: '100%',
                           height: 'auto',
@@ -536,8 +635,9 @@ const MediaTab: React.FC<MediaTabProps> = ({
                   </Box>
                 </ImageListItem>
               ))}
-            </ImageList>
-            </>
+              </ImageList>
+            ))}
+            </Box>
           );
         }
 
@@ -548,9 +648,10 @@ const MediaTab: React.FC<MediaTabProps> = ({
           <Box>
             {groupKeys.map((groupKey) => (
               <Box key={groupKey} sx={{ mb: 3 }}>
-                <Typography variant="subtitle1" sx={{ mb: 1, fontWeight: 600 }}>{groupKey} ({grouped[groupKey].length})</Typography>
-                <ImageList variant="masonry" cols={imageListCols} gap={isSmallScreen ? 10 : 16}>
-                  {grouped[groupKey].map((photo) => (
+                <Typography variant="subtitle1" sx={{ mb: 1, fontWeight: 600 }}>{groupBy === 'uploadedBy' ? getUserName(groupKey) : groupKey} ({grouped[groupKey].length})</Typography>
+                {Array.from({ length: Math.ceil(grouped[groupKey].length / MEDIA_PAGE_BLOCK_SIZE) }, (_, pageIndex) => (
+                <ImageList key={`${groupKey}-media-page-${pageIndex}`} variant="masonry" cols={imageListCols} gap={isSmallScreen ? 4 : 8}>
+                  {grouped[groupKey].slice(pageIndex * MEDIA_PAGE_BLOCK_SIZE, (pageIndex + 1) * MEDIA_PAGE_BLOCK_SIZE).map((photo) => (
                     <ImageListItem key={photo.id} sx={{ borderRadius: 2, overflow: 'hidden', position: 'relative' }}>
                       <Box sx={{ position: 'relative' }}>
                         {selectionMode && (
@@ -570,10 +671,13 @@ const MediaTab: React.FC<MediaTabProps> = ({
                           />
                         )}
                         {getPreviewUrl(photo) ? (
-                          <img
-                            src={getPreviewUrl(photo)}
-                            alt={photo.type === 'video' ? 'Trip video thumbnail' : 'Trip photo thumbnail'}
+                            <img
+                              src={getPreviewUrl(photo)}
+                              alt={photo.type === 'video' ? 'Trip video thumbnail' : 'Trip photo thumbnail'}
+                              width={photo.thumbnailWidth || undefined}
+                              height={photo.thumbnailHeight || undefined}
                             loading="lazy"
+                            decoding="async"
                             style={{
                               width: '100%',
                               height: 'auto',
@@ -665,11 +769,18 @@ const MediaTab: React.FC<MediaTabProps> = ({
                     </ImageListItem>
                   ))}
                 </ImageList>
+                ))}
               </Box>
             ))}
           </Box>
         );
       })()}
+
+      {hasMoreMedia && (
+        <Box ref={loadMoreSentinelRef} sx={{ minHeight: 24, display: 'flex', justifyContent: 'center', alignItems: 'center', mt: 2 }}>
+          {loadingMoreMedia && <Typography variant="body2" color="text.secondary">Loading more media…</Typography>}
+        </Box>
+      )}
 
       <Dialog
         open={Boolean(previewMedia)}
@@ -705,6 +816,8 @@ const MediaTab: React.FC<MediaTabProps> = ({
               src={previewMedia.url}
               controls
               autoPlay
+              preload="metadata"
+              playsInline
               sx={{
                 display: 'block',
                 width: '100%',

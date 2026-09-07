@@ -11,6 +11,13 @@ export interface AppUserProfile {
   phoneLinked?: boolean;
   photoURL?: string;
   privacyConsent?: boolean;
+  notificationPreferences?: {
+    chat?: boolean;
+    expenses?: boolean;
+    payments?: boolean;
+    media?: boolean;
+    planner?: boolean;
+  };
   [key: string]: unknown;
 }
 

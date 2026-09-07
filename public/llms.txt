@@ -1,0 +1,12 @@
+# PuraTrip
+
+> PuraTrip helps groups plan trips, coordinate travel details, split shared expenses, and keep trip memories together.
+
+## Public pages
+
+- [Homepage](https://puratrip.web.app/): Overview of PuraTrip's group travel planning and shared expense features.
+- [Support](https://puratrip.web.app/support): Help and contact information for PuraTrip users.
+- [Privacy Policy](https://puratrip.web.app/privacy-policy): How PuraTrip handles personal and trip data.
+- [Terms of Service](https://puratrip.web.app/terms-of-service): Terms for using PuraTrip.
+
+Private trip, profile, account, and administration pages require authentication and should not be indexed.

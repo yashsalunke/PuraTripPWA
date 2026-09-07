@@ -37,10 +37,12 @@ const WhatsNewDialog: React.FC = () => {
 
         const userSnap = await getDoc(doc(db, 'users', currentUser.uid));
         const lastSeenReleaseId = userSnap.exists() ? userSnap.data().lastSeenReleaseId : null;
-        setOpen(lastSeenReleaseId !== CURRENT_RELEASE.id && localSeenRelease !== CURRENT_RELEASE.id);
+        // Authenticated users are tracked per account. A shared browser must not
+        // hide a new release from a user who has not seen it yet.
+        setOpen(lastSeenReleaseId !== CURRENT_RELEASE.id);
       } catch (error) {
         console.error('Failed to load release note status', error);
-        setOpen(window.localStorage.getItem(LOCAL_RELEASE_KEY) !== CURRENT_RELEASE.id);
+        setOpen(currentUser ? true : window.localStorage.getItem(LOCAL_RELEASE_KEY) !== CURRENT_RELEASE.id);
       }
     });
 

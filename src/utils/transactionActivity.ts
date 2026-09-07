@@ -1,0 +1,95 @@
+import { collection, doc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import type { DocumentData, Firestore } from 'firebase/firestore';
+
+export type TimestampLike = { toDate?: () => Date } | Date | string | number | null | undefined;
+
+export interface ExpenseSnapshot {
+  description: string;
+  amount: number;
+  paidBy: string;
+  splitWith: string[];
+  category: string;
+}
+
+export interface PaymentSnapshot {
+  fromUser: string;
+  toUser: string;
+  amount: number;
+  method: string;
+}
+
+interface ActivityBase {
+  id: string;
+  transactionId: string;
+  action: 'updated' | 'deleted';
+  actor: string;
+  timestamp?: TimestampLike;
+}
+
+export type TransactionActivity = ActivityBase & (
+  | { transactionType: 'expense'; before: ExpenseSnapshot; after: ExpenseSnapshot | null }
+  | { transactionType: 'payment'; before: PaymentSnapshot; after: PaymentSnapshot | null }
+);
+
+type TransactionChange = {
+  transactionId: string;
+  actor: string;
+} & (
+  | { transactionType: 'expense'; after: ExpenseSnapshot | null }
+  | { transactionType: 'payment'; after: PaymentSnapshot | null }
+);
+
+const expenseSnapshot = (data: DocumentData, tripUsers: string[]): ExpenseSnapshot => ({
+  description: data.description || '',
+  amount: data.amount,
+  paidBy: data.paidBy || '',
+  splitWith: data.splitWith?.length ? [...data.splitWith] : [...tripUsers],
+  category: data.category || 'Other',
+});
+
+const paymentSnapshot = (data: DocumentData): PaymentSnapshot => ({
+  fromUser: data.fromUser || '',
+  toUser: data.toUser || '',
+  amount: data.amount,
+  method: data.method || '',
+});
+
+/** Save the mutation and its history together, reading the latest transaction on retries. */
+export const changeTransactionWithActivity = async (
+  db: Firestore,
+  tripId: string,
+  change: TransactionChange,
+  tripUsers: string[],
+) => {
+  if (!change.actor) throw new Error('Sign in again to change this transaction.');
+
+  const transactionRef = doc(db, 'trips', tripId, `${change.transactionType}s`, change.transactionId);
+  const activityRef = doc(collection(db, 'trips', tripId, 'transactionActivity'));
+
+  await runTransaction(db, async (transaction) => {
+    const current = await transaction.get(transactionRef);
+    if (!current.exists()) {
+      throw new Error('This transaction has already been deleted.');
+    }
+
+    const before = change.transactionType === 'expense'
+      ? expenseSnapshot(current.data(), tripUsers)
+      : paymentSnapshot(current.data());
+
+    if (change.after) {
+      transaction.update(transactionRef, { ...change.after });
+    } else {
+      transaction.delete(transactionRef);
+    }
+
+    transaction.set(activityRef, {
+      transactionId: change.transactionId,
+      transactionType: change.transactionType,
+      action: change.after ? 'updated' : 'deleted',
+      actor: change.actor,
+      before,
+      after: change.after,
+      timestamp: serverTimestamp(),
+    });
+  });
+};

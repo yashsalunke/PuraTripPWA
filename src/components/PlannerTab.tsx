@@ -1,6 +1,7 @@
 import React, { useRef, useEffect } from 'react';
 import { Typography, Box, Card, CardContent, Button, IconButton, Stack, Divider, Tooltip } from '@mui/material';
 import { Edit as EditIcon, FormatBold as FormatBoldIcon, FormatItalic as FormatItalicIcon, FormatUnderlined as FormatUnderlinedIcon, FormatListBulleted as FormatListBulletedIcon, Link as LinkIcon, Highlight as HighlightIcon, Save as SaveIcon, Close as CloseIcon } from '@mui/icons-material';
+import { sanitizeHtml } from '../utils/sanitizeHtml';
 
 interface PlannerTabProps {
   plannerContent: string;
@@ -73,7 +74,7 @@ const PlannerTab: React.FC<PlannerTabProps> = ({
             <Box sx={{ minHeight: 80, direction: 'ltr' }}>
               {plannerContent ? (
                 <div
-                  dangerouslySetInnerHTML={{ __html: plannerContent }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(plannerContent) }}
                   dir="ltr"
                   style={{
                     direction: 'ltr',
@@ -116,7 +117,7 @@ const PlannerTab: React.FC<PlannerTabProps> = ({
                       plannerRef.current.dir = 'ltr';
                     }
                   }}
-                  dangerouslySetInnerHTML={{ __html: plannerContent }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(plannerContent) }}
                   dir="ltr"
                   style={{
                     outline: 'none',

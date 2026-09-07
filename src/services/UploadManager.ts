@@ -3,7 +3,7 @@
 /* eslint-disable no-empty */
 import { storage, db, functionsBaseUrl } from '../firebase/config';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-import { addDoc, collection, Timestamp, getDoc, doc, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, Timestamp, getDoc, doc, updateDoc, setDoc } from 'firebase/firestore';
 import { createNotification } from '../utils/notificationManager';
 import { formatAuthUserNameEmail } from '../utils/userDisplay';
 import { toast } from 'react-toastify';
@@ -14,9 +14,11 @@ type UploadState = {
   fileName: string;
   fileType: string;
   progress: number; // 0 - 100
-  status: 'uploading' | 'paused' | 'failed' | 'completed' | 'canceled';
+  status: 'queued' | 'uploading' | 'paused' | 'failed' | 'completed' | 'canceled';
   error?: string;
   downloadURL?: string;
+  batchId?: string;
+  retryCount?: number;
 
 };
 
@@ -34,6 +36,14 @@ type ExistingMedia = {
   storagePath?: string;
   thumbnailUrl?: string;
   thumbnailVersion?: number;
+};
+
+type MediaUploadBatch = {
+  tripId: string;
+  total: number;
+  completed: number;
+  failed: number;
+  notified: boolean;
 };
 
 const DOCUMENT_EXTENSIONS = new Set([
@@ -58,7 +68,47 @@ const DOCUMENT_MIME_PREFIXES = [
 
 const THUMBNAIL_MAX_SIZE = 480;
 const THUMBNAIL_QUALITY = 0.72;
-export const VIDEO_THUMBNAIL_VERSION = 2;
+export const PHOTO_THUMBNAIL_VERSION = 2;
+export const VIDEO_THUMBNAIL_VERSION = 3;
+const MAX_MEDIA_FILE_SIZE = 500 * 1024 * 1024;
+const MAX_CONCURRENT_MEDIA_UPLOADS = 2;
+const MEDIA_UPLOAD_DB = 'puratrip-media-upload-queue';
+const MEDIA_UPLOAD_DB_VERSION = 1;
+
+type PersistedMediaUpload = {
+  id: string;
+  batchId: string;
+  tripId: string;
+  file: Blob;
+  fileName: string;
+  fileType: string;
+  fileSize: number;
+  createdAt: number;
+  status: UploadState['status'];
+  progress: number;
+  retryCount?: number;
+};
+
+type PersistedMediaBatch = MediaUploadBatch & { batchId: string; updatedAt: number };
+
+const openMediaUploadDb = (): Promise<IDBDatabase | null> => {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(MEDIA_UPLOAD_DB, MEDIA_UPLOAD_DB_VERSION);
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      if (!database.objectStoreNames.contains('uploads')) database.createObjectStore('uploads', { keyPath: 'id' });
+      if (!database.objectStoreNames.contains('batches')) database.createObjectStore('batches', { keyPath: 'batchId' });
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('Could not open upload queue.'));
+  });
+};
+
+const sanitizeStorageName = (name: string) => {
+  const normalized = name.normalize('NFKC').replace(/[\\/#?%\u0000-\u001F]/g, '-').trim();
+  return normalized.slice(0, 180) || 'media-file';
+};
 
 export const isSupportedDocumentFile = (file: File) => {
   const extension = file.name.split('.').pop()?.toLowerCase() || '';
@@ -93,15 +143,26 @@ const drawThumbnail = async (source: CanvasImageSource, width: number, height: n
   ctx.drawImage(source, 0, 0, thumbWidth, thumbHeight);
 
   if (rejectBlankFrame) {
-    const sample = ctx.getImageData(0, 0, Math.min(thumbWidth, 80), Math.min(thumbHeight, 80)).data;
+    const sampleWidth = Math.min(thumbWidth, 160);
+    const sampleHeight = Math.min(thumbHeight, 160);
+    const sample = ctx.getImageData(0, 0, sampleWidth, sampleHeight).data;
     let nonBlackPixels = 0;
-    for (let index = 0; index < sample.length; index += 4) {
-      if (sample[index] > 8 || sample[index + 1] > 8 || sample[index + 2] > 8) {
-        nonBlackPixels++;
+    let minimumLuma = 255;
+    let maximumLuma = 0;
+    for (let y = 0; y < sampleHeight; y += 4) {
+      for (let x = 0; x < sampleWidth; x += 4) {
+        const index = (y * sampleWidth + x) * 4;
+        const luma = Math.round((sample[index] + sample[index + 1] + sample[index + 2]) / 3);
+        minimumLuma = Math.min(minimumLuma, luma);
+        maximumLuma = Math.max(maximumLuma, luma);
+        if (luma > 8) {
+          nonBlackPixels++;
+        }
       }
     }
 
-    if (nonBlackPixels < 12) {
+    const sampledPixels = Math.ceil(sampleWidth / 4) * Math.ceil(sampleHeight / 4);
+    if (nonBlackPixels < Math.max(12, Math.floor(sampledPixels * 0.01)) && maximumLuma - minimumLuma < 12) {
       throw new Error('Video thumbnail frame was blank.');
     }
   }
@@ -109,6 +170,14 @@ const drawThumbnail = async (source: CanvasImageSource, width: number, height: n
   const blob = await canvasToBlob(canvas);
   return { blob, width: thumbWidth, height: thumbHeight };
 };
+
+const waitForPaint = () => new Promise<void>((resolve) => {
+  if (typeof window.requestAnimationFrame === 'function') {
+    window.requestAnimationFrame(() => resolve());
+  } else {
+    window.setTimeout(resolve, 50);
+  }
+});
 
 const createImageThumbnail = (file: File): Promise<ThumbnailResult> => (
   new Promise((resolve, reject) => {
@@ -141,6 +210,7 @@ const createVideoThumbnail = (file: File): Promise<ThumbnailResult> => (
     let settled = false;
     let attempts = 0;
     let timeoutId: number | undefined;
+    let startedSeeking = false;
 
     const cleanup = () => {
       if (timeoutId) window.clearTimeout(timeoutId);
@@ -158,9 +228,11 @@ const createVideoThumbnail = (file: File): Promise<ThumbnailResult> => (
     };
 
     const seekNextFrame = () => {
+      if (settled) return;
       attempts++;
       const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 1;
-      const seekTimes = [0.2, 1, duration * 0.25, duration * 0.5].filter((time) => time < duration);
+      const seekTimes = [0.05, 0.2, duration * 0.4, duration * 0.65, duration * 0.85]
+        .map((time) => Math.max(0, Math.min(time, Math.max(0, duration - 0.05))));
       video.currentTime = seekTimes[Math.min(attempts - 1, seekTimes.length - 1)] || 0;
     };
 
@@ -170,19 +242,24 @@ const createVideoThumbnail = (file: File): Promise<ThumbnailResult> => (
 
     timeoutId = window.setTimeout(() => {
       finish(() => reject(new Error('Video thumbnail timed out.')));
-    }, 12000);
+    }, 15000);
 
-    video.onloadeddata = () => {
-      video.play().then(() => video.pause()).catch(() => {});
+    const startSeeking = () => {
+      if (startedSeeking || video.readyState < 2) return;
+      startedSeeking = true;
       seekNextFrame();
     };
 
+    video.onloadedmetadata = startSeeking;
+    video.onloadeddata = startSeeking;
+
     video.onseeked = async () => {
       try {
+        await waitForPaint();
         const thumbnail = await drawThumbnail(video, video.videoWidth, video.videoHeight, true);
         finish(() => resolve(thumbnail));
       } catch (error) {
-        if (attempts < 4) {
+        if (attempts < 5) {
           seekNextFrame();
         } else {
           finish(() => reject(error));
@@ -296,8 +373,152 @@ const fetchOriginalMediaBlob = async (tripId: string, media: ExistingMedia): Pro
 class UploadManagerClass {
   uploads: Record<string, UploadState> = {};
   listeners: Record<string, ((u: UploadState) => void)[]> = {};
+  private mediaUploadQueue: Array<{ id: string; tripId: string; file: File }> = [];
+  private activeMediaUploads = 0;
+  private mediaUploadBatches: Record<string, MediaUploadBatch> = {};
+  private mediaUploadFiles: Record<string, File> = {};
+  private retryTimers: Record<string, number> = {};
+  private persistTimers: Record<string, number> = {};
 
   private aggregateToastId?: string | number;
+
+  constructor() {
+    void this.restorePersistedUploads();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => { void this.restorePersistedUploads(); });
+      window.addEventListener('beforeunload', (event) => {
+        if (this.hasActiveUploads()) {
+          event.preventDefault();
+          event.returnValue = 'Uploads are still in progress.';
+        }
+      });
+    }
+  }
+
+  private async persistBatch(batchId: string) {
+    try {
+      const database = await openMediaUploadDb();
+      const batch = this.mediaUploadBatches[batchId];
+      if (!database || !batch) return;
+      await new Promise<void>((resolve, reject) => {
+        const transaction = database.transaction('batches', 'readwrite');
+        transaction.objectStore('batches').put({ batchId, ...batch, updatedAt: Date.now() } satisfies PersistedMediaBatch);
+        transaction.oncomplete = () => { database.close(); resolve(); };
+        transaction.onerror = () => { database.close(); reject(transaction.error); };
+      });
+    } catch (error) {
+      console.warn('Could not persist media batch', error);
+    }
+  }
+
+  private async persistUpload(id: string) {
+    try {
+      const database = await openMediaUploadDb();
+      const state = this.uploads[id];
+      const file = this.mediaUploadFiles[id];
+      if (!database || !state || !file || !state.batchId) return;
+      const record: PersistedMediaUpload = {
+        id, batchId: state.batchId, tripId: state.tripId, file,
+        fileName: file.name, fileType: file.type || 'application/octet-stream', fileSize: file.size,
+        createdAt: Date.now(), status: state.status, progress: state.progress,
+        retryCount: state.retryCount || 0,
+      };
+      await new Promise<void>((resolve, reject) => {
+        const transaction = database.transaction('uploads', 'readwrite');
+        transaction.objectStore('uploads').put(record);
+        transaction.oncomplete = () => { database.close(); resolve(); };
+        transaction.onerror = () => { database.close(); reject(transaction.error); };
+      });
+    } catch (error) {
+      this.markPersistenceFailure(id, error);
+    }
+  }
+
+  private schedulePersistUpload(id: string) {
+    if (this.persistTimers[id]) return;
+    this.persistTimers[id] = window.setTimeout(() => {
+      delete this.persistTimers[id];
+      void this.persistUpload(id);
+    }, 750);
+  }
+
+  private markPersistenceFailure(id: string, error: unknown) {
+    const state = this.uploads[id];
+    if (!state) return;
+    state.status = 'failed';
+    state.error = 'This device could not save the upload queue. Free storage and try again.';
+    this.notify(id);
+    console.warn('Could not persist media upload', error);
+  }
+
+  private async removePersistedUpload(id: string) {
+    const database = await openMediaUploadDb();
+    if (!database) return;
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction('uploads', 'readwrite');
+      transaction.objectStore('uploads').delete(id);
+      transaction.oncomplete = () => { database.close(); resolve(); };
+      transaction.onerror = () => { database.close(); reject(transaction.error); };
+    });
+  }
+
+  private async restorePersistedUploads() {
+    const database = await openMediaUploadDb();
+    if (!database) return;
+    const { batches, uploads } = await new Promise<{ batches: PersistedMediaBatch[]; uploads: PersistedMediaUpload[] }>((resolve, reject) => {
+      const transaction = database.transaction(['batches', 'uploads'], 'readonly');
+      const batchRequest = transaction.objectStore('batches').getAll();
+      const uploadRequest = transaction.objectStore('uploads').getAll();
+      transaction.oncomplete = () => resolve({ batches: batchRequest.result || [], uploads: uploadRequest.result || [] });
+      transaction.onerror = () => reject(transaction.error);
+    }).finally(() => database.close());
+
+    const staleBatchCutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    batches.forEach(({ batchId, updatedAt, ...batch }) => {
+      if (batch.notified && updatedAt < staleBatchCutoff) return;
+      this.mediaUploadBatches[batchId] = batch;
+    });
+    uploads.forEach((record) => {
+      const existing = this.uploads[record.id];
+      if (existing) {
+        if (existing.status === 'queued' && !this.mediaUploadQueue.some((queued) => queued.id === record.id)) {
+          const file = this.mediaUploadFiles[record.id] || new File([record.file], record.fileName, { type: record.fileType, lastModified: record.createdAt });
+          this.mediaUploadFiles[record.id] = file;
+          this.mediaUploadQueue.push({ id: record.id, tripId: record.tripId, file });
+        }
+        return;
+      }
+      const file = new File([record.file], record.fileName, { type: record.fileType, lastModified: record.createdAt });
+      this.mediaUploadFiles[record.id] = file;
+      this.uploads[record.id] = {
+        id: record.id, tripId: record.tripId, fileName: record.fileName, fileType: record.fileType,
+        progress: 0, status: 'queued', batchId: record.batchId,
+        retryCount: record.retryCount || 0,
+      };
+      this.mediaUploadQueue.push({ id: record.id, tripId: record.tripId, file });
+      this.notify(record.id);
+    });
+    this.drainMediaUploadQueue();
+  }
+
+  private async showUploadNotification(batchId?: string, completedOverride?: number) {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || !('serviceWorker' in navigator)) return;
+    const batch = batchId ? this.mediaUploadBatches[batchId] : undefined;
+    const all = Object.values(this.uploads).filter((upload) => upload.batchId === batchId && batchId);
+    const completed = completedOverride ?? (batch?.completed ?? all.filter((upload) => upload.status === 'completed').length);
+    const total = batch?.total ?? all.length;
+    const active = all.filter((upload) => upload.status !== 'completed' && upload.status !== 'failed' && upload.status !== 'canceled');
+    const progress = total ? Math.floor((completed / total) * 100) : 0;
+    const done = total > 0 && completed + (batch?.failed || 0) >= total;
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      await registration.showNotification(done ? 'Media upload complete' : 'Uploading media…', {
+        body: done ? `${completed} of ${total} media items uploaded.` : `${completed} of ${total} uploaded (${progress}%).${active.length ? '' : ' Waiting for connection.'}`,
+        icon: '/ic_launcher.webp', badge: '/notification-badge.png', tag: `puratrip-media-upload-${batchId || 'queue'}`,
+        silent: true, data: { url: window.location.href },
+      });
+    } catch { /* Notifications are optional and browser-dependent. */ }
+  }
 
   private notify(id: string) {
     const u = this.uploads[id];
@@ -388,11 +609,32 @@ class UploadManagerClass {
   }
 
   hasActiveUploads() {
-    return Object.values(this.uploads).some(u => u.status === 'uploading' || u.status === 'paused');
+    return Object.values(this.uploads).some(u => u.status === 'queued' || u.status === 'uploading' || u.status === 'paused');
   }
 
   getAll() {
     return Object.values(this.uploads);
+  }
+
+  getBatchSummaries() {
+    return Object.entries(this.mediaUploadBatches).map(([batchId, batch]) => ({
+      batchId,
+      ...batch,
+      uploads: Object.values(this.uploads).filter((upload) => upload.batchId === batchId),
+    }));
+  }
+
+  pauseBatch(batchId: string) {
+    Object.values(this.uploads).filter((upload) => upload.batchId === batchId).forEach((upload) => this.pauseUpload(upload.id));
+  }
+
+  resumeBatch(batchId: string) {
+    Object.values(this.uploads).filter((upload) => upload.batchId === batchId && upload.status !== 'completed' && upload.status !== 'canceled').forEach((upload) => this.resumeUpload(upload.id));
+    this.drainMediaUploadQueue();
+  }
+
+  cancelBatch(batchId: string) {
+    Object.values(this.uploads).filter((upload) => upload.batchId === batchId && upload.status !== 'completed').forEach((upload) => this.cancelUpload(upload.id));
   }
 
   pauseUpload(id: string) {
@@ -402,6 +644,7 @@ class UploadManagerClass {
     }
     if (this.uploads[id]) {
       this.uploads[id].status = 'paused';
+      void this.persistUpload(id);
       this.notify(id);
     }
   }
@@ -412,26 +655,172 @@ class UploadManagerClass {
       try { task.resume(); } catch (err) { /* ignore */ }
     }
     if (this.uploads[id]) {
-      this.uploads[id].status = 'uploading';
+      this.uploads[id].status = task ? 'uploading' : 'queued';
+      if (!task) {
+        const file = this.mediaUploadFiles[id];
+        if (file && !this.mediaUploadQueue.some((queued) => queued.id === id)) this.mediaUploadQueue.push({ id, tripId: this.uploads[id].tripId, file });
+      }
+      void this.persistUpload(id);
       this.notify(id);
+      this.drainMediaUploadQueue();
     }
   }
 
-  async startUpload(tripId: string, file: File) {
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-    const uploadPath = `trips/${tripId}/media/${id}-${file.name}`;
-    const thumbnailPath = `trips/${tripId}/thumbnails/${id}.jpg`;
-    const storageRef = ref(storage, uploadPath);
-    const thumbnailStorageRef = ref(storage, thumbnailPath);
+  retryUpload(id: string) {
+    const upload = this.uploads[id];
+    const file = this.mediaUploadFiles[id];
+    if (!upload || !file || upload.status === 'completed' || upload.status === 'canceled') return;
+    upload.status = 'queued';
+    upload.progress = 0;
+    upload.error = undefined;
+    upload.retryCount = 0;
+    if (!this.mediaUploadQueue.some((queued) => queued.id === id)) this.mediaUploadQueue.push({ id, tripId: upload.tripId, file });
+    void this.persistUpload(id);
+    this.notify(id);
+    this.drainMediaUploadQueue();
+  }
 
+  startUpload(tripId: string, file: File) {
+    return this.startBatchUpload(tripId, [file])[0];
+  }
+
+  startBatchUpload(tripId: string, files: File[]) {
+    const validFiles = files.filter((file) => {
+      if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
+        console.warn('Skipping unsupported media file', file.name);
+        return false;
+      }
+      if (file.size > MAX_MEDIA_FILE_SIZE) {
+        console.warn('Skipping media file over 500 MB', file.name);
+        return false;
+      }
+      return true;
+    });
+    if (validFiles.length === 0) throw new Error('No supported media files were selected.');
+
+    const batchId = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+    this.mediaUploadBatches[batchId] = {
+      tripId,
+      total: validFiles.length,
+      completed: 0,
+      failed: 0,
+      notified: false,
+    };
+    void this.persistBatch(batchId);
+
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      void Notification.requestPermission().catch(() => undefined);
+    }
+
+    const ids = validFiles.map((file, index) => this.enqueueMediaUpload(tripId, file, batchId, index));
+    void Promise.all(ids.map((id) => this.persistUpload(id))).then(() => this.drainMediaUploadQueue());
+    void this.showUploadNotification(batchId);
+    return ids;
+  }
+
+  private enqueueMediaUpload(tripId: string, file: File, batchId: string, index: number) {
+    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
+      throw new Error('Only image and video files can be uploaded here.');
+    }
+    if (file.size > MAX_MEDIA_FILE_SIZE) {
+      throw new Error('Media files must be 500 MB or smaller.');
+    }
+
+    const id = `${batchId}-${index}`;
     this.uploads[id] = {
       id,
       tripId,
       fileName: file.name,
-      fileType: file.type || (file.name.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg'),
+      fileType: file.type || 'application/octet-stream',
       progress: 0,
-      status: 'uploading',
+      status: 'queued',
+      batchId,
     };
+    this.mediaUploadFiles[id] = file;
+    this.mediaUploadQueue.push({ id, tripId, file });
+    this.notify(id);
+    return id;
+  }
+
+  private drainMediaUploadQueue() {
+    while (this.activeMediaUploads < MAX_CONCURRENT_MEDIA_UPLOADS && this.mediaUploadQueue.length > 0) {
+      const next = this.mediaUploadQueue.shift();
+      if (!next || ['canceled', 'paused'].includes(this.uploads[next.id]?.status || '')) continue;
+      this.activeMediaUploads += 1;
+      this.runMediaUpload(next.tripId, next.file, next.id).finally(() => {
+        this.activeMediaUploads -= 1;
+        this.drainMediaUploadQueue();
+      });
+    }
+  }
+
+  private scheduleRetry(id: string) {
+    const state = this.uploads[id];
+    if (!state || this.retryTimers[id] || !navigator.onLine) return;
+    const retryCount = Math.min((state.retryCount || 0) + 1, 5);
+    state.retryCount = retryCount;
+    const delay = Math.min(60_000, 2 ** retryCount * 1_000);
+    state.error = `Retrying in ${Math.ceil(delay / 1000)} seconds.`;
+    void this.persistUpload(id);
+    this.notify(id);
+    this.retryTimers[id] = window.setTimeout(() => {
+      delete this.retryTimers[id];
+      if (this.uploads[id]?.status === 'queued') {
+        const file = this.mediaUploadFiles[id];
+        if (file && !this.mediaUploadQueue.some((queued) => queued.id === id)) this.mediaUploadQueue.push({ id, tripId: state.tripId, file });
+        this.drainMediaUploadQueue();
+      }
+    }, delay);
+  }
+
+  private async recordMediaBatchResult(id: string, succeeded: boolean) {
+    const batchId = this.uploads[id]?.batchId;
+    if (!batchId) return;
+    const batch = this.mediaUploadBatches[batchId];
+    if (!batch) return;
+
+    if (succeeded) batch.completed += 1;
+    else batch.failed += 1;
+    void this.persistBatch(batchId);
+    void this.showUploadNotification(batchId);
+
+    if (batch.notified || batch.completed + batch.failed < batch.total) return;
+    batch.notified = true;
+    if (batch.completed === 0) return;
+
+    try {
+      const { auth } = await import('../firebase/config');
+      const uploaderEmail = auth.currentUser?.email || null;
+      const tripSnap = await getDoc(doc(db, 'trips', batch.tripId));
+      if (!tripSnap.exists()) return;
+
+      const tripData: any = tripSnap.data();
+      const users: string[] = tripData.users || [];
+      const uploaderLabel = formatAuthUserNameEmail(auth.currentUser);
+      const itemLabel = `${batch.completed} media item${batch.completed === 1 ? '' : 's'}`;
+      const failureLabel = batch.failed > 0 ? ` ${batch.failed} failed.` : '';
+      await Promise.all(users
+        .filter((memberEmail) => memberEmail !== uploaderEmail)
+        .map((memberEmail) => createNotification(
+          memberEmail,
+          batch.tripId,
+          'media_uploaded',
+          'Media Batch Uploaded',
+          `${uploaderLabel} uploaded ${itemLabel} to ${tripData.name}.${failureLabel}`
+        )));
+    } catch (error) {
+      console.error('Failed to create media batch notification', error);
+    }
+  }
+
+  private async runMediaUpload(tripId: string, file: File, id: string) {
+    const safeName = sanitizeStorageName(file.name);
+    const uploadPath = `trips/${tripId}/media/${id}-${safeName}`;
+    const thumbnailPath = `trips/${tripId}/thumbnails/${id}.jpg`;
+    const storageRef = ref(storage, uploadPath);
+    const thumbnailStorageRef = ref(storage, thumbnailPath);
+
+    this.uploads[id].status = 'uploading';
     this.notify(id);
 
 
@@ -442,101 +831,90 @@ class UploadManagerClass {
     (this as any)._tasks = (this as any)._tasks || {};
     (this as any)._tasks[id] = uploadTask;
 
-    uploadTask.on(
-      'state_changed',
-      (snapshot) => {
-        const progress = Math.floor((snapshot.bytesTransferred / snapshot.totalBytes) * 100);
-        const state: any = (snapshot as any).state; // 'paused' | 'running'
-        this.uploads[id].progress = progress;
-        this.uploads[id].status = state === 'paused' ? 'paused' : 'uploading';
-        this.notify(id);
-
-
-      },
-      (error) => {
-        // if cancelled via task.cancel(), Firebase reports an error with code 'storage/canceled'
-        const msg = (error && (error as any).message) || 'Upload failed';
-        const code = (error && (error as any).code) || '';
-        if (code === 'storage/canceled') {
-          this.uploads[id].status = 'canceled';
-        } else {
-          this.uploads[id].status = 'failed';
-          this.uploads[id].error = msg;
-        }
-        this.notify(id);
-      },
-      async () => {
-        // success
-        try {
-          const downloadURL = await getDownloadURL(storageRef);
-          const thumbnail = await thumbnailPromise;
-          let thumbnailURL: string | undefined;
-
-          if (thumbnail) {
-            const thumbnailTask = uploadBytesResumable(thumbnailStorageRef, thumbnail.blob, {
-              contentType: 'image/jpeg',
-              customMetadata: {
-                originalPath: uploadPath,
-              },
-            });
-            await waitForUpload(thumbnailTask);
-            thumbnailURL = await getDownloadURL(thumbnailStorageRef);
+    await new Promise<void>((resolve) => {
+      uploadTask.on(
+        'state_changed',
+        (snapshot) => {
+          const progress = Math.floor((snapshot.bytesTransferred / snapshot.totalBytes) * 100);
+          const state: any = (snapshot as any).state;
+          this.uploads[id].progress = progress;
+          this.uploads[id].status = state === 'paused' ? 'paused' : 'uploading';
+          this.schedulePersistUpload(id);
+          this.notify(id);
+          if (progress === 100 || progress % 10 === 0) void this.showUploadNotification(this.uploads[id].batchId);
+        },
+        (error) => {
+          const msg = (error && (error as any).message) || 'Upload failed';
+          const code = (error && (error as any).code) || '';
+          if (code === 'storage/canceled') {
+            this.uploads[id].status = 'canceled';
+            void this.removePersistedUpload(id);
+          } else if (typeof navigator !== 'undefined' && (!navigator.onLine || ['storage/retry-limit-exceeded', 'storage/unknown'].includes(code))) {
+            this.uploads[id].status = 'queued';
+            this.uploads[id].progress = 0;
+            this.uploads[id].error = 'Waiting for network connection.';
+            void this.persistUpload(id);
+            if (navigator.onLine && (this.uploads[id].retryCount || 0) < 5) this.scheduleRetry(id);
+          } else {
+            this.uploads[id].status = 'failed';
+            this.uploads[id].error = msg;
+            void this.persistUpload(id);
           }
-
-          // store metadata in Firestore
-          await addDoc(collection(db, 'trips', tripId, 'photos'), {
-            url: downloadURL,
-            storagePath: uploadPath,
-            thumbnailUrl: thumbnailURL || null,
-            thumbnailStoragePath: thumbnailURL ? thumbnailPath : null,
-            thumbnailWidth: thumbnail?.width || null,
-            thumbnailHeight: thumbnail?.height || null,
-            thumbnailVersion: file.type.startsWith('video') ? VIDEO_THUMBNAIL_VERSION : 1,
-            uploadedBy: (await import('../firebase/config')).auth.currentUser?.email || null,
-            uploadedAt: Timestamp.now(),
-            type: file.type.startsWith('video') ? 'video' : 'photo',
-            size: file.size,
-            name: file.name,
-          });
-
-          // Create in-app notifications for media upload to other trip members
+          this.notify(id);
+          if (this.uploads[id].status !== 'queued') void this.recordMediaBatchResult(id, false);
+          void this.showUploadNotification(this.uploads[id].batchId);
+          resolve();
+        },
+        async () => {
           try {
-            const uploaderEmail = (await import('../firebase/config')).auth.currentUser?.email || null;
-            const tripSnap = await getDoc(doc(db, 'trips', tripId));
-            if (tripSnap.exists()) {
-              const tripData: any = tripSnap.data();
-              const users: string[] = tripData.users || [];
-              const uploaderLabel = formatAuthUserNameEmail((await import('../firebase/config')).auth.currentUser);
-              for (const memberEmail of users) {
-                if (memberEmail !== uploaderEmail) {
-                  await createNotification(
-                    memberEmail,
-                    tripId,
-                    'media_uploaded',
-                    'New Media Uploaded',
-                    `${uploaderLabel} uploaded media to ${tripData.name}`
-                  );
-                }
-              }
+            const downloadURL = await getDownloadURL(storageRef);
+            const thumbnail = await thumbnailPromise;
+            let thumbnailURL: string | undefined;
+
+            if (thumbnail) {
+              const thumbnailTask = uploadBytesResumable(thumbnailStorageRef, thumbnail.blob, {
+                contentType: 'image/jpeg',
+                customMetadata: { originalPath: uploadPath },
+              });
+              await waitForUpload(thumbnailTask);
+              thumbnailURL = await getDownloadURL(thumbnailStorageRef);
             }
+
+            await setDoc(doc(db, 'trips', tripId, 'photos', id), {
+              url: downloadURL,
+              storagePath: uploadPath,
+              thumbnailUrl: thumbnailURL || null,
+              thumbnailStoragePath: thumbnailURL ? thumbnailPath : null,
+              thumbnailWidth: thumbnail?.width || null,
+              thumbnailHeight: thumbnail?.height || null,
+              thumbnailVersion: file.type.startsWith('video') ? VIDEO_THUMBNAIL_VERSION : PHOTO_THUMBNAIL_VERSION,
+              uploadedBy: (await import('../firebase/config')).auth.currentUser?.email || null,
+              uploadedAt: Timestamp.now(),
+              type: file.type.startsWith('video') ? 'video' : 'photo',
+              size: file.size,
+              name: file.name,
+            }, { merge: true });
+
+            this.uploads[id].status = 'completed';
+            this.uploads[id].progress = 100;
+            this.uploads[id].retryCount = 0;
+            this.uploads[id].downloadURL = downloadURL;
+            await this.removePersistedUpload(id);
+            delete this.mediaUploadFiles[id];
+            this.notify(id);
+            await this.recordMediaBatchResult(id, true);
           } catch (err) {
-            console.error('Failed to create media upload notifications', err);
+            this.uploads[id].status = 'failed';
+            this.uploads[id].error = (err && (err as any).message) || 'Failed to finalize upload';
+            await this.persistUpload(id);
+            this.notify(id);
+            await this.recordMediaBatchResult(id, false);
+          } finally {
+            resolve();
           }
-
-
-
-          this.uploads[id].status = 'completed';
-          this.uploads[id].progress = 100;
-          this.uploads[id].downloadURL = downloadURL;
-          this.notify(id);
-        } catch (err) {
-          this.uploads[id].status = 'failed';
-          this.uploads[id].error = (err && (err as any).message) || 'Failed to finalize upload';
-          this.notify(id);
         }
-      }
-    );
-
+      );
+    });
     return id;
   }
 
@@ -645,8 +1023,9 @@ class UploadManagerClass {
   }
 
   async createThumbnailForExistingMedia(tripId: string, media: ExistingMedia) {
-    const needsUpdatedVideoThumbnail = media.type === 'video' && media.thumbnailVersion !== VIDEO_THUMBNAIL_VERSION;
-    if (!media.url || (media.thumbnailUrl && !needsUpdatedVideoThumbnail)) return;
+    const expectedVersion = media.type === 'video' ? VIDEO_THUMBNAIL_VERSION : PHOTO_THUMBNAIL_VERSION;
+    const needsUpdatedThumbnail = media.thumbnailVersion !== expectedVersion;
+    if (!media.url || (media.thumbnailUrl && !needsUpdatedThumbnail)) return;
 
     const blob = await fetchOriginalMediaBlob(tripId, media);
     const fallbackType = media.type === 'video' ? 'video/mp4' : 'image/jpeg';
@@ -672,12 +1051,13 @@ class UploadManagerClass {
       thumbnailStoragePath: thumbnailPath,
       thumbnailWidth: thumbnail.width,
       thumbnailHeight: thumbnail.height,
-      thumbnailVersion: media.type === 'video' ? VIDEO_THUMBNAIL_VERSION : 1,
+      thumbnailVersion: media.type === 'video' ? VIDEO_THUMBNAIL_VERSION : PHOTO_THUMBNAIL_VERSION,
     });
   }
 
   cancelUpload(id: string) {
     if (!this.uploads[id]) return;
+    const wasQueued = this.uploads[id].status === 'queued';
     // attempt to cancel underlying task if present
     const task = (this as any)._tasks && (this as any)._tasks[id];
     if (task && typeof task.cancel === 'function') {
@@ -688,7 +1068,10 @@ class UploadManagerClass {
       }
     }
     this.uploads[id].status = 'canceled';
+    void this.removePersistedUpload(id);
+    delete this.mediaUploadFiles[id];
     this.notify(id);
+    if (wasQueued) void this.recordMediaBatchResult(id, false);
   }
 }
 

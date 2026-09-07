@@ -69,6 +69,10 @@ const Home: React.FC = () => {
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [settlementLoaded, setSettlementLoaded] = useState(false);
   const navigate = useNavigate();
+  const settlementSignature = trips
+    .map((trip) => `${trip.id}:${(trip.users || []).join(',')}:${trip.expenseCount || 0}:${trip.totalAmount || 0}`)
+    .sort()
+    .join('|');
 
   const getDashboardCacheKey = (email: string) => `${DASHBOARD_TRIPS_CACHE_PREFIX}${email}`;
 
@@ -226,7 +230,7 @@ const Home: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [trips, user, userSettledTrips, tripsLoaded, profileLoaded]);
+  }, [settlementSignature, user, userSettledTrips, tripsLoaded, profileLoaded]);
 
   const getDateTime = (value?: DateLike) => {
     if (!value) return 0;
@@ -438,12 +442,12 @@ const Home: React.FC = () => {
 
   if (!user) {
     return (
-      <Box sx={{ minHeight: '100%', bgcolor: 'background.default' }}>
+      <Box component="main" sx={{ minHeight: '100%', bgcolor: 'background.default' }}>
         <Container maxWidth="lg" sx={{ py: { xs: 4, md: 7 }, px: { xs: 1.5, sm: 3 } }}>
           <Stack spacing={{ xs: 3, md: 5 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
               <Stack direction="row" spacing={1.5} alignItems="center">
-                <Avatar src="/ic_launcher.webp" sx={{ width: 48, height: 48 }} />
+                <Avatar src="/ic_launcher.webp" alt="PuraTrip logo" sx={{ width: 48, height: 48 }} />
                 <Box>
                   <Typography variant="h5">PuraTrip</Typography>
                   <Typography color="text.secondary">Group travel planning</Typography>
@@ -486,7 +490,7 @@ const Home: React.FC = () => {
                 <Card key={feature.title}>
                   <CardContent sx={{ p: 2.5 }}>
                     <Avatar sx={{ bgcolor: 'primary.main', mb: 2 }}>{feature.icon}</Avatar>
-                    <Typography variant="h6">{feature.title}</Typography>
+                    <Typography variant="h6" component="h2">{feature.title}</Typography>
                     <Typography color="text.secondary" sx={{ mt: 0.75 }}>
                       {feature.text}
                     </Typography>
@@ -503,7 +507,7 @@ const Home: React.FC = () => {
   }
 
   return (
-    <Box sx={{ minHeight: '100%', bgcolor: 'background.default' }}>
+    <Box component="main" sx={{ minHeight: '100%', bgcolor: 'background.default' }}>
       <Header />
       <Container maxWidth="xl" sx={{ py: { xs: 2.5, md: 5 }, px: { xs: 1.5, sm: 3 } }}>
         {!phoneLinked && (

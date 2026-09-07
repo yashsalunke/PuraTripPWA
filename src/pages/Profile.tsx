@@ -12,6 +12,8 @@ import {
   Stack,
   TextField,
   Typography,
+  FormControlLabel,
+  Switch,
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
@@ -19,13 +21,15 @@ import {
   CloudUpload as CloudUploadIcon,
   Logout as LogoutIcon,
   PhoneIphone as PhoneIcon,
+  AccountBalance as AccountBalanceIcon,
   Save as SaveIcon,
 } from '@mui/icons-material';
 import { PhoneAuthProvider, RecaptchaVerifier, onAuthStateChanged, signOut, updatePhoneNumber, updateProfile, type User } from 'firebase/auth';
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { collection, doc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { useNavigate } from 'react-router-dom';
-import { auth, db, storage } from '../firebase/config';
+import { auth, db, functions, storage } from '../firebase/config';
 import Header from '../components/Header';
 import { ensureUserProfileDocument, normalizePhoneNumber } from '../utils/profile';
 
@@ -41,6 +45,13 @@ const Profile: React.FC = () => {
   const [name, setName] = useState('');
   const [mobileNumber, setMobileNumber] = useState('');
   const [verifiedMobileNumber, setVerifiedMobileNumber] = useState('');
+  const [upiId, setUpiId] = useState('');
+  const [bankName, setBankName] = useState('');
+  const [accountHolderName, setAccountHolderName] = useState('');
+  const [accountNumber, setAccountNumber] = useState('');
+  const [ifscCode, setIfscCode] = useState('');
+  const [notificationPreferences, setNotificationPreferences] = useState({ chat: true, expenses: true, payments: true, media: true, planner: true });
+  const [accountActionBusy, setAccountActionBusy] = useState(false);
   const [photoURL, setPhotoURL] = useState('');
   const [otp, setOtp] = useState('');
   const [verificationId, setVerificationId] = useState('');
@@ -62,6 +73,12 @@ const Profile: React.FC = () => {
       setName(data.name || currentUser.displayName || currentUser.email || '');
       setMobileNumber(data.mobileNumber || data.phoneNumber || currentUser.phoneNumber || '');
       setVerifiedMobileNumber(data.phoneLinked ? data.phoneNumber || '' : '');
+      setUpiId(String(data.upiId || ''));
+      setBankName(String(data.bankName || ''));
+      setAccountHolderName(String(data.accountHolderName || ''));
+      setAccountNumber(String(data.accountNumber || ''));
+      setIfscCode(String(data.ifscCode || ''));
+      setNotificationPreferences({ chat: data.notificationPreferences?.chat !== false, expenses: data.notificationPreferences?.expenses !== false, payments: data.notificationPreferences?.payments !== false, media: data.notificationPreferences?.media !== false, planner: data.notificationPreferences?.planner !== false });
       setPhotoURL(data.photoURL || currentUser.photoURL || '');
 
       setLoading(false);
@@ -227,6 +244,12 @@ const Profile: React.FC = () => {
         phoneNumber: verifiedMobileNumber,
         phoneLinked: Boolean(verifiedMobileNumber),
         photoURL: photoURL || user.photoURL || '',
+        upiId: upiId.trim(),
+        bankName: bankName.trim(),
+        accountHolderName: accountHolderName.trim(),
+        accountNumber: accountNumber.trim(),
+        ifscCode: ifscCode.trim().toUpperCase(),
+        notificationPreferences,
         updatedAt: serverTimestamp(),
       }, { merge: true });
       setMessage('Profile saved.');
@@ -243,6 +266,59 @@ const Profile: React.FC = () => {
       navigate('/login', { replace: true });
     } catch (err) {
       setError((err as Error).message || 'Could not sign out. Please try again.');
+    }
+  };
+
+  const handleExportData = async () => {
+    if (!user?.email) return;
+    try {
+      setAccountActionBusy(true);
+      const [profileSnapshot, tripsSnapshot] = await Promise.all([
+        getDocs(query(collection(db, 'users'), where('uid', '==', user.uid))),
+        getDocs(query(collection(db, 'trips'), where('users', 'array-contains', user.email))),
+      ]);
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        profile: profileSnapshot.docs[0]?.data() || {},
+        trips: tripsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() })),
+      };
+      const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `puratrip-data-${new Date().toISOString().slice(0, 10)}.json`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setMessage('Your profile and trip membership data was exported.');
+    } catch (err) {
+      setError((err as Error).message || 'Could not export your data.');
+    } finally {
+      setAccountActionBusy(false);
+    }
+  };
+
+  const handleRevokeSessions = async () => {
+    if (!window.confirm('Sign out all other PuraTrip sessions?')) return;
+    try {
+      setAccountActionBusy(true);
+      await httpsCallable(functions, 'revokeMySessions')({});
+      await signOut(auth);
+      navigate('/login', { replace: true });
+    } catch (err) {
+      setError((err as Error).message || 'Could not revoke sessions.');
+      setAccountActionBusy(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!window.confirm('Delete your account and remove your membership from trips? This cannot be undone.')) return;
+    try {
+      setAccountActionBusy(true);
+      await httpsCallable(functions, 'deleteMyAccount')({});
+      await signOut(auth);
+      navigate('/login', { replace: true });
+    } catch (err) {
+      setError((err as Error).message || 'Could not delete your account.');
+      setAccountActionBusy(false);
     }
   };
 
@@ -329,6 +405,16 @@ const Profile: React.FC = () => {
                 </Stack>
               </Box>
 
+              <Divider />
+
+              <Box>
+                <Typography variant="h6" sx={{ mb: 0.5 }}>Notification preferences</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Choose which trip activity appears in your in-app, push, and email notifications.</Typography>
+                <Stack direction={{ xs: 'column', sm: 'row' }} flexWrap="wrap">
+                  {(['chat', 'expenses', 'payments', 'media', 'planner'] as const).map((key) => <FormControlLabel key={key} control={<Switch checked={notificationPreferences[key]} onChange={(event) => setNotificationPreferences((current) => ({ ...current, [key]: event.target.checked }))} />} label={key[0].toUpperCase() + key.slice(1)} />)}
+                </Stack>
+              </Box>
+
               {verificationId && (
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
                   <TextField
@@ -350,6 +436,26 @@ const Profile: React.FC = () => {
                 </Alert>
               )}
 
+              <Divider />
+
+              <Box>
+                <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <AccountBalanceIcon color="primary" /> Settlement Payment Details
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  Add the details trip members can use when paying you. These are shared with people in your trips.
+                </Typography>
+                <Stack spacing={1.5}>
+                  <TextField label="UPI ID" value={upiId} onChange={(event) => setUpiId(event.target.value)} placeholder="name@upi" fullWidth />
+                  <TextField label="Account holder name" value={accountHolderName} onChange={(event) => setAccountHolderName(event.target.value)} fullWidth />
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+                    <TextField label="Bank name" value={bankName} onChange={(event) => setBankName(event.target.value)} fullWidth />
+                    <TextField label="IFSC code" value={ifscCode} onChange={(event) => setIfscCode(event.target.value.toUpperCase())} fullWidth />
+                  </Stack>
+                  <TextField label="Account number" value={accountNumber} onChange={(event) => setAccountNumber(event.target.value)} fullWidth inputProps={{ inputMode: 'numeric' }} />
+                </Stack>
+              </Box>
+
               <Button variant="contained" size="large" startIcon={<SaveIcon />} onClick={handleSaveProfile} disabled={saving}>
                 {saving ? 'Saving...' : 'Save Profile'}
               </Button>
@@ -366,6 +472,12 @@ const Profile: React.FC = () => {
                 <Button variant="outlined" color="error" startIcon={<LogoutIcon />} onClick={handleSignOut}>
                   Sign Out
                 </Button>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 1.5 }}>
+                  <Button variant="outlined" onClick={() => void handleExportData()} disabled={accountActionBusy}>Export My Data</Button>
+                  <Button variant="outlined" onClick={() => void handleRevokeSessions()} disabled={accountActionBusy}>Revoke Other Sessions</Button>
+                  <Button variant="text" color="error" onClick={() => void handleDeleteAccount()} disabled={accountActionBusy}>Delete Account</Button>
+                </Stack>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>Device management currently shows this browser session; revoking sessions signs out other active sessions.</Typography>
               </Box>
             </Stack>
           </CardContent>

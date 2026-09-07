@@ -7,9 +7,11 @@ import {
   Description as DocumentIcon,
   Timeline as TimelineIcon,
   ExpandMore as ExpandMoreIcon,
+  EditOutlined as EditIcon,
+  DeleteOutline as DeleteIcon,
 } from '@mui/icons-material';
-
-type TimestampLike = { toDate?: () => Date } | Date | string | number | null | undefined;
+import type { TimestampLike, TransactionActivity } from '../utils/transactionActivity';
+import { describeTransactionActivity } from '../utils/transactionActivityDisplay';
 
 interface TimelineItem {
   id: string;
@@ -17,7 +19,8 @@ interface TimelineItem {
   subtitle: string;
   date: TimestampLike;
   icon: React.ReactNode;
-  color: 'primary.main' | 'secondary.main' | 'success.main' | 'warning.main';
+  color: 'primary.main' | 'secondary.main' | 'success.main' | 'warning.main' | 'error.main';
+  changes?: string[];
   children?: TimelineChild[];
 }
 
@@ -31,6 +34,7 @@ interface TimelineChild {
 interface TripTimelineTabProps {
   expenses: Array<{ id: string; description: string; amount: number; paidBy: string; timestamp?: TimestampLike }>;
   payments: Array<{ id: string; fromUser: string; toUser: string; amount: number; timestamp?: TimestampLike }>;
+  activities: TransactionActivity[];
   photos: Array<{ id: string; name?: string; uploadedBy: string; uploadedAt?: TimestampLike; type?: string }>;
   documents: Array<{ id: string; name?: string; uploadedBy?: string | null; uploadedAt?: TimestampLike }>;
   getUserName: (email: string) => string;
@@ -47,7 +51,7 @@ const formatDate = (value: TimestampLike) => toDate(value).getTime() ? toDate(va
 
 const pluralize = (count: number, singular: string, plural = `${singular}s`) => count === 1 ? singular : plural;
 
-const TripTimelineTab: React.FC<TripTimelineTabProps> = ({ expenses, payments, photos, documents, getUserName }) => {
+const TripTimelineTab: React.FC<TripTimelineTabProps> = ({ expenses, payments, activities, photos, documents, getUserName }) => {
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
 
   const toggleGroup = (groupId: string) => {
@@ -136,6 +140,13 @@ const TripTimelineTab: React.FC<TripTimelineTabProps> = ({ expenses, payments, p
       icon: <PaymentIcon />,
       color: 'success.main' as const,
     })),
+    ...activities.map((activity) => ({
+      id: `transaction-activity-${activity.id}`,
+      ...describeTransactionActivity(activity, getUserName),
+      date: activity.timestamp,
+      icon: activity.action === 'deleted' ? <DeleteIcon /> : <EditIcon />,
+      color: activity.action === 'deleted' ? 'error.main' as const : 'primary.main' as const,
+    })),
     ...groupedMedia,
     ...groupedDocuments,
   ].sort((a, b) => toDate(b.date).getTime() - toDate(a.date).getTime());
@@ -179,6 +190,11 @@ const TripTimelineTab: React.FC<TripTimelineTabProps> = ({ expenses, payments, p
                     <Typography variant="body2" color="text.secondary" sx={{ wordBreak: 'break-word' }}>
                       {item.subtitle}
                     </Typography>
+                    {item.changes?.map((change) => (
+                      <Typography key={change} variant="body2" color="text.secondary" sx={{ mt: 0.5, wordBreak: 'break-word' }}>
+                        {change}
+                      </Typography>
+                    ))}
                     <Typography variant="caption" color="text.secondary">
                       {formatDate(item.date)}
                     </Typography>

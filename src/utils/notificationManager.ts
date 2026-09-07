@@ -6,6 +6,7 @@ import {
   addDoc,
   query,
   where,
+  limit,
   orderBy,
   getDocs,
   updateDoc,
@@ -35,6 +36,7 @@ export type NotificationType =
   | 'user_added_to_trip'
   | 'user_joined_trip'
   | 'planner_updated'
+  | 'trip_plan_changed'
   | 'trip_name_changed'
   | 'trip_deleted'
   | 'user_removed_from_trip'
@@ -46,8 +48,19 @@ export type NotificationType =
   | 'payment_deleted'
   | 'user_settled'
   | 'media_uploaded'
+  | 'photo_added'
+  | 'debt_settled'
   | 'chat_message'
   | 'chat_mention';
+
+const preferenceForType = (type: NotificationType): 'chat' | 'expenses' | 'payments' | 'media' | 'planner' | null => {
+  if (type.startsWith('chat_')) return 'chat';
+  if (type.startsWith('expense_')) return 'expenses';
+  if (type.startsWith('payment_') || type === 'user_settled' || type === 'debt_settled') return 'payments';
+  if (type === 'media_uploaded' || type === 'photo_added') return 'media';
+  if (type === 'planner_updated' || type === 'trip_plan_changed') return 'planner';
+  return null;
+};
 
 /**
  * Create a new notification in Firestore
@@ -65,6 +78,12 @@ export async function createNotification(
     relatedPhotoId?: string;
   }
 ): Promise<string> {
+  const preference = preferenceForType(type);
+  if (preference) {
+    const profileSnapshot = await getDocs(query(collection(db, 'users'), where('email', '==', userEmail), limit(1)));
+    const preferences = profileSnapshot.docs[0]?.data().notificationPreferences;
+    if (preferences && preferences[preference] === false) return '';
+  }
   const notificationsRef = collection(db, 'notifications');
   const docRef = await addDoc(notificationsRef, {
     userEmail,

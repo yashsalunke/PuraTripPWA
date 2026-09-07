@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Typography, Card, CardContent, Avatar, Chip, IconButton, Grow, Box, Button, Stack, Tooltip, TextField, Alert } from '@mui/material';
-import { People as PeopleIcon, Delete as DeleteIcon, ExitToApp as LeaveIcon, PersonAdd as PersonAddIcon } from '@mui/icons-material';
+import { Typography, Card, CardContent, Avatar, Chip, IconButton, Grow, Box, Button, Stack, Tooltip, TextField, Alert, Autocomplete, createFilterOptions } from '@mui/material';
+import { People as PeopleIcon, Delete as DeleteIcon, ExitToApp as LeaveIcon, PersonAdd as PersonAddIcon, Share as ShareIcon } from '@mui/icons-material';
 import { auth } from '../firebase/config';
+import { formatUserNameEmail } from '../utils/userDisplay';
 
 interface Trip {
   id: string;
@@ -19,8 +20,10 @@ interface UserProfile {
 interface ParticipantsTabProps {
   trip: Trip;
   users: Record<string, UserProfile>;
+  lookupUserEmails: string[];
   getUserName: (email: string) => string;
   onAddParticipant: (contact: string) => Promise<string | void>;
+  onInviteMember: () => void;
   onRemoveParticipant: (email: string) => void;
   onLeaveTrip: () => void;
 }
@@ -28,8 +31,10 @@ interface ParticipantsTabProps {
 const ParticipantsTab: React.FC<ParticipantsTabProps> = ({
   trip,
   users,
+  lookupUserEmails,
   getUserName,
   onAddParticipant,
+  onInviteMember,
   onRemoveParticipant,
   onLeaveTrip,
 }) => {
@@ -38,8 +43,15 @@ const ParticipantsTab: React.FC<ParticipantsTabProps> = ({
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const isCreator = auth.currentUser?.email === trip.createdBy;
+  const canAddParticipants = isCreator || Boolean(auth.currentUser?.email && trip.users.includes(auth.currentUser.email));
+  const existingMembers = new Set(trip.users.map((email) => email.toLowerCase()));
+  const availableUsers = lookupUserEmails
+    .filter((email) => users[email])
+    .filter((email) => !existingMembers.has(email.toLowerCase()))
+    .sort((first, second) => getUserName(first).localeCompare(getUserName(second)) || first.localeCompare(second));
 
   const handleAdd = async () => {
+    if (adding) return;
     setError('');
     setMessage('');
 
@@ -73,33 +85,59 @@ const ParticipantsTab: React.FC<ParticipantsTabProps> = ({
           Trip Participants ({trip.users.length})
         </Typography>
       </Box>
-      {isCreator && (
+      {canAddParticipants && (
         <Card sx={{ mb: { xs: 2, md: 3 } }}>
           <CardContent sx={{ p: { xs: 2, md: 2.5 } }}>
             <Stack spacing={1.5}>
-              <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <PersonAddIcon color="primary" />
-                Add Participant
-              </Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+                <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <PersonAddIcon color="primary" />
+                  Add Participant
+                </Typography>
+                <Button variant="outlined" size="small" startIcon={<ShareIcon />} onClick={onInviteMember}>
+                  Invite member
+                </Button>
+              </Box>
               {error && <Alert severity="error">{error}</Alert>}
               {message && <Alert severity="success">{message}</Alert>}
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-                <TextField
+                <Autocomplete
                   fullWidth
-                  label="Email address or mobile number"
-                  value={contact}
-                  onChange={(event) => {
-                    setContact(event.target.value);
+                  freeSolo
+                  openOnFocus
+                  autoHighlight
+                  disabled={adding}
+                  options={availableUsers}
+                  value={null}
+                  inputValue={contact}
+                  filterOptions={createFilterOptions<string>({
+                    stringify: (email) => formatUserNameEmail(email, getUserName),
+                  })}
+                  onInputChange={(_event, value) => {
+                    setContact(value);
                     if (error) setError('');
                     if (message) setMessage('');
                   }}
-                  helperText="Mobile numbers must be linked to a verified PuraTrip account."
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      handleAdd();
-                    }
+                  onChange={(_event, value) => setContact(value || '')}
+                  renderOption={(props, email) => {
+                    const { key, ...optionProps } = props;
+                    const name = getUserName(email);
+                    return (
+                      <li key={key} {...optionProps}>
+                        <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>{name}</Typography>
+                          {name !== email && <Typography variant="caption" color="text.secondary">{email}</Typography>}
+                        </Box>
+                      </li>
+                    );
                   }}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      label="Name, email or mobile number"
+                      helperText="Search users or enter an email or linked mobile number."
+                    />
+                  )}
                 />
                 <Button variant="contained" startIcon={<PersonAddIcon />} onClick={handleAdd} disabled={adding} sx={{ minWidth: 132, height: 56 }}>
                   {adding ? 'Adding...' : 'Add'}

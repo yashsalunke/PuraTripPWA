@@ -192,6 +192,7 @@ const TripLocationMap: React.FC<{ locations: SharedLocation[]; currentEmail: str
 const LocationsTab: React.FC<LocationsTabProps> = ({ tripId, users, getUserName }) => {
   const [locations, setLocations] = useState<SharedLocation[]>([]);
   const [isSharing, setIsSharing] = useState(false);
+  const [clock, setClock] = useState(() => Date.now());
   const [error, setError] = useState('');
   const watchIdRef = useRef<number | null>(null);
   const lastWriteRef = useRef<{ coords: GeolocationCoordinates; time: number } | null>(null);
@@ -205,24 +206,36 @@ const LocationsTab: React.FC<LocationsTabProps> = ({ tripId, users, getUserName 
   }, [tripId]);
 
   useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
     return () => {
       if (watchIdRef.current !== null) {
         navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+      setIsSharing(false);
+      if (currentEmail) {
+        void setDoc(doc(db, 'trips', tripId, 'locations', currentEmail), {
+          isSharing: false,
+          updatedAt: serverTimestamp(),
+        }, { merge: true });
       }
     };
-  }, []);
+  }, [tripId, currentEmail]);
 
   const activeLocations = useMemo(() => {
-    const now = Date.now();
     return locations
       .filter((location) => (
         location.isSharing
         && Number.isFinite(location.lat)
         && Number.isFinite(location.lng)
-        && (!location.updatedAt || now - getLocationTime(location) <= ACTIVE_LOCATION_MS)
+        && (!location.updatedAt || clock - getLocationTime(location) <= ACTIVE_LOCATION_MS)
       ))
       .sort((a, b) => (a.displayName || getUserName(a.id)).localeCompare(b.displayName || getUserName(b.id)));
-  }, [locations]);
+  }, [locations, clock, getUserName]);
 
   const stopSharing = async () => {
     if (watchIdRef.current !== null) {

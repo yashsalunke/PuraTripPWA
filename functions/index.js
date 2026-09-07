@@ -244,6 +244,114 @@ async function isAdminUserEmail(email) {
   return !lowercaseMatch.empty;
 }
 
+async function requireAdminCallable(context) {
+  if (!context.auth) {
+    throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
+  }
+  const email = context.auth.token && context.auth.token.email;
+  if (!(await isAdminUserEmail(email))) {
+    throw new functions.https.HttpsError('permission-denied', 'Admin access is required');
+  }
+}
+
+function cleanAnalyticsMetadata(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).slice(0, 12).map(([key, item]) => [
+    String(key).slice(0, 40),
+    typeof item === 'string' ? item.slice(0, 180) : typeof item === 'number' || typeof item === 'boolean' ? item : String(item).slice(0, 180),
+  ]));
+}
+
+exports.logAnalyticsEvent = functions.https.onCall(async (data, context) => {
+  const eventName = String(data?.eventName || '').trim().slice(0, 80);
+  const route = String(data?.route || '').trim().slice(0, 180) || '/';
+  if (!eventName) throw new functions.https.HttpsError('invalid-argument', 'eventName is required');
+
+  const user = context.auth?.token || {};
+  await admin.firestore().collection('analyticsEvents').add({
+    eventName,
+    route,
+    metadata: cleanAnalyticsMetadata(data?.metadata),
+    uid: context.auth?.uid || null,
+    email: user.email || null,
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
+  return { logged: true };
+});
+
+exports.getAdminAnalytics = functions.https.onCall(async (data, context) => {
+  await requireAdminCallable(context);
+  const requestedDays = Number(data?.days || 30);
+  const days = Math.min(90, Math.max(1, Number.isFinite(requestedDays) ? Math.floor(requestedDays) : 30));
+  const since = admin.firestore.Timestamp.fromMillis(Date.now() - days * 24 * 60 * 60 * 1000);
+  const snapshot = await admin.firestore().collection('analyticsEvents')
+    .where('createdAt', '>=', since)
+    .orderBy('createdAt', 'desc')
+    .limit(10000)
+    .get();
+
+  const events = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+  const byEvent = {};
+  const byRoute = {};
+  const byDay = {};
+  const users = new Set();
+  events.forEach((event) => {
+    byEvent[event.eventName] = (byEvent[event.eventName] || 0) + 1;
+    if (event.route) byRoute[event.route] = (byRoute[event.route] || 0) + 1;
+    const date = event.createdAt?.toDate?.();
+    if (date) {
+      const day = date.toISOString().slice(0, 10);
+      byDay[day] = (byDay[day] || 0) + 1;
+    }
+    if (event.uid) users.add(event.uid);
+  });
+
+  return {
+    days,
+    totalEvents: events.length,
+    uniqueUsers: users.size,
+    byEvent,
+    byRoute,
+    byDay,
+    recentEvents: events.slice(0, 100),
+  };
+});
+
+exports.sendMediaBatchPush = functions.https.onCall(async (data, context) => {
+  if (!context.auth) {
+    throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
+  }
+  const tripId = String(data?.tripId || '').trim();
+  const title = String(data?.title || 'Media Batch Uploaded').slice(0, 120);
+  const body = String(data?.body || '').slice(0, 300);
+  if (!tripId || !body) throw new functions.https.HttpsError('invalid-argument', 'tripId and body are required');
+
+  const callerEmail = String(context.auth.token.email || '').trim();
+  const tripSnap = await admin.firestore().doc(`trips/${tripId}`).get();
+  if (!tripSnap.exists) throw new functions.https.HttpsError('not-found', 'Trip not found');
+  const members = tripSnap.data().users || [];
+  if (!members.includes(callerEmail) && !(await isAdminUserEmail(callerEmail))) {
+    throw new functions.https.HttpsError('permission-denied', 'You are not a member of this trip');
+  }
+
+  await sendNotificationToUsers(
+    members.filter((email) => email !== callerEmail),
+    title,
+    body,
+    { type: 'media_uploaded', tripId }
+  );
+  return { sent: true };
+});
+
+function notificationPreferenceForType(type) {
+  if (String(type || '').startsWith('chat_')) return 'chat';
+  if (String(type || '').startsWith('expense_')) return 'expenses';
+  if (String(type || '').startsWith('payment_') || type === 'user_settled' || type === 'debt_settled') return 'payments';
+  if (type === 'media_uploaded' || type === 'photo_added') return 'media';
+  if (type === 'planner_updated' || type === 'trip_plan_changed') return 'planner';
+  return null;
+}
+
 function getTripUrl(tripId) {
   if (!tripId) {
     return null;
@@ -302,8 +410,13 @@ async function sendNotificationToUsers(userEmails, title, body, data = {}) {
     
     usersSnapshot.forEach(doc => {
       const userData = doc.data();
-      if (userData.fcmToken && userData.notificationsEnabled !== false) {
-        tokenOwners.set(userData.fcmToken, doc.ref);
+      const preference = notificationPreferenceForType(data.type);
+      const userTokens = [
+        userData.fcmToken,
+        ...(Array.isArray(userData.fcmTokens) ? userData.fcmTokens : []),
+      ].filter((token) => typeof token === 'string' && token.trim());
+      if (userData.notificationsEnabled !== false && (!preference || userData.notificationPreferences?.[preference] !== false)) {
+        userTokens.forEach((token) => tokenOwners.set(token, doc.ref));
       }
     });
   }
@@ -323,16 +436,20 @@ async function sendNotificationToUsers(userEmails, title, body, data = {}) {
       const staleTokenUpdates = response.responses.flatMap((result, index) => {
         const code = result.error && result.error.code;
         return code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token'
-          ? [tokenOwners.get(tokens[index]).delete()]
+           ? [tokenOwners.get(tokens[index]).update({
+             fcmTokens: admin.firestore.FieldValue.arrayRemove(tokens[index]),
+             fcmTokenUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
+           })]
           : [];
       });
       await Promise.all(staleTokenUpdates);
+      console.info('FCM notification sent', { type: data.type || null, recipientCount: userEmails.length, tokenCount: tokens.length, successCount: response.successCount, failureCount: response.failureCount });
       return response;
     } catch (error) {
       console.error('Failed to send FCM notifications', error);
     }
   } else {
-    // No FCM tokens found
+    console.warn('No active FCM tokens found for notification', { type: data.type || null, recipients: userEmails });
   }
 }
 
@@ -464,6 +581,25 @@ exports.emailNotificationCreated = functions
     } catch (error) {
       console.error('Failed to send notification email', error);
     }
+  });
+
+// Send media batch pushes independently from email delivery.
+exports.pushMediaNotificationCreated = functions.firestore
+  .document('notifications/{notificationId}')
+  .onCreate(async (snap) => {
+    const notification = snap.data() || {};
+    if (notification.type !== 'media_uploaded' || !notification.userEmail) return;
+
+    await sendNotificationToUsers(
+      [notification.userEmail],
+      notification.title || 'Media Batch Uploaded',
+      notification.message || 'New media was added to a trip.',
+      {
+        tripId: notification.tripId,
+        type: notification.type,
+        notificationId: snap.id,
+      }
+    );
   });
 
 exports.sendAdminBroadcastEmail = functions
@@ -810,12 +946,67 @@ exports.notifyTripPlanChanged = functions.firestore
     });
   });
 
+exports.revokeMySessions = functions.https.onCall(async (data, context) => {
+  if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
+  await admin.auth().revokeRefreshTokens(context.auth.uid);
+  return { revoked: true };
+});
+
+exports.deleteMyAccount = functions.https.onCall(async (data, context) => {
+  if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
+  const uid = context.auth.uid;
+  const email = context.auth.token.email;
+  if (!email) throw new functions.https.HttpsError('failed-precondition', 'An email-linked account is required');
+
+  const tripsSnapshot = await admin.firestore().collection('trips').where('users', 'array-contains', email).get();
+  const unsettledTrips = [];
+  for (const tripDoc of tripsSnapshot.docs) {
+    const tripData = tripDoc.data() || {};
+    const [expensesSnapshot, paymentsSnapshot] = await Promise.all([
+      tripDoc.ref.collection('expenses').get(),
+      tripDoc.ref.collection('payments').get(),
+    ]);
+    let balance = 0;
+    expensesSnapshot.forEach((expenseDoc) => {
+      const expense = expenseDoc.data() || {};
+      const amount = Number(expense.amount) || 0;
+      if (expense.paidBy === email) balance += amount;
+      const splitUsers = Array.isArray(expense.splitWith) && expense.splitWith.length > 0
+        ? [...new Set(expense.splitWith.filter(Boolean))]
+        : Array.isArray(tripData.users) ? tripData.users.filter(Boolean) : [];
+      if (splitUsers.includes(email) && splitUsers.length > 0) balance -= amount / splitUsers.length;
+    });
+    paymentsSnapshot.forEach((paymentDoc) => {
+      const payment = paymentDoc.data() || {};
+      const amount = Number(payment.amount) || 0;
+      if (payment.fromUser === email) balance += amount;
+      if (payment.toUser === email) balance -= amount;
+    });
+    if (Math.abs(balance) > 0.01) {
+      const absoluteBalance = Math.abs(balance);
+      const displayedAmount = Number.isInteger(absoluteBalance) ? absoluteBalance.toLocaleString('en-IN') : absoluteBalance.toFixed(2);
+      unsettledTrips.push(`${tripData.name || tripDoc.id} (₹${displayedAmount} ${balance < 0 ? 'to pay' : 'to receive'})`);
+    }
+  }
+  if (unsettledTrips.length > 0) {
+    throw new functions.https.HttpsError('failed-precondition', `Settle these trips before deleting your account: ${unsettledTrips.join('; ')}`);
+  }
+
+  await Promise.all(tripsSnapshot.docs.map((tripDoc) => tripDoc.ref.update({
+    users: admin.firestore.FieldValue.arrayRemove(email),
+    ...(tripDoc.data().createdBy === email ? { isActive: false } : {}),
+  })));
+
+  const notificationsSnapshot = await admin.firestore().collection('notifications').where('userEmail', '==', email).get();
+  await Promise.all(notificationsSnapshot.docs.map((notificationDoc) => notificationDoc.ref.delete()));
+  await admin.firestore().doc(`users/${uid}`).delete();
+  await admin.auth().deleteUser(uid);
+  return { deleted: true };
+});
+
 // Migration function to standardize isActive field
 exports.migrateTripActiveField = functions.https.onCall(async (data, context) => {
-  // Only allow authenticated users or admin
-  if (!context.auth) {
-    throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
-  }
+  await requireAdminCallable(context);
 
   const tripsRef = admin.firestore().collection('trips');
   const snapshot = await tripsRef.get();
@@ -847,10 +1038,7 @@ exports.migrateTripActiveField = functions.https.onCall(async (data, context) =>
 
 // Migration: recompute photo counts for all trips
 exports.recomputePhotoCounts = functions.https.onCall(async (data, context) => {
-  // Only allow authenticated users for safety
-  if (!context.auth) {
-    throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
-  }
+  await requireAdminCallable(context);
 
   const tripsRef = admin.firestore().collection('trips');
   const tripsSnapshot = await tripsRef.get();
@@ -873,16 +1061,13 @@ exports.recomputePhotoCounts = functions.https.onCall(async (data, context) => {
 
 // Migration: recompute expense totals for all trips
 exports.recomputeTotals = functions.https.onCall(async (data, context) => {
-  // Only allow authenticated users for safety
-  if (!context.auth) {
-    throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
-  }
+  await requireAdminCallable(context);
 
   const tripsRef = admin.firestore().collection('trips');
   const tripsSnapshot = await tripsRef.get();
 
   // Note: this may be slow for many trips; run during maintenance window
-  const batch = admin.firestore().batch();
+   let batch = admin.firestore().batch();
   let updated = 0;
 
   for (const tripDoc of tripsSnapshot.docs) {
@@ -941,7 +1126,8 @@ exports.downloadFile = functions.https.onRequest(async (req, res) => {
   const filename = req.query.filename || 'download';
   const bucketName = req.query.bucket || null;
   const inferredTripMatch = typeof objectPath === 'string' ? objectPath.match(/^trips\/([^/]+)\//) : null;
-  const tripId = req.query.tripId || (inferredTripMatch ? inferredTripMatch[1] : null);
+   const inferredTripId = inferredTripMatch ? inferredTripMatch[1] : null;
+   const requestedTripId = typeof req.query.tripId === 'string' ? req.query.tripId : null;
 
   if (!objectPath || typeof objectPath !== 'string') {
     res.status(400).send('Missing or invalid `path` parameter');
@@ -970,9 +1156,19 @@ exports.downloadFile = functions.https.onRequest(async (req, res) => {
       return;
     }
 
-    if (tripId && typeof tripId === 'string') {
+    if (!inferredTripId || (requestedTripId && requestedTripId !== inferredTripId)) {
+      res.status(400).send('The storage path must identify the requested trip');
+      return;
+    }
+    const defaultBucketName = admin.storage().bucket().name;
+    if (bucketName && bucketName !== defaultBucketName) {
+      res.status(400).send('Invalid storage bucket');
+      return;
+    }
+
+    if (inferredTripId) {
       // Verify user belongs to the trip
-      const tripDoc = await admin.firestore().doc(`trips/${tripId}`).get();
+      const tripDoc = await admin.firestore().doc(`trips/${inferredTripId}`).get();
       if (!tripDoc.exists) {
         res.status(404).send('Trip not found');
         return;
@@ -986,9 +1182,7 @@ exports.downloadFile = functions.https.onRequest(async (req, res) => {
       }
     }
 
-    const bucket = bucketName && typeof bucketName === 'string'
-      ? admin.storage().bucket(bucketName)
-      : admin.storage().bucket();
+    const bucket = admin.storage().bucket();
     const file = bucket.file(objectPath);
 
     const [exists] = await file.exists();
