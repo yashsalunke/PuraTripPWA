@@ -67,6 +67,10 @@
     {
       title: 'Media Enhancements',
       items: [
+        'Download individual media from the card or full-screen preview on mobile.',
+        'Download selected media with a clear progress indicator and mobile-friendly ZIP preparation.',
+        'On supported phones, use the native Share / Save sheet to avoid waiting for ZIP assembly.',
+        'Keep selection actions visible at the bottom of the screen while browsing on a phone.',
         'Media now shows uploader names instead of email addresses.',
         'Filter media by type, uploader, dates, file size, or favorites.',
         'Add captions, tags, albums, locations, and favorites to media.',

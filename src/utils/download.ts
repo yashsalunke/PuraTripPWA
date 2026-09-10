@@ -105,6 +105,8 @@ export async function downloadUrl(url: string, filename: string) {
         if (!proxyRes.ok) throw new Error(`Proxy download failed: ${proxyRes.status}`);
 
         const proxyBlob = await proxyRes.blob();
+        const proxyType = proxyRes.headers.get('content-type') || '';
+        if (proxyType.includes('text/html') || proxyBlob.size === 0) throw new Error('Download proxy returned an invalid response');
         const blobUrl = URL.createObjectURL(proxyBlob);
         const a = document.createElement('a');
         a.href = blobUrl;
@@ -154,12 +156,7 @@ export async function downloadUrl(url: string, filename: string) {
       }
 
       // Finally try server-side proxy. Include ID token for auth if available.
-      try {
-        await fetchProxyDownload(bucket, objectPath);
-        return;
-      } catch (err) {
-        console.warn('Proxy download failed', err);
-      }
+      try { await fetchProxyDownload(bucket, objectPath); return; } catch (err) { console.warn('Proxy download failed', err); }
     }
   } catch (err) {
     console.warn('Storage URL detection failed', err);

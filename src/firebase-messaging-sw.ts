@@ -35,6 +35,14 @@ firebase.messaging().onBackgroundMessage((payload) => {
 });
 
 self.addEventListener('notificationclick', (event: NotificationEvent) => {
+  const data = event.notification.data || {};
+  if (data.type === 'media_download' && event.action) {
+    event.notification.close();
+    event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      windowClients.forEach((client) => client.postMessage({ type: 'media-download-control', action: event.action }));
+    }));
+    return;
+  }
   event.notification.close();
   const tripId = event.notification.data?.tripId;
   const requestedUrl = event.notification.data?.url;

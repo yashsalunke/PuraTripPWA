@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useMemo, useState } from 'react';
 import { Typography, Box, Button, ImageList, ImageListItem, Checkbox, IconButton, Fade, Paper, useMediaQuery, Chip, Stack, Dialog, DialogContent, DialogTitle, DialogActions, TextField, FormControl, InputLabel, MenuItem, Select, Collapse, Alert, LinearProgress, CircularProgress } from '@mui/material';
-import { PermMedia as PermMediaIcon, Download as DownloadIcon, Sort as SortIcon, SortByAlpha as SortByAlphaIcon, Group as GroupIcon, Clear as ClearIcon, CloudUpload as CloudUploadIcon, Delete as DeleteIcon, PlayCircleFilled as PlayIcon, Close as CloseIcon, History as HistoryIcon, Storage as StorageIcon, FilterList as FilterListIcon, Edit as EditIcon } from '@mui/icons-material';
+import { PermMedia as PermMediaIcon, Download as DownloadIcon, Sort as SortIcon, SortByAlpha as SortByAlphaIcon, Group as GroupIcon, Clear as ClearIcon, CloudUpload as CloudUploadIcon, Delete as DeleteIcon, PlayCircleFilled as PlayIcon, Close as CloseIcon, History as HistoryIcon, Storage as StorageIcon, FilterList as FilterListIcon, Edit as EditIcon, Pause as PauseIcon, PlayArrow as PlayArrowIcon, Cancel as CancelIcon, ExpandMore as ExpandMoreIcon } from '@mui/icons-material';
 import { alpha, useTheme } from '@mui/material/styles';
-import { convertHeicToJpeg, UploadManager, PHOTO_THUMBNAIL_VERSION, VIDEO_THUMBNAIL_VERSION } from '../services/UploadManager';
+import { convertHeicToJpeg, fetchOriginalMediaBlob, UploadManager, PHOTO_THUMBNAIL_VERSION, VIDEO_THUMBNAIL_VERSION } from '../services/UploadManager';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { buildMediaView, dedupeMedia, type MediaDateFilter, type MediaGroup, type MediaItem as Photo, type MediaSort, type MediaTypeFilter } from '../features/media/mediaView';
@@ -21,7 +21,7 @@ interface MediaTabProps {
   onClearSelection: () => void;
   onSelectAll: (visibleIds?: string[]) => void;
   onPhotoSelect: (photoId: string) => void;
-  onBulkDownload: (selectedMedia?: Photo[], onProgress?: (progress: DownloadProgress) => void) => Promise<void>;
+  onBulkDownload: (selectedMedia?: Photo[], onProgress?: (progress: DownloadProgress) => void, onControls?: (controls: import('../utils/zipDownload').DownloadControls | null) => void) => Promise<void>;
   onBulkDelete: (selectedMedia?: Photo[]) => void;
   onSort: (sortType: 'date' | 'size' | 'uploadedBy') => void;
   onGroup: (groupType: 'date' | 'uploadedBy') => void;
@@ -34,6 +34,7 @@ interface MediaTabProps {
 }
 
 const MEDIA_PAGE_BLOCK_SIZE = 48;
+const isHeicMedia = (photo: Photo) => /\.(heic|heif)(?:$|[?#])/i.test(`${photo.name || ''} ${photo.storagePath || ''} ${photo.url || ''}`) || /heic|heif/i.test(photo.type || '');
 
 const MediaTab: React.FC<MediaTabProps> = ({
   tripId,
@@ -68,6 +69,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
   const [thumbnailRepairStatus, setThumbnailRepairStatus] = useState({ running: false, completed: 0, total: 0 });
   const [previewMedia, setPreviewMedia] = useState<Photo | null>(null);
   const [previewUrl, setPreviewUrl] = useState('');
+  const [previewLoading, setPreviewLoading] = useState(false);
   const [metadataMedia, setMetadataMedia] = useState<Photo | null>(null);
   const [metadataCaption, setMetadataCaption] = useState('');
   const [metadataTags, setMetadataTags] = useState('');
@@ -149,6 +151,10 @@ const MediaTab: React.FC<MediaTabProps> = ({
     return () => window.clearInterval(interval);
   }, []);
 
+  useEffect(() => {
+    if (photos.some(isHeicMedia)) void import('heic2any');
+  }, [photos]);
+
   const getSortedAndGroupedPhotos = useMemo(() => {
     return buildMediaView(photos, { searchQuery, typeFilter, uploaderFilter, favoritesOnly, dateFilter, fromDate, toDate, minSizeMb, maxSizeMb, sortBy, sortOrder, groupBy, getUserName });
   }, [dateFilter, favoritesOnly, fromDate, getUserName, groupBy, maxSizeMb, minSizeMb, photos, searchQuery, sortBy, sortOrder, toDate, typeFilter, uploaderFilter]);
@@ -223,7 +229,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
     thumbnailBackfillIdsRef.current.add(photo.id);
     try {
       await UploadManager.createThumbnailForExistingMedia(tripId, photo);
-    } catch (error) {
+    } catch {
       thumbnailBackfillIdsRef.current.delete(photo.id);
       setThumbnailFailures((current) => new Set(current).add(photo.id));
     }
@@ -232,24 +238,29 @@ const MediaTab: React.FC<MediaTabProps> = ({
   useEffect(() => {
     let cancelled = false;
     let objectUrl = '';
-    setPreviewUrl('');
+    setPreviewUrl(previewMedia && isHeicMedia(previewMedia) ? (previewMedia.thumbnailUrl || '') : '');
+    setPreviewLoading(Boolean(previewMedia && isHeicMedia(previewMedia)));
     if (!previewMedia) return () => undefined;
-    const isHeic = /\.(heic|heif)$/i.test(previewMedia.name || '');
+    const mediaWithOriginal = previewMedia as Photo & { originalUrl?: string };
+    const preferredUrl = mediaWithOriginal.originalUrl || previewMedia.url;
+    const isHeic = isHeicMedia(previewMedia);
     if (!isHeic) {
-      setPreviewUrl(previewMedia.url);
-      return () => undefined;
+      setPreviewLoading(false);
+      setPreviewUrl(preferredUrl);
+      return () => { cancelled = true; };
     }
     const loadPreview = async () => {
       try {
-        const response = await fetch(previewMedia.url);
-        if (!response.ok) throw new Error(`Preview download failed (${response.status}).`);
-        const jpegBlob = await convertHeicToJpeg(await response.blob(), previewMedia.name, `preview:${previewMedia.id}`);
+        const sourceBlob = await fetchOriginalMediaBlob(tripId, previewMedia);
+        const jpegBlob = await convertHeicToJpeg(sourceBlob, previewMedia.name, `preview:${previewMedia.id}`);
         if (!cancelled) {
           objectUrl = URL.createObjectURL(jpegBlob);
           setPreviewUrl(objectUrl);
+          setPreviewLoading(false);
         }
       } catch (error) {
         console.warn('Could not prepare HEIC preview', error);
+        if (!cancelled) setPreviewLoading(false);
       }
     };
     void loadPreview();
@@ -257,7 +268,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [previewMedia]);
+  }, [previewMedia, tripId]);
 
   const openMetadataEditor = (photo: Photo) => {
     setMetadataMedia(photo);
@@ -325,13 +336,13 @@ const MediaTab: React.FC<MediaTabProps> = ({
 
   const getPreviewUrl = (photo: Photo) => {
     if (photo.thumbnailUrl) return photo.thumbnailUrl;
-    if (/\.(heic|heif)$/i.test(photo.name || '')) return '';
+    if (isHeicMedia(photo)) return '';
     return photo.type === 'video' ? '' : photo.url;
   };
 
   const getFullPreviewUrl = (photo: Photo) => {
-    if (/\.(heic|heif)$/i.test(photo.name || '')) return previewUrl || photo.thumbnailUrl || '';
-    return previewUrl || photo.url;
+    if (isHeicMedia(photo)) return previewUrl;
+    return previewUrl || (photo as Photo & { originalUrl?: string }).originalUrl || photo.url;
   };
 
   const openMediaPreview = (photo: Photo) => {
@@ -358,21 +369,46 @@ const MediaTab: React.FC<MediaTabProps> = ({
   const formatBytes = (bytes: number) => bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
   const selectedMediaForDownload = getSelectedMedia();
   const selectedDownloadSize = selectedMediaForDownload.reduce((total, photo) => total + (photo.size || 0), 0);
+  const mobileLike = useMediaQuery('(pointer: coarse)');
   const openDownloadDialog = () => {
     setDownloadError('');
     setDownloadProgress(null);
     setDownloadDialogOpen(true);
   };
+  const [downloadControls, setDownloadControls] = useState<import('../utils/zipDownload').DownloadControls | null>(null);
+  const [downloadPaused, setDownloadPaused] = useState(false);
+  const [downloadExpanded, setDownloadExpanded] = useState(false);
+  useEffect(() => {
+    const handler = (event: MessageEvent<{ type?: string; action?: string }>) => {
+      if (event.data?.type !== 'media-download-control' || !downloadControls) return;
+      if (event.data.action === 'pause') { downloadControls.pause(); setDownloadPaused(true); }
+      if (event.data.action === 'resume') { downloadControls.resume(); setDownloadPaused(false); }
+      if (event.data.action === 'cancel') downloadControls.cancel();
+    };
+    navigator.serviceWorker?.addEventListener('message', handler);
+    return () => navigator.serviceWorker?.removeEventListener('message', handler);
+  }, [downloadControls]);
   const startSelectedDownload = async () => {
     setDownloadError('');
+    setDownloadExpanded(false);
+    const notifyDownloadStart = async () => {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        try { await Notification.requestPermission(); } catch { /* notification permission is optional */ }
+      }
+      const { emitDownloadProgress } = await import('../utils/zipDownload');
+      emitDownloadProgress({ stage: 'downloading', done: 0, total: selectedMediaForDownload.length, percent: 0 });
+    };
+    void notifyDownloadStart();
     setDownloadProgress({ stage: 'downloading', done: 0, total: selectedMediaForDownload.length, percent: 0 });
     try {
-      await onBulkDownload(selectedMediaForDownload, setDownloadProgress);
+      await onBulkDownload(selectedMediaForDownload, (progress) => { setDownloadProgress(progress); setDownloadPaused(progress.stage === 'paused'); }, setDownloadControls);
       setDownloadDialogOpen(false);
       setDownloadProgress(null);
-    } catch {
+      setDownloadControls(null);
+    } catch (error) {
       setDownloadProgress(null);
-      setDownloadError('The download could not be prepared. Try selecting fewer items.');
+      setDownloadControls(null);
+      setDownloadError((error as DOMException)?.name === 'AbortError' ? 'Download cancelled. Your selection is still available.' : 'The download could not be prepared. Try selecting fewer items.');
     }
   };
   const downloadSingleMedia = async (photo: Photo) => {
@@ -1023,26 +1059,34 @@ const MediaTab: React.FC<MediaTabProps> = ({
         </DialogActions>
       </Dialog>
 
-      <Dialog open={downloadDialogOpen} onClose={() => { if (!downloadProgress) setDownloadDialogOpen(false); }} fullWidth maxWidth="xs" fullScreen={isSmallScreen}>
-        <DialogTitle>{selectedMediaForDownload.length === 1 ? 'Download media' : 'Download selected media'}</DialogTitle>
-        <DialogContent>
+      <Dialog open={downloadDialogOpen} onClose={() => { if (!downloadProgress) setDownloadDialogOpen(false); }} fullWidth maxWidth="xs" fullScreen={false} BackdropProps={{ invisible: Boolean(downloadProgress) }} PaperProps={{ sx: downloadProgress ? { position: 'fixed', bottom: 16, left: '50%', transform: 'translateX(-50%)', width: 'min(440px, calc(100vw - 24px))', m: 0, borderRadius: 3, boxShadow: 8 } : undefined }}>
+        <DialogTitle sx={downloadProgress ? { p: 1.5, px: 2, fontSize: '1rem' } : undefined}>
+          {downloadProgress ? <Stack direction="row" alignItems="center" spacing={1.5} sx={{ width: '100%' }}><Button sx={{ flex: 1, justifyContent: 'flex-start', color: 'inherit', fontSize: '0.95rem' }} onClick={() => setDownloadExpanded((value) => !value)} endIcon={<ExpandMoreIcon sx={{ transform: downloadExpanded ? 'rotate(180deg)' : 'none' }} />}>{downloadProgress.stage === 'packing' ? 'Preparing ZIP' : `Downloading ${downloadProgress.percent}%`}</Button>{downloadControls && <><IconButton size="medium" aria-label={downloadPaused ? 'Resume download' : 'Pause download'} onClick={() => { if (downloadPaused) { downloadControls.resume(); setDownloadPaused(false); } else { downloadControls.pause(); setDownloadPaused(true); } }}>{downloadPaused ? <PlayArrowIcon /> : <PauseIcon />}</IconButton><IconButton size="medium" color="error" aria-label="Cancel download" onClick={() => downloadControls.cancel()}><CancelIcon /></IconButton></>}</Stack> : selectedMediaForDownload.length === 1 ? 'Download media' : 'Download selected media'}
+        </DialogTitle>
+        <DialogContent sx={downloadProgress ? { display: downloadExpanded ? 'block' : 'none', py: 1, px: 1.5 } : undefined}>
           {downloadProgress ? (
-            <Box sx={{ py: 2 }}>
+            <Box sx={{ py: 0 }}>
               <Typography variant="body2" sx={{ mb: 1 }}>{downloadProgress.stage === 'downloading' ? `Preparing ${downloadProgress.done} of ${downloadProgress.total} files` : downloadProgress.stage === 'packing' ? 'Building the download file…' : 'Saving download…'}</Typography>
-              <LinearProgress variant="determinate" value={downloadProgress.percent} />
-              <Typography variant="caption" color="text.secondary">Keep this screen open until the download finishes.</Typography>
+              <LinearProgress variant="determinate" value={downloadProgress.percent} sx={{ width: 80, display: 'inline-flex', ml: 1 }} />
+              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>{downloadProgress.percent}% · You can keep using PuraTrip.</Typography>
+              {downloadExpanded && <Typography variant="caption" display="block" color="text.secondary">Detailed status: {downloadProgress.stage}.</Typography>}
+              {downloadExpanded && <Typography variant="caption" display="block" color="text.secondary">{downloadProgress.done} of {downloadProgress.total} files processed · {downloadProgress.percent}% complete.</Typography>}
             </Box>
           ) : (
             <>
               <Typography>Download {selectedMediaForDownload.length} selected {selectedMediaForDownload.length === 1 ? 'item' : 'items'}{selectedDownloadSize > 0 ? ` (${formatBytes(selectedDownloadSize)})` : ''}.</Typography>
-              {selectedMediaForDownload.length > 1 && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Multiple items are prepared as one ZIP. Mobile uses limited parallel downloads to reduce memory and battery use.</Typography>}
+              {selectedMediaForDownload.length > 1 && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{mobileLike ? 'Your phone may offer Save to Files or another app first. ZIP download remains available when native sharing is unavailable.' : 'Multiple items are prepared as one ZIP.'}</Typography>}
               {downloadError && <Alert severity="error" sx={{ mt: 1.5 }}>{downloadError}</Alert>}
             </>
           )}
         </DialogContent>
-        <DialogActions>
+        <DialogActions sx={downloadProgress ? { display: 'none' } : undefined}>
+          {downloadProgress && downloadControls && <Stack direction="row" spacing={5} sx={{ width: '100%' }}>
+            <IconButton size="small" aria-label={downloadPaused ? 'Resume download' : 'Pause download'} onClick={() => { if (downloadPaused) { downloadControls.resume(); setDownloadPaused(false); } else { downloadControls.pause(); setDownloadPaused(true); } }}>{downloadPaused ? <PlayArrowIcon /> : <PauseIcon />}</IconButton>
+            <IconButton size="small" color="error" aria-label="Cancel download" onClick={() => { downloadControls.cancel(); setDownloadError('Download cancelled. Your selection is still available.'); }}><CancelIcon /></IconButton>
+          </Stack>}
           {!downloadProgress && <Button onClick={() => setDownloadDialogOpen(false)}>Cancel</Button>}
-          {!downloadProgress && <Button variant="contained" startIcon={<DownloadIcon />} disabled={selectedMediaForDownload.length === 0} onClick={() => void startSelectedDownload()}>{selectedMediaForDownload.length > 1 ? 'Download ZIP' : 'Download'}</Button>}
+          {!downloadProgress && <Button variant="contained" startIcon={<DownloadIcon />} disabled={selectedMediaForDownload.length === 0} onClick={() => void startSelectedDownload()}>{selectedMediaForDownload.length > 1 && mobileLike ? 'Share / Save' : selectedMediaForDownload.length > 1 ? 'Download ZIP' : 'Download'}</Button>}
         </DialogActions>
       </Dialog>
 
@@ -1077,7 +1121,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
           {previewMedia?.type === 'video' ? (
             <Box
               component="video"
-              src={previewMedia.url}
+              src={getFullPreviewUrl(previewMedia)}
               controls
               autoPlay
               preload="metadata"
@@ -1089,7 +1133,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
                 bgcolor: 'common.black',
               }}
             />
-          ) : previewMedia ? (
+          ) : previewMedia && getFullPreviewUrl(previewMedia) ? (
             <Box
               component="img"
               src={getFullPreviewUrl(previewMedia)}
@@ -1097,12 +1141,28 @@ const MediaTab: React.FC<MediaTabProps> = ({
               sx={{
                 display: 'block',
                 width: '100%',
+                height: 'auto',
+                maxWidth: '100%',
                 maxHeight: '82vh',
                 objectFit: 'contain',
                 bgcolor: 'common.black',
               }}
             />
+          ) : previewMedia ? (
+            <Box sx={{ minHeight: { xs: '55vh', sm: 360 }, display: 'grid', placeItems: 'center', bgcolor: 'common.black' }}>
+              <Stack spacing={1} alignItems="center" sx={{ color: 'common.white' }}>
+                <CircularProgress color="inherit" />
+                <Typography variant="body2">Preparing full-resolution preview…</Typography>
+              </Stack>
+            </Box>
           ) : null}
+          {previewLoading && (
+            <Box sx={{ position: 'absolute', left: 12, right: 12, bottom: 12, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+              <Typography variant="body2" sx={{ px: 1.5, py: 0.75, borderRadius: 2, bgcolor: 'rgba(0,0,0,0.72)', color: 'common.white' }}>
+                Loading full-resolution media…
+              </Typography>
+            </Box>
+          )}
         </DialogContent>
         <DialogActions sx={{ justifyContent: 'space-between', px: 2 }}>
           <Typography variant="body2" noWrap sx={{ maxWidth: '60%' }}>{previewMedia?.name || 'Media preview'}</Typography>

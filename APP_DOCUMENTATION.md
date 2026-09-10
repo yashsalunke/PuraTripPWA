@@ -159,6 +159,9 @@ Settlement logic:
 
 `MediaTab.tsx` and `UploadManager.ts` handle images and videos.
 
+Media downloads are optimized for mobile: individual downloads are available from cards and the full-screen preview, selected downloads show preparation progress, and mobile ZIP creation uses lower parallelism and no compression to reduce battery and CPU use. Selection actions remain in a bottom action bar while browsing. Download failures on touch devices keep the selection for retry instead of starting many browser downloads.
+On phones that support file sharing, multi-file downloads use the native Share / Save sheet and skip client-side ZIP assembly; ZIP remains the fallback.
+
 Capabilities:
 
 - Multi-file upload.

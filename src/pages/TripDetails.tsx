@@ -4,9 +4,8 @@ import { Typography, Box, Menu, MenuItem, LinearProgress, Paper } from '@mui/mat
 import { Edit as EditIcon, Delete as DeleteIcon } from '@mui/icons-material';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit, startAfter, type QueryDocumentSnapshot } from 'firebase/firestore';
-import { db, auth, storage } from '../firebase/config';
-import { ref as storageRef, deleteObject } from 'firebase/storage';
+import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit, startAfter, type QueryDocumentSnapshot } from 'firebase/firestore';
+import { db, auth } from '../firebase/config';
 import { useDataCache } from '../contexts/DataCacheContext';
 import PageBottomAd from '../components/PageBottomAd';
 import { AD_SLOTS } from '../config/ads';
@@ -200,7 +199,7 @@ const TripDetails: React.FC = () => {
 
         const photosSnap = await getDocs(query(collection(db, 'trips', tripId, 'photos'), orderBy('uploadedAt', 'desc')));
         const photosData: Photo[] = [];
-        photosSnap.forEach((d) => photosData.push({ ...(d.data() as Photo), id: d.id }));
+        photosSnap.forEach((d) => { const data = d.data() as Photo & { deletedAt?: unknown }; if (!data.deletedAt) photosData.push({ ...data, id: d.id }); });
         mediaCursorRef.current = null;
         setHasMoreMedia(false);
         setPhotos(photosData);
@@ -246,7 +245,8 @@ const TripDetails: React.FC = () => {
       (snapshot) => {
         const photosData: Photo[] = [];
         snapshot.forEach((doc) => {
-          photosData.push({ ...(doc.data() as Photo), id: doc.id });
+          const data = doc.data() as Photo & { deletedAt?: unknown };
+          if (!data.deletedAt) photosData.push({ ...data, id: doc.id });
         });
         mediaCursorRef.current = null;
         setHasMoreMedia(false);
@@ -511,7 +511,7 @@ const TripDetails: React.FC = () => {
       .filter((photo): photo is DownloadableMedia => Boolean(photo));
   };
 
-  const handleBulkDownload = async (selectedMedia?: DownloadableMedia[], onProgress?: (progress: import('../utils/zipDownload').DownloadProgress) => void) => {
+  const handleBulkDownload = async (selectedMedia?: DownloadableMedia[], onProgress?: (progress: import('../utils/zipDownload').DownloadProgress) => void, onControls?: (controls: import('../utils/zipDownload').DownloadControls | null) => void) => {
     const selectedItems = await resolveSelectedMedia(selectedMedia);
     const entries = selectedItems.map(photo => {
       const filename = photo.name || (photo.type === 'video' ? `trip-video-${photo.id}.mp4` : `trip-photo-${photo.id}.jpg`);
@@ -540,14 +540,30 @@ const TripDetails: React.FC = () => {
         onProgress?.({ stage: 'saving', done: 1, total: 1, percent: 100 });
         await handleDownload(entries[0].url, entries[0].filename);
       } else {
-        const { downloadAsZip } = await import('../utils/zipDownload');
+        const { downloadAsZip, shareAsFiles, createDownloadControls } = await import('../utils/zipDownload');
+        const controls = createDownloadControls();
+        onControls?.(controls);
+        const mobileLike = window.matchMedia('(pointer: coarse)').matches;
+        if (mobileLike && await shareAsFiles(entries, `${trip?.name || 'trip'} media`, onProgress, controls)) {
+          if (tripId && auth.currentUser) {
+            await addDoc(collection(db, 'trips', tripId, 'mediaAuditLogs'), {
+              action: 'bulk_share_download', mediaIds: selectedItems.map((photo) => photo.id), count: selectedItems.length,
+              actor: auth.currentUser.email || auth.currentUser.uid, createdAt: Timestamp.now(),
+            });
+          }
+          setSelectedPhotos(new Set());
+          setSelectionMode(false);
+          onControls?.(null);
+          return;
+        }
       try {
         if (!UploadManager.hasActiveUploads()) {
           (await import('react-toastify')).toast.info('Preparing zip file for download...');
         }
       } catch {}
 
-        await downloadAsZip(entries, `${trip?.name || 'trip-media'}.zip`, onProgress);
+        await downloadAsZip(entries, `${trip?.name || 'trip-media'}.zip`, onProgress, controls);
+        onControls?.(null);
       }
       if (tripId && auth.currentUser) {
         await addDoc(collection(db, 'trips', tripId, 'mediaAuditLogs'), {
@@ -559,6 +575,10 @@ const TripDetails: React.FC = () => {
         });
       }
     } catch (err) {
+      if ((err as DOMException)?.name === 'AbortError') {
+        onControls?.(null);
+        return;
+      }
       console.error('Media download failed', err);
       const mobileLike = window.matchMedia('(pointer: coarse)').matches;
       if (mobileLike) {
@@ -589,35 +609,15 @@ const TripDetails: React.FC = () => {
     }
 
     const label = selectedItems.length === 1 ? 'this media item' : `${selectedItems.length} media items`;
-    const confirmDelete = window.confirm(`Delete ${label}? This cannot be undone.`);
+    const confirmDelete = window.confirm(`Move ${label} to the recycle bin? You can restore it later.`);
     if (!confirmDelete) return;
 
     try {
       await Promise.all(selectedItems.map(async (photo) => {
-        const pathOrUrl = photo.storagePath || photo.url;
-        if (pathOrUrl) {
-          try {
-            await deleteObject(storageRef(storage, pathOrUrl));
-          } catch (error) {
-            const code = (error as { code?: string })?.code;
-            if (code !== 'storage/object-not-found') {
-              console.warn('Failed to delete media object from storage', error);
-            }
-          }
-        }
-
-        if (photo.thumbnailStoragePath) {
-          try {
-            await deleteObject(storageRef(storage, photo.thumbnailStoragePath));
-          } catch (error) {
-            const code = (error as { code?: string })?.code;
-            if (code !== 'storage/object-not-found') {
-              console.warn('Failed to delete media thumbnail from storage', error);
-            }
-          }
-        }
-
-        await deleteDoc(doc(db, 'trips', tripId, 'photos', photo.id));
+        await updateDoc(doc(db, 'trips', tripId, 'photos', photo.id), {
+          deletedAt: Timestamp.now(),
+          deletedBy: auth.currentUser?.email || auth.currentUser?.uid || 'unknown',
+        });
       }));
       if (auth.currentUser) {
         await addDoc(collection(db, 'trips', tripId, 'mediaAuditLogs'), {

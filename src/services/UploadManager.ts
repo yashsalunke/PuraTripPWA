@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 /* eslint-disable no-empty */
 import { auth, storage, db, functionsBaseUrl } from '../firebase/config';
-import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import { ref, uploadBytesResumable, getDownloadURL, getBytes } from 'firebase/storage';
 import type { UploadTask } from 'firebase/storage';
 import { addDoc, collection, Timestamp, getDoc, doc, updateDoc, setDoc } from 'firebase/firestore';
 import { createNotification } from '../utils/notificationManager';
@@ -35,6 +35,7 @@ type ExistingMedia = {
   type: string;
   name?: string;
   storagePath?: string;
+  originalUrl?: string;
   thumbnailUrl?: string;
   thumbnailVersion?: number;
 };
@@ -346,7 +347,7 @@ const getStorageInfoFromUrl = (storageUrl: string): { bucket: string; objectPath
   };
 };
 
-const fetchOriginalMediaBlob = async (tripId: string, media: ExistingMedia): Promise<Blob> => {
+export const fetchOriginalMediaBlob = async (tripId: string, media: ExistingMedia): Promise<Blob> => {
   const storageInfo = media.storagePath
     ? {
         bucket: String(storage.app.options.storageBucket || '').trim(),
@@ -373,7 +374,10 @@ const fetchOriginalMediaBlob = async (tripId: string, media: ExistingMedia): Pro
       try {
         const response = await fetch(proxyUrl, { headers });
         if (!response.ok) throw new Error(`Proxy HTTP ${response.status}`);
-        return await response.blob();
+        const blob = await response.blob();
+        const sample = new TextDecoder().decode(await blob.slice(0, 128).arrayBuffer());
+        if (blob.type.includes('text/html') || /<html|<!doctype/i.test(sample)) throw new Error('Download proxy returned HTML instead of the original media.');
+        return blob;
       } catch (error) {
         lastError = error;
       }
@@ -384,7 +388,16 @@ const fetchOriginalMediaBlob = async (tripId: string, media: ExistingMedia): Pro
     throw lastError || new Error('Could not fetch original video through the download proxy.');
   }
 
-  const directUrls = [media.url];
+  if (storageInfo?.objectPath) {
+    try {
+      const bytes = await getBytes(ref(storage, storageInfo.objectPath));
+      return new Blob([bytes], { type: 'image/heic' });
+    } catch (error) {
+      lastError = error;
+    }
+  }
+
+  const directUrls = [media.originalUrl, media.url];
   if (storageInfo?.objectPath) {
     try {
       directUrls.unshift(await getDownloadURL(ref(storage, storageInfo.objectPath)));
@@ -393,7 +406,7 @@ const fetchOriginalMediaBlob = async (tripId: string, media: ExistingMedia): Pro
     }
   }
 
-  for (const url of directUrls.filter(Boolean)) {
+  for (const url of directUrls.filter((candidate): candidate is string => Boolean(candidate))) {
     try {
       const response = await fetch(url, { cache: 'no-store' });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);

@@ -14,7 +14,7 @@ The app is built as one working checkout with separate Firebase Hosting targets 
 - Sort dashboard trips by created date, pin priority trips, collapse settled/inactive trips per user, and avoid showing unsorted trips while loading.
 - Upload photos and videos with generated thumbnails.
 - Preview media inside the app.
-- Download single media files or selected media as a zip.
+- Download single media files or selected media as a ZIP with mobile-friendly controls and progress.
 - Upload, organize, preview, download, soft-delete, and restore trip documents.
 - Control read/write access for trip documents and folders.
 - Create folders in the trip documents area and import nested folders from Google Drive.
