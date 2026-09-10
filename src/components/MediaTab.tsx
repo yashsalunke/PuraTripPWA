@@ -1,25 +1,12 @@
-import React, { useEffect, useRef, useCallback, useMemo, useState } from 'react';
-import { Typography, Box, Button, ImageList, ImageListItem, Checkbox, IconButton, Fade, Paper, useMediaQuery, Chip, Stack, Dialog, DialogContent, TextField, FormControl, InputLabel, MenuItem, Select, Collapse } from '@mui/material';
-import { PermMedia as PermMediaIcon, Download as DownloadIcon, Sort as SortIcon, SortByAlpha as SortByAlphaIcon, Group as GroupIcon, Clear as ClearIcon, CloudUpload as CloudUploadIcon, Delete as DeleteIcon, PlayCircleFilled as PlayIcon, Close as CloseIcon, History as HistoryIcon, Storage as StorageIcon, FilterList as FilterListIcon } from '@mui/icons-material';
+import React, { useEffect, useRef, useMemo, useState } from 'react';
+import { Typography, Box, Button, ImageList, ImageListItem, Checkbox, IconButton, Fade, Paper, useMediaQuery, Chip, Stack, Dialog, DialogContent, DialogTitle, DialogActions, TextField, FormControl, InputLabel, MenuItem, Select, Collapse, Alert, LinearProgress, CircularProgress } from '@mui/material';
+import { PermMedia as PermMediaIcon, Download as DownloadIcon, Sort as SortIcon, SortByAlpha as SortByAlphaIcon, Group as GroupIcon, Clear as ClearIcon, CloudUpload as CloudUploadIcon, Delete as DeleteIcon, PlayCircleFilled as PlayIcon, Close as CloseIcon, History as HistoryIcon, Storage as StorageIcon, FilterList as FilterListIcon, Edit as EditIcon } from '@mui/icons-material';
 import { alpha, useTheme } from '@mui/material/styles';
-import { UploadManager, PHOTO_THUMBNAIL_VERSION, VIDEO_THUMBNAIL_VERSION } from '../services/UploadManager';
-
-interface Photo {
-  id: string;
-  url: string;
-  uploadedBy: string;
-  // Firebase Timestamp-like object with toDate()
-  uploadedAt?: { toDate: () => Date } | null;
-  type: string;
-  size?: number;
-  name?: string;
-  storagePath?: string;
-  thumbnailUrl?: string;
-  thumbnailStoragePath?: string;
-  thumbnailWidth?: number;
-  thumbnailHeight?: number;
-  thumbnailVersion?: number;
-}
+import { convertHeicToJpeg, UploadManager, PHOTO_THUMBNAIL_VERSION, VIDEO_THUMBNAIL_VERSION } from '../services/UploadManager';
+import { doc, updateDoc } from 'firebase/firestore';
+import { db } from '../firebase/config';
+import { buildMediaView, dedupeMedia, type MediaDateFilter, type MediaGroup, type MediaItem as Photo, type MediaSort, type MediaTypeFilter } from '../features/media/mediaView';
+import type { DownloadProgress } from '../utils/zipDownload';
 
 interface MediaTabProps {
   tripId: string;
@@ -27,14 +14,14 @@ interface MediaTabProps {
   totalMediaCount?: number;
   selectionMode: boolean;
   selectedPhotos: Set<string>;
-  sortBy: 'date' | 'size' | 'uploadedBy' | null;
+  sortBy: MediaSort;
   sortOrder: 'asc' | 'desc';
-  groupBy: 'date' | 'uploadedBy' | null;
+  groupBy: MediaGroup;
   onToggleSelectionMode: () => void;
   onClearSelection: () => void;
   onSelectAll: (visibleIds?: string[]) => void;
   onPhotoSelect: (photoId: string) => void;
-  onBulkDownload: (selectedMedia?: Photo[]) => void;
+  onBulkDownload: (selectedMedia?: Photo[], onProgress?: (progress: DownloadProgress) => void) => Promise<void>;
   onBulkDelete: (selectedMedia?: Photo[]) => void;
   onSort: (sortType: 'date' | 'size' | 'uploadedBy') => void;
   onGroup: (groupType: 'date' | 'uploadedBy') => void;
@@ -78,11 +65,20 @@ const MediaTab: React.FC<MediaTabProps> = ({
 
   const thumbnailBackfillIdsRef = useRef<Set<string>>(new Set());
   const [thumbnailFailures, setThumbnailFailures] = useState<Set<string>>(new Set());
+  const [thumbnailRepairStatus, setThumbnailRepairStatus] = useState({ running: false, completed: 0, total: 0 });
   const [previewMedia, setPreviewMedia] = useState<Photo | null>(null);
-  const [typeFilter, setTypeFilter] = useState<'all' | 'photo' | 'video'>('all');
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [metadataMedia, setMetadataMedia] = useState<Photo | null>(null);
+  const [metadataCaption, setMetadataCaption] = useState('');
+  const [metadataTags, setMetadataTags] = useState('');
+  const [metadataAlbum, setMetadataAlbum] = useState('');
+  const [metadataLocation, setMetadataLocation] = useState('');
+  const [metadataFavorite, setMetadataFavorite] = useState(false);
+  const [typeFilter, setTypeFilter] = useState<MediaTypeFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [uploaderFilter, setUploaderFilter] = useState('all');
-  const [dateFilter, setDateFilter] = useState<'all' | 'today' | '7days' | '30days'>('all');
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [dateFilter, setDateFilter] = useState<MediaDateFilter>('all');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [minSizeMb, setMinSizeMb] = useState('');
@@ -90,6 +86,10 @@ const MediaTab: React.FC<MediaTabProps> = ({
   const [showUploadHistory, setShowUploadHistory] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [uploadHistoryTick, setUploadHistoryTick] = useState(0);
+  const [downloadDialogOpen, setDownloadDialogOpen] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<DownloadProgress | null>(null);
+  const [downloadError, setDownloadError] = useState('');
+  const [singleDownloadId, setSingleDownloadId] = useState('');
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
 
@@ -114,10 +114,11 @@ const MediaTab: React.FC<MediaTabProps> = ({
     try {
       const saved = window.localStorage.getItem(`puratrip-media-filters-${tripId}`);
       if (!saved) return;
-      const parsed = JSON.parse(saved) as Partial<{ searchQuery: string; typeFilter: typeof typeFilter; uploaderFilter: string; dateFilter: typeof dateFilter; fromDate: string; toDate: string; minSizeMb: string; maxSizeMb: string }>;
+      const parsed = JSON.parse(saved) as Partial<{ searchQuery: string; typeFilter: typeof typeFilter; uploaderFilter: string; favoritesOnly: boolean; dateFilter: typeof dateFilter; fromDate: string; toDate: string; minSizeMb: string; maxSizeMb: string }>;
       if (typeof parsed.searchQuery === 'string') setSearchQuery(parsed.searchQuery);
       if (parsed.typeFilter === 'all' || parsed.typeFilter === 'photo' || parsed.typeFilter === 'video') setTypeFilter(parsed.typeFilter);
       if (typeof parsed.uploaderFilter === 'string') setUploaderFilter(parsed.uploaderFilter);
+      if (typeof parsed.favoritesOnly === 'boolean') setFavoritesOnly(parsed.favoritesOnly);
       if (parsed.dateFilter === 'all' || parsed.dateFilter === 'today' || parsed.dateFilter === '7days' || parsed.dateFilter === '30days') setDateFilter(parsed.dateFilter);
       if (typeof parsed.fromDate === 'string') setFromDate(parsed.fromDate);
       if (typeof parsed.toDate === 'string') setToDate(parsed.toDate);
@@ -128,9 +129,9 @@ const MediaTab: React.FC<MediaTabProps> = ({
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(`puratrip-media-filters-${tripId}`, JSON.stringify({ searchQuery, typeFilter, uploaderFilter, dateFilter, fromDate, toDate, minSizeMb, maxSizeMb }));
+      window.localStorage.setItem(`puratrip-media-filters-${tripId}`, JSON.stringify({ searchQuery, typeFilter, uploaderFilter, favoritesOnly, dateFilter, fromDate, toDate, minSizeMb, maxSizeMb }));
     } catch { /* Local persistence is optional. */ }
-  }, [dateFilter, fromDate, maxSizeMb, minSizeMb, searchQuery, toDate, tripId, typeFilter, uploaderFilter]);
+  }, [dateFilter, favoritesOnly, fromDate, maxSizeMb, minSizeMb, searchQuery, toDate, tripId, typeFilter, uploaderFilter]);
 
   useEffect(() => {
     const sentinel = loadMoreSentinelRef.current;
@@ -148,92 +149,9 @@ const MediaTab: React.FC<MediaTabProps> = ({
     return () => window.clearInterval(interval);
   }, []);
 
-  const dedupePhotos = useCallback((items: Photo[]) => {
-    const byId = new Map<string, Photo>();
-    items.forEach((item) => byId.set(item.id, item));
-    return Array.from(byId.values());
-  }, []);
-
   const getSortedAndGroupedPhotos = useMemo(() => {
-    const normalizedSearch = searchQuery.trim().toLowerCase();
-    const now = Date.now();
-    const dateCutoff = dateFilter === 'today'
-      ? new Date().setHours(0, 0, 0, 0)
-      : dateFilter === '7days'
-        ? now - 7 * 24 * 60 * 60 * 1000
-        : dateFilter === '30days'
-          ? now - 30 * 24 * 60 * 60 * 1000
-          : 0;
-    const sortedPhotos = dedupePhotos(photos).filter((photo) => {
-      if (typeFilter !== 'all' && photo.type !== typeFilter) return false;
-      if (uploaderFilter !== 'all' && photo.uploadedBy !== uploaderFilter) return false;
-      if (dateCutoff && (photo.uploadedAt?.toDate().getTime() || 0) < dateCutoff) return false;
-      if (fromDate && (photo.uploadedAt?.toDate().getTime() || 0) < new Date(`${fromDate}T00:00:00`).getTime()) return false;
-      if (toDate && (photo.uploadedAt?.toDate().getTime() || 0) > new Date(`${toDate}T23:59:59.999`).getTime()) return false;
-      const sizeMb = (photo.size || 0) / (1024 * 1024);
-      if (minSizeMb && sizeMb < Number(minSizeMb)) return false;
-      if (maxSizeMb && sizeMb > Number(maxSizeMb)) return false;
-      if (!normalizedSearch) return true;
-      return `${photo.name || ''} ${getUserName(photo.uploadedBy)}`.toLowerCase().includes(normalizedSearch);
-    });
-
-    if (sortBy) {
-      sortedPhotos.sort((a, b) => {
-        let aValue: number | string | undefined, bValue: number | string | undefined;
-
-        switch (sortBy) {
-          case 'date':
-            aValue = a.uploadedAt?.toDate().getTime() || 0;
-            bValue = b.uploadedAt?.toDate().getTime() || 0;
-            break;
-          case 'size':
-            aValue = a.size || 0;
-            bValue = b.size || 0;
-            break;
-          case 'uploadedBy':
-            aValue = getUserName(a.uploadedBy);
-            bValue = getUserName(b.uploadedBy);
-            break;
-          default:
-            return 0;
-        }
-
-        if (sortOrder === 'asc') {
-          return aValue > bValue ? 1 : -1;
-        } else {
-          return aValue < bValue ? 1 : -1;
-        }
-      });
-    }
-
-    if (groupBy) {
-      const grouped: Record<string, Photo[]> = {};
-
-      sortedPhotos.forEach(photo => {
-        let groupKey: string;
-
-        switch (groupBy) {
-          case 'date':
-            groupKey = photo.uploadedAt?.toDate().toDateString() || 'Unknown Date';
-            break;
-          case 'uploadedBy':
-            groupKey = photo.uploadedBy;
-            break;
-          default:
-            groupKey = 'Ungrouped';
-        }
-
-        if (!grouped[groupKey]) {
-          grouped[groupKey] = [];
-        }
-        grouped[groupKey].push(photo);
-      });
-
-      return grouped;
-    }
-
-    return sortedPhotos;
-  }, [dateFilter, dedupePhotos, fromDate, getUserName, groupBy, maxSizeMb, minSizeMb, photos, searchQuery, sortBy, sortOrder, toDate, typeFilter, uploaderFilter]);
+    return buildMediaView(photos, { searchQuery, typeFilter, uploaderFilter, favoritesOnly, dateFilter, fromDate, toDate, minSizeMb, maxSizeMb, sortBy, sortOrder, groupBy, getUserName });
+  }, [dateFilter, favoritesOnly, fromDate, getUserName, groupBy, maxSizeMb, minSizeMb, photos, searchQuery, sortBy, sortOrder, toDate, typeFilter, uploaderFilter]);
 
   // Helper to compute currently visible photo ids (used by Select All and counts)
   const getVisibleIds = () => {
@@ -245,7 +163,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
   };
 
   const getKnownPhotos = () => {
-    return dedupePhotos(photos);
+    return dedupeMedia(photos);
   };
 
   const getKnownAllIds = () => {
@@ -255,7 +173,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
   useEffect(() => {
     if (!tripId) return;
 
-    const mediaNeedingThumbnails = getKnownPhotos()
+    const allMediaNeedingThumbnails = getKnownPhotos()
       .filter((photo) => (
         photo.url
         && !thumbnailBackfillIdsRef.current.has(photo.id)
@@ -263,12 +181,13 @@ const MediaTab: React.FC<MediaTabProps> = ({
           !photo.thumbnailUrl
           || photo.thumbnailVersion !== (photo.type === 'video' ? VIDEO_THUMBNAIL_VERSION : PHOTO_THUMBNAIL_VERSION)
         )
-      ))
-      .slice(0, 4);
+      ));
+    const mediaNeedingThumbnails = allMediaNeedingThumbnails.slice(0, 4);
 
     if (mediaNeedingThumbnails.length === 0) return;
 
     mediaNeedingThumbnails.forEach((photo) => thumbnailBackfillIdsRef.current.add(photo.id));
+    setThumbnailRepairStatus((current) => ({ running: true, completed: current.completed, total: Math.max(current.total, allMediaNeedingThumbnails.length) }));
     let cancelled = false;
 
     const backfill = async () => {
@@ -280,8 +199,11 @@ const MediaTab: React.FC<MediaTabProps> = ({
           console.warn('Failed to backfill media thumbnail', photo.id, error);
           thumbnailBackfillIdsRef.current.delete(photo.id);
           setThumbnailFailures((current) => new Set(current).add(photo.id));
+        } finally {
+          setThumbnailRepairStatus((current) => ({ ...current, completed: current.completed + 1 }));
         }
       }
+      if (!cancelled) setThumbnailRepairStatus((current) => ({ ...current, running: false }));
     };
 
     backfill();
@@ -307,6 +229,57 @@ const MediaTab: React.FC<MediaTabProps> = ({
     }
   };
 
+  useEffect(() => {
+    let cancelled = false;
+    let objectUrl = '';
+    setPreviewUrl('');
+    if (!previewMedia) return () => undefined;
+    const isHeic = /\.(heic|heif)$/i.test(previewMedia.name || '');
+    if (!isHeic) {
+      setPreviewUrl(previewMedia.url);
+      return () => undefined;
+    }
+    const loadPreview = async () => {
+      try {
+        const response = await fetch(previewMedia.url);
+        if (!response.ok) throw new Error(`Preview download failed (${response.status}).`);
+        const jpegBlob = await convertHeicToJpeg(await response.blob(), previewMedia.name, `preview:${previewMedia.id}`);
+        if (!cancelled) {
+          objectUrl = URL.createObjectURL(jpegBlob);
+          setPreviewUrl(objectUrl);
+        }
+      } catch (error) {
+        console.warn('Could not prepare HEIC preview', error);
+      }
+    };
+    void loadPreview();
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [previewMedia]);
+
+  const openMetadataEditor = (photo: Photo) => {
+    setMetadataMedia(photo);
+    setMetadataCaption(photo.caption || '');
+    setMetadataTags((photo.tags || []).join(', '));
+    setMetadataAlbum(photo.album || '');
+    setMetadataLocation(photo.location || '');
+    setMetadataFavorite(Boolean(photo.favorite));
+  };
+
+  const saveMetadata = async () => {
+    if (!metadataMedia) return;
+    await updateDoc(doc(db, 'trips', tripId, 'photos', metadataMedia.id), {
+      caption: metadataCaption.trim(),
+      tags: metadataTags.split(',').map((tag) => tag.trim()).filter(Boolean).slice(0, 30),
+      album: metadataAlbum.trim(),
+      location: metadataLocation.trim(),
+      favorite: metadataFavorite,
+    });
+    setMetadataMedia(null);
+  };
+
   const getSelectedMedia = () => {
     const mediaById = new Map(getKnownPhotos().map((photo) => [photo.id, photo]));
     return Array.from(selectedPhotos)
@@ -317,6 +290,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
   const hasActiveFilters = Boolean(searchQuery.trim())
     || typeFilter !== 'all'
     || uploaderFilter !== 'all'
+    || favoritesOnly
     || dateFilter !== 'all'
     || Boolean(fromDate || toDate || minSizeMb || maxSizeMb);
   const selectionTargetIds = hasActiveFilters ? getVisibleIds() : getKnownAllIds();
@@ -351,7 +325,13 @@ const MediaTab: React.FC<MediaTabProps> = ({
 
   const getPreviewUrl = (photo: Photo) => {
     if (photo.thumbnailUrl) return photo.thumbnailUrl;
+    if (/\.(heic|heif)$/i.test(photo.name || '')) return '';
     return photo.type === 'video' ? '' : photo.url;
+  };
+
+  const getFullPreviewUrl = (photo: Photo) => {
+    if (/\.(heic|heif)$/i.test(photo.name || '')) return previewUrl || photo.thumbnailUrl || '';
+    return previewUrl || photo.url;
   };
 
   const openMediaPreview = (photo: Photo) => {
@@ -376,6 +356,33 @@ const MediaTab: React.FC<MediaTabProps> = ({
   }, [photos]);
   const uploadHistory = useMemo(() => UploadManager.getBatchSummaries().filter((batch) => batch.tripId === tripId), [tripId, uploadHistoryTick]);
   const formatBytes = (bytes: number) => bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
+  const selectedMediaForDownload = getSelectedMedia();
+  const selectedDownloadSize = selectedMediaForDownload.reduce((total, photo) => total + (photo.size || 0), 0);
+  const openDownloadDialog = () => {
+    setDownloadError('');
+    setDownloadProgress(null);
+    setDownloadDialogOpen(true);
+  };
+  const startSelectedDownload = async () => {
+    setDownloadError('');
+    setDownloadProgress({ stage: 'downloading', done: 0, total: selectedMediaForDownload.length, percent: 0 });
+    try {
+      await onBulkDownload(selectedMediaForDownload, setDownloadProgress);
+      setDownloadDialogOpen(false);
+      setDownloadProgress(null);
+    } catch {
+      setDownloadProgress(null);
+      setDownloadError('The download could not be prepared. Try selecting fewer items.');
+    }
+  };
+  const downloadSingleMedia = async (photo: Photo) => {
+    setSingleDownloadId(photo.id);
+    try {
+      await onDownload(photo.url, getDownloadFilename(photo));
+    } finally {
+      setSingleDownloadId('');
+    }
+  };
 
 
   const uploadInput = (
@@ -383,7 +390,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
       style={{ display: 'none' }}
       id="media-file-input"
       type="file"
-      accept="image/*,video/*"
+      accept="image/*,video/*,.heic,.heif"
       multiple
       onChange={(e) => {
         const files = e.target.files;
@@ -456,10 +463,10 @@ const MediaTab: React.FC<MediaTabProps> = ({
             <Button
               variant="contained"
               startIcon={<DownloadIcon />}
-              onClick={() => onBulkDownload(getSelectedMedia())}
+              onClick={openDownloadDialog}
               size="small"
               disabled={selectedPhotos.size === 0}
-              sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}
+              sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
             >
               Download Selected ({selectedPhotos.size})
             </Button>
@@ -471,7 +478,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
               onClick={onClearSelection}
               size="small"
               aria-label="Clear selected media"
-              sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}
+              sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
             >
               Clear selection
             </Button>
@@ -485,7 +492,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
               onClick={() => onBulkDelete(getSelectedMedia())}
               size="small"
               disabled={selectedPhotos.size === 0}
-              sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}
+              sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
             >
               Delete Selected ({selectedPhotos.size})
             </Button>
@@ -602,6 +609,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
             {uploaderOptions.map((uploader) => <MenuItem key={uploader} value={uploader}>{getUserName(uploader)}</MenuItem>)}
           </Select>
         </FormControl>
+        <Button size="small" variant={favoritesOnly ? 'contained' : 'outlined'} onClick={() => setFavoritesOnly((current) => !current)} aria-pressed={favoritesOnly}>Favorites</Button>
         <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
           {([
             ['all', 'Any date'],
@@ -621,6 +629,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
             setSearchQuery('');
             setTypeFilter('all');
             setUploaderFilter('all');
+            setFavoritesOnly(false);
             setDateFilter('all');
             setFromDate('');
             setToDate('');
@@ -671,6 +680,28 @@ const MediaTab: React.FC<MediaTabProps> = ({
             </Typography>
           )}
         </Box>
+      )}
+
+      {selectionMode && (
+        <Paper elevation={8} sx={{ display: { xs: 'flex', sm: 'none' }, position: 'fixed', left: 12, right: 12, bottom: 'calc(12px + env(safe-area-inset-bottom))', zIndex: 1200, p: 1, gap: 0.75, alignItems: 'center', borderRadius: 2 }}>
+          <Typography variant="body2" sx={{ flex: 1, fontWeight: 700, minWidth: 0 }} noWrap>{selectedPhotos.size} selected</Typography>
+          <Button size="small" onClick={handleSelectAllMedia}>{allTargetSelected ? 'None' : 'All'}</Button>
+          <IconButton size="small" aria-label="Download selected media" disabled={selectedPhotos.size === 0} onClick={openDownloadDialog}><DownloadIcon /></IconButton>
+          <IconButton size="small" aria-label="Delete selected media" disabled={selectedPhotos.size === 0} onClick={() => void onBulkDelete(selectedMediaForDownload)}><DeleteIcon /></IconButton>
+          <IconButton size="small" aria-label="Exit media selection" onClick={_onToggleSelectionMode}><CloseIcon /></IconButton>
+        </Paper>
+      )}
+
+      {thumbnailRepairStatus.running && thumbnailRepairStatus.total > 0 && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Preparing media thumbnails: {Math.min(thumbnailRepairStatus.completed, thumbnailRepairStatus.total)} of {thumbnailRepairStatus.total}
+          <LinearProgress sx={{ mt: 1 }} />
+        </Alert>
+      )}
+      {thumbnailFailures.size > 0 && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {thumbnailFailures.size} media thumbnail{thumbnailFailures.size === 1 ? '' : 's'} could not be prepared. Use Retry thumbnail on the affected item.
+        </Alert>
       )}
 
       {(() => {
@@ -739,9 +770,9 @@ const MediaTab: React.FC<MediaTabProps> = ({
                         }}
                       >
                         <Box sx={{ textAlign: 'center' }}>
-                          <PlayIcon sx={{ fontSize: 48, color: 'text.secondary' }} />
-                          {photo.type === 'video' && thumbnailFailures.has(photo.id) && (
-                            <Button size="small" onClick={(event) => { event.stopPropagation(); void retryThumbnail(photo); }} aria-label={`Retry thumbnail for ${photo.name || 'video'}`} sx={{ display: 'block' }}>
+                          {photo.type === 'video' ? <PlayIcon sx={{ fontSize: 48, color: 'text.secondary' }} /> : <PermMediaIcon sx={{ fontSize: 48, color: 'text.secondary' }} />}
+                          {thumbnailFailures.has(photo.id) && (
+                            <Button size="small" onClick={(event) => { event.stopPropagation(); void retryThumbnail(photo); }} aria-label={`Retry thumbnail for ${photo.name || 'media item'}`} sx={{ display: 'block' }}>
                               Retry thumbnail
                             </Button>
                           )}
@@ -779,18 +810,21 @@ const MediaTab: React.FC<MediaTabProps> = ({
                           position: 'absolute',
                           top: 8,
                           right: 8,
-                          opacity: 0,
+                          opacity: { xs: 1, md: 0 },
                           transition: 'opacity 0.3s ease',
                           '&:hover': { opacity: 1 },
                           '.MuiImageListItem-root:hover &': { opacity: 1 }
                         }}
                       >
+                        <IconButton size="small" aria-label={`Edit details for ${photo.name || 'media item'}`} onClick={(e) => { e.stopPropagation(); openMetadataEditor(photo); }} sx={{ bgcolor: 'rgba(0, 0, 0, 0.6)', color: 'white', mr: 0.5 }}>
+                          <EditIcon fontSize="small" />
+                        </IconButton>
                         <IconButton
                           size="small"
                           aria-label={`Download ${photo.name || 'media item'}`}
                           onClick={async (e) => {
                             e.stopPropagation();
-                            await onDownload(photo.url, getDownloadFilename(photo));
+                            await downloadSingleMedia(photo);
                           } }
                           sx={{
                             bgcolor: 'rgba(0, 0, 0, 0.6)',
@@ -800,7 +834,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
                             },
                           }}
                         >
-                            <DownloadIcon fontSize="small" />
+                            {singleDownloadId === photo.id ? <CircularProgress size={18} color="inherit" /> : <DownloadIcon fontSize="small" />}
                         </IconButton>
                       </Box>
                     )}
@@ -884,9 +918,9 @@ const MediaTab: React.FC<MediaTabProps> = ({
                             }}
                           >
                             <Box sx={{ textAlign: 'center' }}>
-                              <PlayIcon sx={{ fontSize: 48, color: 'text.secondary' }} />
-                              {photo.type === 'video' && thumbnailFailures.has(photo.id) && (
-                                <Button size="small" onClick={(event) => { event.stopPropagation(); void retryThumbnail(photo); }} aria-label={`Retry thumbnail for ${photo.name || 'video'}`} sx={{ display: 'block' }}>
+                              {photo.type === 'video' ? <PlayIcon sx={{ fontSize: 48, color: 'text.secondary' }} /> : <PermMediaIcon sx={{ fontSize: 48, color: 'text.secondary' }} />}
+                              {thumbnailFailures.has(photo.id) && (
+                                <Button size="small" onClick={(event) => { event.stopPropagation(); void retryThumbnail(photo); }} aria-label={`Retry thumbnail for ${photo.name || 'media item'}`} sx={{ display: 'block' }}>
                                   Retry thumbnail
                                 </Button>
                               )}
@@ -924,18 +958,21 @@ const MediaTab: React.FC<MediaTabProps> = ({
                               position: 'absolute',
                               top: 8,
                               right: 8,
-                              opacity: 0,
+                              opacity: { xs: 1, md: 0 },
                               transition: 'opacity 0.3s ease',
                               '&:hover': { opacity: 1 },
                               '.MuiImageListItem-root:hover &': { opacity: 1 }
                             }}
                           >
+                            <IconButton size="small" aria-label={`Edit details for ${photo.name || 'media item'}`} onClick={(e) => { e.stopPropagation(); openMetadataEditor(photo); }} sx={{ bgcolor: 'rgba(0, 0, 0, 0.6)', color: 'white', mr: 0.5 }}>
+                              <EditIcon fontSize="small" />
+                            </IconButton>
                             <IconButton
                               size="small"
                               aria-label={`Download ${photo.name || 'media item'}`}
                               onClick={async (e) => {
                                 e.stopPropagation();
-                                await onDownload(photo.url, getDownloadFilename(photo));
+                                await downloadSingleMedia(photo);
                               }}
                               sx={{
                                 bgcolor: 'rgba(0, 0, 0, 0.6)',
@@ -945,7 +982,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
                                 },
                               }}
                             >
-                              <DownloadIcon fontSize="small" />
+                              {singleDownloadId === photo.id ? <CircularProgress size={18} color="inherit" /> : <DownloadIcon fontSize="small" />}
                             </IconButton>
                           </Box>
                         )}
@@ -968,6 +1005,46 @@ const MediaTab: React.FC<MediaTabProps> = ({
           {loadingMoreMedia && <Typography variant="body2" color="text.secondary">Loading more media…</Typography>}
         </Box>
       )}
+
+      <Dialog open={Boolean(metadataMedia)} onClose={() => setMetadataMedia(null)} fullWidth maxWidth="sm">
+        <DialogTitle>Edit media details</DialogTitle>
+        <DialogContent>
+          <TextField fullWidth margin="dense" label="Caption" value={metadataCaption} onChange={(event) => setMetadataCaption(event.target.value)} />
+          <TextField fullWidth margin="dense" label="Tags" helperText="Separate tags with commas" value={metadataTags} onChange={(event) => setMetadataTags(event.target.value)} />
+          <TextField fullWidth margin="dense" label="Album" value={metadataAlbum} onChange={(event) => setMetadataAlbum(event.target.value)} />
+          <TextField fullWidth margin="dense" label="Location" value={metadataLocation} onChange={(event) => setMetadataLocation(event.target.value)} />
+          <Button sx={{ mt: 1 }} variant={metadataFavorite ? 'contained' : 'outlined'} onClick={() => setMetadataFavorite((current) => !current)} aria-pressed={metadataFavorite}>
+            {metadataFavorite ? '★ Favorite' : '☆ Add to favorites'}
+          </Button>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setMetadataMedia(null)}>Cancel</Button>
+          <Button onClick={() => void saveMetadata()} variant="contained">Save details</Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={downloadDialogOpen} onClose={() => { if (!downloadProgress) setDownloadDialogOpen(false); }} fullWidth maxWidth="xs" fullScreen={isSmallScreen}>
+        <DialogTitle>{selectedMediaForDownload.length === 1 ? 'Download media' : 'Download selected media'}</DialogTitle>
+        <DialogContent>
+          {downloadProgress ? (
+            <Box sx={{ py: 2 }}>
+              <Typography variant="body2" sx={{ mb: 1 }}>{downloadProgress.stage === 'downloading' ? `Preparing ${downloadProgress.done} of ${downloadProgress.total} files` : downloadProgress.stage === 'packing' ? 'Building the download file…' : 'Saving download…'}</Typography>
+              <LinearProgress variant="determinate" value={downloadProgress.percent} />
+              <Typography variant="caption" color="text.secondary">Keep this screen open until the download finishes.</Typography>
+            </Box>
+          ) : (
+            <>
+              <Typography>Download {selectedMediaForDownload.length} selected {selectedMediaForDownload.length === 1 ? 'item' : 'items'}{selectedDownloadSize > 0 ? ` (${formatBytes(selectedDownloadSize)})` : ''}.</Typography>
+              {selectedMediaForDownload.length > 1 && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Multiple items are prepared as one ZIP. Mobile uses limited parallel downloads to reduce memory and battery use.</Typography>}
+              {downloadError && <Alert severity="error" sx={{ mt: 1.5 }}>{downloadError}</Alert>}
+            </>
+          )}
+        </DialogContent>
+        <DialogActions>
+          {!downloadProgress && <Button onClick={() => setDownloadDialogOpen(false)}>Cancel</Button>}
+          {!downloadProgress && <Button variant="contained" startIcon={<DownloadIcon />} disabled={selectedMediaForDownload.length === 0} onClick={() => void startSelectedDownload()}>{selectedMediaForDownload.length > 1 ? 'Download ZIP' : 'Download'}</Button>}
+        </DialogActions>
+      </Dialog>
 
       <Dialog
         open={Boolean(previewMedia)}
@@ -1015,7 +1092,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
           ) : previewMedia ? (
             <Box
               component="img"
-              src={previewMedia.url}
+              src={getFullPreviewUrl(previewMedia)}
               alt={previewMedia.name || 'Trip media preview'}
               sx={{
                 display: 'block',
@@ -1027,6 +1104,10 @@ const MediaTab: React.FC<MediaTabProps> = ({
             />
           ) : null}
         </DialogContent>
+        <DialogActions sx={{ justifyContent: 'space-between', px: 2 }}>
+          <Typography variant="body2" noWrap sx={{ maxWidth: '60%' }}>{previewMedia?.name || 'Media preview'}</Typography>
+          {previewMedia && <Button color="primary" variant="contained" startIcon={<DownloadIcon />} disabled={singleDownloadId === previewMedia.id} onClick={() => void downloadSingleMedia(previewMedia)}>{singleDownloadId === previewMedia.id ? 'Preparing…' : 'Download'}</Button>}
+        </DialogActions>
       </Dialog>
 
     </Box>

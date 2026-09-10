@@ -1,4 +1,4 @@
-import { functionsBaseUrl } from '../firebase/config';
+import { auth, functionsBaseUrl, storage } from '../firebase/config';
 
 export async function downloadUrl(url: string, filename: string) {
   // Robust download helper:
@@ -29,9 +29,8 @@ export async function downloadUrl(url: string, filename: string) {
       a.download = filename;
       a.style.display = 'none';
       document.body.appendChild(a);
-      // Try a couple of click methods to be robust across browsers
+      // A single click avoids duplicate downloads on browsers that honor both events.
       a.click();
-      a.dispatchEvent(new MouseEvent('click'));
 
       setTimeout(() => {
         try { a.remove(); } catch {}
@@ -71,7 +70,6 @@ export async function downloadUrl(url: string, filename: string) {
 
   async function getAuthHeaders(): Promise<Record<string, string>> {
     try {
-      const { auth } = await import('../firebase/config');
       const user = auth.currentUser;
       if (user) {
         const token = await user.getIdToken();
@@ -143,7 +141,6 @@ export async function downloadUrl(url: string, filename: string) {
       // Try Storage SDK signed URL first
       try {
         const { ref, getDownloadURL } = await import('firebase/storage');
-        const { storage } = await import('../firebase/config');
         const storageRef = ref(storage, objectPath);
         const signed = await getDownloadURL(storageRef);
         try {

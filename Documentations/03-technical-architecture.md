@@ -125,7 +125,7 @@ Cloud Functions use the Firebase Functions v1 compatibility API with Node.js 22 
 - Maintain aggregate trip totals.
 - Maintain media count.
 - Send push and email notifications.
-- Validate and send admin broadcast emails.
+- Validate and send formatted release-note broadcasts; test mode targets admin collection emails.
 - Run maintenance callables.
 - Proxy authenticated downloads for Storage files.
 

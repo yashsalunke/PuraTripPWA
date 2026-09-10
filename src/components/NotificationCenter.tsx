@@ -87,12 +87,16 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ tripIdFilter })
       handleClose();
       try {
         toast.success('All notifications marked as read');
-      } catch {}
+      } catch {
+        // Toast rendering must not block the notification update.
+      }
     } catch (error) {
       console.error('Error marking all as read:', error);
       try {
         toast.error('Failed to mark notifications as read');
-      } catch {}
+      } catch {
+        // Toast rendering must not block error handling.
+      }
     }
   };
 
@@ -112,6 +116,8 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ tripIdFilter })
         return '🤝';
       case 'planner_updated':
         return '📝';
+      case 'itinerary_reminder':
+        return '📅';
       case 'trip_name_changed':
         return '✏️';
       case 'trip_deleted':

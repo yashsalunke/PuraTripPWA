@@ -24,3 +24,5 @@ export const getAdminAnalytics = async (days = 30) => {
     recentEvents: Array<Record<string, unknown>>;
   };
 };
+
+export type AdminAnalytics = Awaited<ReturnType<typeof getAdminAnalytics>>;

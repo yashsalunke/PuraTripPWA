@@ -19,7 +19,7 @@ All functions are defined in `functions/index.js`.
 | Function | Trigger | Purpose |
 | --- | --- | --- |
 | `emailNotificationCreated` | Firestore create on `notifications/{notificationId}` | Sends an email for an in-app notification when SMTP is configured |
-| `sendAdminBroadcastEmail` | Callable HTTPS | Admin-only plain boxed email broadcast |
+| `sendAdminBroadcastEmail` | Callable HTTPS | Admin-only formatted release-note broadcast; test mode targets admins and normal mode targets all users |
 | `updateTripTotals` | Firestore write on expenses | Recomputes trip `totalAmount` and `expenseCount` |
 | `notifyExpenseAdded` | Firestore create on expenses | Sends push notification to involved users |
 | `notifyExpenseUpdated` | Firestore update on expenses | Sends push notification when amount/description changes |
@@ -29,6 +29,9 @@ All functions are defined in `functions/index.js`.
 | `notifyUserAddedToTrip` | Firestore update on trip | Push notification when members are added |
 | `notifyPaymentMade` | Firestore create on payments | Push notification for debt settlement |
 | `notifyTripPlanChanged` | Firestore update on trip | Push notification for planner updates |
+| `sendItineraryReminders` | Scheduled every five minutes | Sends due itinerary reminders to the owner or trip group |
+| `detectDecisionConflict` | Firestore update on decisions | Preserves the earlier version when a stale edit is synchronized |
+| `detectEmergencyPackConflict` | Firestore update on emergency pack | Preserves the earlier version when a stale edit is synchronized |
 | `migrateTripActiveField` | Callable HTTPS | Migrates legacy active field names to `isActive` |
 | `recomputePhotoCounts` | Callable HTTPS | Rebuilds trip media counters |
 | `recomputeTotals` | Callable HTTPS | Rebuilds trip expense totals |
@@ -86,6 +89,10 @@ Push notification delivery depends on:
 - Firebase Cloud Messaging setup.
 - Service worker availability.
 - User not disabling notifications.
+
+Itinerary reminder timestamps are calculated when activities are saved. The scheduler clears each due reminder after creating the in-app notification and sending the push, preventing later runs from repeating it.
+
+Decision and Emergency Pack snapshots use `includeMetadataChanges` to expose cached and pending-write state. Edit tokens plus base/version fields let backend triggers detect a stale synchronized edit and retain the previous server copy for user resolution. Ranked votes update only `votes.{email}` and do not participate in whole-record conflict detection.
 
 ## Google APIs
 

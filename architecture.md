@@ -32,7 +32,7 @@ Core files:
 - `src/pages/TripDetails.tsx`: main trip workspace orchestrator.
 - `src/config/releaseNotes.ts`: versioned release notes for the What's New popup.
 
-The app uses lazy-loaded route components for smaller initial bundles.
+The app uses lazy-loaded routes and trip sections. Firebase services are separated into core, Firestore, Storage, and messaging/Functions vendor chunks.
 
 ## Routing
 
@@ -92,9 +92,10 @@ Responsibilities:
 - Maintain media counts.
 - Send push notifications.
 - Send notification emails.
-- Send admin broadcast emails.
+- Send formatted release-note broadcasts to admins or all users.
 - Run migration/recompute callables.
 - Stream protected Storage files through `/download`.
+- Persist sanitized operational events and expose admin-only triage callables.
 
 ## Storage Architecture
 
@@ -119,6 +120,7 @@ trips/{tripId}/documents/{documentId}
 trips/{tripId}/messages/{messageId}
 trips/{tripId}/locations/{userEmail}
 notifications/{notificationId}
+operationalEvents/{eventId}
 admin/{adminDocId}
 adminBroadcasts/{broadcastId}
 ```

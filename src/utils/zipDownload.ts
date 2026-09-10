@@ -1,7 +1,13 @@
 import { UploadManager } from '../services/UploadManager';
-import { functionsBaseUrl } from '../firebase/config';
+import { auth, functionsBaseUrl } from '../firebase/config';
 
 type FileEntry = { url: string; filename: string };
+export type DownloadProgress = {
+  stage: 'downloading' | 'packing' | 'saving';
+  done: number;
+  total: number;
+  percent: number;
+};
 
 function uniquifyFilenames(entries: FileEntry[]) {
   const seen = new Map<string, number>();
@@ -26,7 +32,7 @@ function uniquifyFilenames(entries: FileEntry[]) {
 }
 
 // Simple limited concurrency fetch helper with retries and basic HTML/error detection
-async function fetchWithConcurrency(entries: FileEntry[], concurrency = 4, onProgress?: (done: number, total: number) => void) {
+async function fetchWithConcurrency(entries: FileEntry[], concurrency = 4, onProgress?: (progress: DownloadProgress) => void) {
   const results: Array<{ entry: FileEntry; data?: ArrayBuffer; error?: { message: string; status?: number; url?: string; isHtml?: boolean } }> = [];
   let index = 0;
   let done = 0;
@@ -48,7 +54,6 @@ async function fetchWithConcurrency(entries: FileEntry[], concurrency = 4, onPro
 
   async function getAuthHeaders(): Promise<Record<string, string>> {
     try {
-      const { auth } = await import('../firebase/config');
       const user = auth.currentUser;
       if (user) {
         const token = await user.getIdToken();
@@ -143,7 +148,7 @@ async function fetchWithConcurrency(entries: FileEntry[], concurrency = 4, onPro
         results[i] = { entry, error: { message: String(err || 'Unknown'), url: entry.url } };
       }
       done++;
-      if (onProgress) onProgress(done, entries.length);
+      onProgress?.({ stage: 'downloading', done, total: entries.length, percent: Math.round((done / entries.length) * 80) });
     }
   }
 
@@ -153,7 +158,7 @@ async function fetchWithConcurrency(entries: FileEntry[], concurrency = 4, onPro
   return results;
 }
 
-export async function downloadAsZip(entries: FileEntry[], zipName = 'media.zip', onProgress?: (done: number, total: number) => void) {
+export async function downloadAsZip(entries: FileEntry[], zipName = 'media.zip', onProgress?: (progress: DownloadProgress) => void) {
   if (!entries || entries.length === 0) return;
   const uniqueEntries = uniquifyFilenames(entries);
 
@@ -164,7 +169,8 @@ export async function downloadAsZip(entries: FileEntry[], zipName = 'media.zip',
   const jszip = new JSZip();
 
   // Fetch all files (limited concurrency) and add to zip
-  const fetched = await fetchWithConcurrency(uniqueEntries, 4, onProgress);
+  const mobileLike = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+  const fetched = await fetchWithConcurrency(uniqueEntries, mobileLike ? 2 : 4, onProgress);
 
   let failed = 0;
   fetched.forEach((r) => {
@@ -180,7 +186,16 @@ export async function downloadAsZip(entries: FileEntry[], zipName = 'media.zip',
     }
   });
 
-  const blob = await jszip.generateAsync({ type: 'blob' });
+  onProgress?.({ stage: 'packing', done: uniqueEntries.length, total: uniqueEntries.length, percent: 80 });
+  const blob = await jszip.generateAsync(
+    { type: 'blob', streamFiles: true, compression: 'STORE' },
+    (metadata: { percent: number }) => onProgress?.({
+      stage: 'packing',
+      done: uniqueEntries.length,
+      total: uniqueEntries.length,
+      percent: 80 + Math.round(metadata.percent * 0.19),
+    }),
+  );
 
   // if any failed, show a warning unless uploads are active
   if (failed > 0) {
@@ -195,6 +210,7 @@ export async function downloadAsZip(entries: FileEntry[], zipName = 'media.zip',
 
   // Trigger download
   const blobUrl = URL.createObjectURL(blob);
+  onProgress?.({ stage: 'saving', done: uniqueEntries.length, total: uniqueEntries.length, percent: 100 });
   const a = document.createElement('a');
   a.href = blobUrl;
   a.download = zipName;

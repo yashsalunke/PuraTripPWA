@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   Accordion,
   AccordionDetails,
@@ -56,11 +56,20 @@ import { auth, db, firebaseApp } from '../firebase/config';
 import { UploadManager } from '../services/UploadManager';
 import { isAdminEmail } from '../utils/admin';
 import { getAdminAnalytics } from '../utils/analytics';
+import { CURRENT_RELEASE } from '../config/releaseNotes';
+
+const OperationalEventsPanel = lazy(() => import('../components/admin/OperationalEventsPanel'));
 
 type FirestoreRecord = Record<string, unknown>;
 type DateLike = Date | string | number | { toDate?: () => Date; toMillis?: () => number; seconds?: number } | null | undefined;
 type AdminAnalytics = Awaited<ReturnType<typeof getAdminAnalytics>>;
 type UserSortKey = 'name' | 'email' | 'phone' | 'joined' | 'active' | 'notifications';
+type MediaThumbnailQueueItem = {
+  tripId: string;
+  tripName: string;
+  media: FirestoreRecord & { id: string; url: string; type: string; name?: string; storagePath?: string; thumbnailUrl?: string; thumbnailVersion?: number };
+  status: 'pending' | 'retrying' | 'rebuilt' | 'failed';
+};
 
 const TRIP_ACTIVITY_DATE_FIELDS = [
   { collectionName: 'expenses', field: 'timestamp' },
@@ -73,7 +82,19 @@ const TRIP_ACTIVITY_DATE_FIELDS = [
 const TRIP_CREATED_DATE_FIELDS = ['createdAtMillis', 'createdAt'] as const;
 const LEGACY_TRIP_DATE_FIELDS = ['createdDate', 'createddate', 'created', 'timestamp'] as const;
 
-const isValidEmailAddress = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+const escapeEmailHtml = (value: string): string => value
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#039;');
+
+const releaseNotesEmailBody = [
+  `<p style="margin:0 0 20px;font-size:15px;line-height:24px;color:#475569;">${escapeEmailHtml(CURRENT_RELEASE.subtitle)}</p>`,
+  `<h2 style="margin:20px 0 8px;font-size:19px;line-height:25px;color:#0f172a;">Highlights</h2>`,
+  `<ul style="list-style-type:disc;margin:0 0 16px;padding-left:22px;">${CURRENT_RELEASE.highlights.map((item) => `<li style="list-style-type:disc;margin:0 0 8px;">${escapeEmailHtml(item)}</li>`).join('')}</ul>`,
+  ...CURRENT_RELEASE.sections.map((section) => `<h2 style="margin:22px 0 8px;font-size:19px;line-height:25px;color:#0f172a;">${escapeEmailHtml(section.title)}</h2><ul style="list-style-type:disc;margin:0 0 16px;padding-left:22px;">${section.items.map((item) => `<li style="list-style-type:disc;margin:0 0 8px;">${escapeEmailHtml(item)}</li>`).join('')}</ul>`),
+].join('');
 
 const getDateTime = (value: DateLike): number => {
   if (!value) return 0;
@@ -207,14 +228,12 @@ const Admin: React.FC = () => {
   const [users, setUsers] = useState<FirestoreRecord[]>([]);
   const [error, setError] = useState('');
   const [broadcastOpen, setBroadcastOpen] = useState(false);
-  const [broadcastSubject, setBroadcastSubject] = useState('');
-  const [broadcastBody, setBroadcastBody] = useState('');
   const [broadcastTestMode, setBroadcastTestMode] = useState(false);
-  const [broadcastTestRecipients, setBroadcastTestRecipients] = useState('');
   const [broadcastSending, setBroadcastSending] = useState(false);
   const [broadcastMessage, setBroadcastMessage] = useState('');
   const [broadcastError, setBroadcastError] = useState('');
   const [mediaThumbnailRebuildRunning, setMediaThumbnailRebuildRunning] = useState(false);
+  const [mediaThumbnailQueue, setMediaThumbnailQueue] = useState<MediaThumbnailQueueItem[]>([]);
   const [mediaThumbnailRebuildMessage, setMediaThumbnailRebuildMessage] = useState('');
   const [mediaThumbnailRebuildError, setMediaThumbnailRebuildError] = useState('');
   const [tripDateBackfillRunning, setTripDateBackfillRunning] = useState(false);
@@ -350,56 +369,49 @@ const Admin: React.FC = () => {
     setBroadcastError('');
     setBroadcastMessage('');
 
-    const bodyText = broadcastBody.trim();
-    if (!broadcastSubject.trim()) {
-      setBroadcastError('Subject is required.');
-      return;
-    }
-
-    if (!bodyText) {
-      setBroadcastError('Message body is required.');
-      return;
-    }
-
-    const testRecipients = broadcastTestRecipients
-      .split(/[\s,;]+/)
-      .map((email) => email.trim().toLowerCase())
-      .filter(Boolean);
-
-    if (broadcastTestMode && testRecipients.length === 0) {
-      setBroadcastError('Enter at least one test recipient email address.');
-      return;
-    }
-
-    if (broadcastTestMode) {
-      const invalidRecipients = testRecipients.filter((email) => !isValidEmailAddress(email));
-      if (invalidRecipients.length > 0) {
-        setBroadcastError(`Check these email addresses: ${invalidRecipients.join(', ')}`);
-        return;
-      }
-    }
-
     try {
       setBroadcastSending(true);
       const functions = getFunctions(firebaseApp);
-      const sendBroadcast = httpsCallable(functions, 'sendAdminBroadcastEmail');
+      const sendBroadcast = httpsCallable(functions, 'sendAdminBroadcastEmail', { timeout: 540000 });
       const result = await sendBroadcast({
-        subject: broadcastSubject.trim(),
-        htmlBody: bodyText,
-        testRecipients: broadcastTestMode ? testRecipients : [],
+        subject: CURRENT_RELEASE.title,
+        htmlBody: releaseNotesEmailBody,
+        testMode: broadcastTestMode,
       });
       const data = result.data as { sent?: number; failed?: number; total?: number; mode?: string };
       const modeLabel = data.mode === 'test' ? 'Test email' : 'Email broadcast';
       setBroadcastMessage(`${modeLabel} complete. Sent ${data.sent || 0} of ${data.total || 0}. Failed: ${data.failed || 0}.`);
-      setBroadcastSubject('');
-      setBroadcastBody('');
-      setBroadcastTestRecipients('');
     } catch (err) {
       setBroadcastError((err as Error).message || 'Could not send broadcast email.');
     } finally {
       setBroadcastSending(false);
     }
   };
+
+  const scanMediaThumbnailQueue = async () => {
+    const tripsSnapshot = await getDocs(collection(db, 'trips'));
+    const { PHOTO_THUMBNAIL_VERSION, VIDEO_THUMBNAIL_VERSION } = await import('../services/UploadManager');
+    const mediaItems: MediaThumbnailQueueItem[] = [];
+    for (const tripDoc of tripsSnapshot.docs) {
+      const photosSnapshot = await getDocs(collection(db, 'trips', tripDoc.id, 'photos'));
+      photosSnapshot.docs.forEach((photoDoc) => {
+        const media = { id: photoDoc.id, ...photoDoc.data() } as FirestoreRecord & { id: string; url: string; type: string; name?: string; storagePath?: string; thumbnailUrl?: string; thumbnailVersion?: number };
+        const expectedVersion = media.type === 'video' ? VIDEO_THUMBNAIL_VERSION : PHOTO_THUMBNAIL_VERSION;
+        if ((media.type === 'video' || media.type === 'photo') && typeof media.url === 'string' && media.url && (!media.thumbnailUrl || media.thumbnailVersion !== expectedVersion)) {
+          mediaItems.push({ tripId: tripDoc.id, tripName: String(tripDoc.data().name || tripDoc.id), media, status: 'pending' });
+        }
+      });
+    }
+    setMediaThumbnailQueue(mediaItems);
+    return mediaItems;
+  };
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    void scanMediaThumbnailQueue().catch((scanError) => {
+      setMediaThumbnailRebuildError((scanError as Error).message || 'Could not scan media thumbnails.');
+    });
+  }, [isAdmin]);
 
   const handleRebuildMediaThumbnails = async () => {
     const confirmRebuild = window.confirm('Build thumbnails for media with missing or outdated thumbnail metadata?');
@@ -414,23 +426,10 @@ const Admin: React.FC = () => {
     let failed = 0;
 
     try {
-      const tripsSnapshot = await getDocs(collection(db, 'trips'));
-      const { PHOTO_THUMBNAIL_VERSION, VIDEO_THUMBNAIL_VERSION } = await import('../services/UploadManager');
-      const mediaItems: Array<{ tripId: string; media: FirestoreRecord & { id: string; url: string; type: string; name?: string; storagePath?: string; thumbnailUrl?: string; thumbnailVersion?: number } }> = [];
-
-      for (const tripDoc of tripsSnapshot.docs) {
-        const photosSnapshot = await getDocs(collection(db, 'trips', tripDoc.id, 'photos'));
-        photosSnapshot.docs.forEach((photoDoc) => {
-          const media = { id: photoDoc.id, ...photoDoc.data() } as FirestoreRecord & { id: string; url: string; type: string; name?: string; storagePath?: string; thumbnailUrl?: string; thumbnailVersion?: number };
-          const expectedVersion = media.type === 'video' ? VIDEO_THUMBNAIL_VERSION : PHOTO_THUMBNAIL_VERSION;
-          const needsThumbnail = !media.thumbnailUrl || media.thumbnailVersion !== expectedVersion;
-          if ((media.type === 'video' || media.type === 'photo') && typeof media.url === 'string' && media.url && needsThumbnail) {
-            mediaItems.push({ tripId: tripDoc.id, media });
-          }
-        });
-      }
+      const mediaItems = await scanMediaThumbnailQueue();
 
       totalMedia = mediaItems.length;
+      setMediaThumbnailQueue(mediaItems);
       if (totalMedia === 0) {
         setMediaThumbnailRebuildMessage('No media needs thumbnail rebuild.');
         return;
@@ -449,9 +448,25 @@ const Admin: React.FC = () => {
             thumbnailVersion: item.media.thumbnailVersion,
           });
           rebuilt++;
+          setMediaThumbnailQueue((current) => current.map((queued) => queued.media.id === item.media.id ? { ...queued, status: 'rebuilt' } : queued));
         } catch (error) {
-          failed++;
-          console.warn('Failed to rebuild video thumbnail', item.tripId, item.media.id, error);
+          try {
+            await UploadManager.generateServerThumbnailForExistingMedia(item.tripId, {
+              id: item.media.id,
+              url: item.media.url,
+              type: item.media.type,
+              name: item.media.name,
+              storagePath: item.media.storagePath,
+              thumbnailUrl: item.media.thumbnailUrl,
+              thumbnailVersion: item.media.thumbnailVersion,
+            });
+            rebuilt++;
+            setMediaThumbnailQueue((current) => current.map((queued) => queued.media.id === item.media.id ? { ...queued, status: 'rebuilt' } : queued));
+          } catch (serverError) {
+            failed++;
+            setMediaThumbnailQueue((current) => current.map((queued) => queued.media.id === item.media.id ? { ...queued, status: 'failed' } : queued));
+            console.warn('Failed to rebuild media thumbnail in browser and server', item.tripId, item.media.id, { error, serverError });
+          }
         }
       }
 
@@ -460,6 +475,21 @@ const Admin: React.FC = () => {
       setMediaThumbnailRebuildError((err as Error).message || 'Could not rebuild media thumbnails.');
     } finally {
       setMediaThumbnailRebuildRunning(false);
+    }
+  };
+
+  const handleRetryMediaThumbnail = async (item: MediaThumbnailQueueItem) => {
+    setMediaThumbnailQueue((current) => current.map((queued) => queued.media.id === item.media.id ? { ...queued, status: 'retrying' } : queued));
+    try {
+      try {
+        await UploadManager.createThumbnailForExistingMedia(item.tripId, item.media);
+      } catch {
+        await UploadManager.generateServerThumbnailForExistingMedia(item.tripId, item.media);
+      }
+      setMediaThumbnailQueue((current) => current.map((queued) => queued.media.id === item.media.id ? { ...queued, status: 'rebuilt' } : queued));
+    } catch (error) {
+      setMediaThumbnailQueue((current) => current.map((queued) => queued.media.id === item.media.id ? { ...queued, status: 'failed' } : queued));
+      setMediaThumbnailRebuildError((error as Error).message || 'Could not retry media thumbnail.');
     }
   };
 
@@ -597,7 +627,7 @@ const Admin: React.FC = () => {
           </Box>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ width: { xs: '100%', md: 'auto' } }}>
             <Button variant="contained" startIcon={<SendIcon />} onClick={() => setBroadcastOpen(true)}>
-              Email All Users
+              Broadcast latest release notes
             </Button>
             <Button
               variant="outlined"
@@ -624,6 +654,29 @@ const Admin: React.FC = () => {
         {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
         {mediaThumbnailRebuildError && <Alert severity="error" sx={{ mb: 3 }}>{mediaThumbnailRebuildError}</Alert>}
         {mediaThumbnailRebuildMessage && <Alert severity="info" sx={{ mb: 3 }}>{mediaThumbnailRebuildMessage}</Alert>}
+        {mediaThumbnailQueue.length > 0 && (
+          <Card sx={{ mb: 3 }}>
+            <CardContent>
+              <Typography variant="h6" sx={{ mb: 1 }}>Media needing thumbnails ({mediaThumbnailQueue.length})</Typography>
+              <Box sx={{ maxHeight: 360, overflowY: 'auto' }}>
+                {mediaThumbnailQueue.map((item) => (
+                  <Stack key={`${item.tripId}-${item.media.id}`} direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent="space-between" sx={{ py: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="body2" noWrap title={item.media.name || item.media.id}>{item.media.name || item.media.id}</Typography>
+                      <Typography variant="caption" color="text.secondary">{item.tripName} · {item.media.type}</Typography>
+                    </Box>
+                    <Stack direction="row" spacing={1} alignItems="center">
+                      <Chip size="small" color={item.status === 'rebuilt' ? 'success' : item.status === 'failed' ? 'error' : 'default'} label={item.status === 'rebuilt' ? 'Built' : item.status === 'failed' ? 'Failed' : item.status === 'retrying' ? 'Retrying...' : 'Pending'} />
+                      {(item.status === 'pending' || item.status === 'failed') && <Button size="small" onClick={() => void handleRetryMediaThumbnail(item)} disabled={mediaThumbnailRebuildRunning}>
+                        {item.status === 'failed' ? 'Retry' : 'Build'}
+                      </Button>}
+                    </Stack>
+                  </Stack>
+                ))}
+              </Box>
+            </CardContent>
+          </Card>
+        )}
         {tripDateBackfillError && <Alert severity="error" sx={{ mb: 3 }}>{tripDateBackfillError}</Alert>}
         {tripDateBackfillMessage && <Alert severity="info" sx={{ mb: 3 }}>{tripDateBackfillMessage}</Alert>}
 
@@ -666,6 +719,9 @@ const Admin: React.FC = () => {
           </Box>
         ) : (
           <Stack spacing={3}>
+            <Suspense fallback={<Card><CardContent><CircularProgress size={28} /></CardContent></Card>}>
+              <OperationalEventsPanel />
+            </Suspense>
             <Card>
               <CardContent>
                 {analytics ? (
@@ -868,18 +924,19 @@ const Admin: React.FC = () => {
       </Container>
 
       <Dialog open={broadcastOpen} onClose={() => !broadcastSending && setBroadcastOpen(false)} fullWidth maxWidth="md">
-        <DialogTitle>Email All Users</DialogTitle>
+        <DialogTitle>Broadcast latest release notes</DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2}>
             {broadcastError && <Alert severity="error">{broadcastError}</Alert>}
             {broadcastMessage && <Alert severity="success">{broadcastMessage}</Alert>}
             <TextField
-              label="Subject"
-              value={broadcastSubject}
-              onChange={(event) => setBroadcastSubject(event.target.value)}
+              label="Release notes"
               fullWidth
-              required
-              helperText="Email subject lines are plain text."
+              value={`${CURRENT_RELEASE.title}\n\n${CURRENT_RELEASE.subtitle}\n\nHighlights\n${CURRENT_RELEASE.highlights.map((item) => `• ${item}`).join('\n')}\n\n${CURRENT_RELEASE.sections.map((section) => `${section.title}\n${section.items.map((item) => `• ${item}`).join('\n')}`).join('\n\n')}`}
+              multiline
+              minRows={10}
+              slotProps={{ input: { readOnly: true } }}
+              helperText="This is the current releaseNotes.ts content and will be sent to all users."
             />
             <Box>
               <Button
@@ -894,30 +951,9 @@ const Admin: React.FC = () => {
                 {broadcastTestMode ? 'Test Mode On' : 'Test Send'}
               </Button>
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
-                Test mode sends only to the email addresses you enter below. Turn it off to send to all users.
+                Test mode sends only to the configured admins. Turn it off to send to all users.
               </Typography>
             </Box>
-            {broadcastTestMode && (
-              <TextField
-                label="Test recipient email addresses"
-                value={broadcastTestRecipients}
-                onChange={(event) => setBroadcastTestRecipients(event.target.value)}
-                fullWidth
-                multiline
-                minRows={2}
-                helperText="Separate multiple email addresses with commas, spaces, semicolons, or new lines."
-              />
-            )}
-            <TextField
-              label="Message"
-              value={broadcastBody}
-              onChange={(event) => setBroadcastBody(event.target.value)}
-              fullWidth
-              multiline
-              minRows={10}
-              required
-              helperText="Sent as entered in one message box. Line breaks are preserved."
-            />
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, py: 2 }}>
@@ -925,7 +961,7 @@ const Admin: React.FC = () => {
             Close
           </Button>
           <Button variant="contained" startIcon={<SendIcon />} onClick={handleSendBroadcast} disabled={broadcastSending}>
-            {broadcastSending ? 'Sending...' : broadcastTestMode ? 'Send Test' : 'Submit and Send'}
+            {broadcastSending ? 'Sending...' : broadcastTestMode ? 'Send Test' : 'Broadcast to all users'}
           </Button>
         </DialogActions>
       </Dialog>

@@ -2,7 +2,6 @@ import React from 'react';
 import { Box, Breadcrumbs, Button, Checkbox, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Fade, IconButton, List, ListItemButton, MenuItem, Paper, Stack, TextField, Typography, useMediaQuery } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import {
-  Article as ArticleIcon,
   Close as CloseIcon,
   CloudUpload as CloudUploadIcon,
   CreateNewFolder as CreateFolderIcon,
@@ -11,7 +10,6 @@ import {
   Download as DownloadIcon,
   DriveFolderUpload as DriveIcon,
   Folder as FolderIcon,
-  InsertDriveFile as FileIcon,
   ManageAccounts as ManageAccessIcon,
   OpenInNew as OpenInNewIcon,
   Restore as RestoreIcon,
@@ -22,24 +20,7 @@ import { useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { auth, db, googleApiKey, googleAppId } from '../firebase/config';
 import { UploadManager, isSupportedDocumentFile } from '../services/UploadManager';
-
-interface TripDocument {
-  id: string;
-  url?: string;
-  uploadedBy?: string | null;
-  uploadedAt?: { toDate: () => Date } | null;
-  type?: string;
-  contentType?: string | null;
-  size?: number;
-  name?: string;
-  storagePath?: string;
-  folderId?: string | null;
-  parentId?: string | null;
-  createdBy?: string | null;
-  access?: Record<string, DocumentAccessLevel>;
-  deletedAt?: { toDate: () => Date } | null;
-  deletedBy?: string | null;
-}
+import { ACCESS_OPTIONS, DOCUMENT_ACCEPT, DRIVE_FOLDER_MIME, GOOGLE_EXPORTS, formatFileSize, getDeletedTime, getDocumentIcon, getExtension, getItemTime, getPreviewType, isDeleted, isFolder, isOwnedBy, type DocumentAccessLevel, type DriveFile, type GooglePickerApi, type GooglePickerDocument, type GooglePickerView, type PickedDriveItem, type TripDocument } from '../features/documents/documentModel';
 
 interface DocumentsTabProps {
   tripId: string;
@@ -47,97 +28,6 @@ interface DocumentsTabProps {
   users: Record<string, { name?: string; email?: string }>;
 }
 
-type DocumentAccessLevel = 'none' | 'read' | 'write';
-
-const DOCUMENT_ACCEPT = [
-  '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.rtf', '.csv', '.zip', '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tiff', '.svg',
-  'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.ms-excel',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/vnd.ms-powerpoint',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  'application/zip',
-  'application/x-zip-compressed',
-  'text/plain',
-  'text/rtf',
-  'text/csv',
-  'image/',
-].join(',');
-
-const formatFileSize = (size?: number) => {
-  if (!size) return '';
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`;
-  return `${(size / (1024 * 1024)).toFixed(size < 10 * 1024 * 1024 ? 1 : 0)} MB`;
-};
-
-const getExtension = (name?: string) => {
-  const extension = name?.split('.').pop()?.toUpperCase();
-  return extension && extension !== name?.toUpperCase() ? extension : 'DOC';
-};
-
-const getDocumentIcon = (name?: string) => {
-  const extension = getExtension(name).toLowerCase();
-  if (extension === 'pdf') return <DescriptionIcon color="error" />;
-  if (['doc', 'docx', 'txt', 'rtf'].includes(extension)) return <ArticleIcon color="primary" />;
-  return <FileIcon color="action" />;
-};
-
-const getPreviewType = (item: TripDocument) => {
-  const extension = getExtension(item.name).toLowerCase();
-  const contentType = item.contentType || '';
-  if (contentType.startsWith('image/') || ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'tiff', 'svg'].includes(extension)) return 'image';
-  if (contentType === 'application/pdf' || extension === 'pdf') return 'pdf';
-  if (contentType.startsWith('text/') || ['txt', 'csv', 'rtf'].includes(extension)) return 'text';
-  if (['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'].includes(extension)) return 'office';
-  return 'download';
-};
-
-const getItemTime = (item: TripDocument) => item.uploadedAt?.toDate().getTime() || 0;
-const getDeletedTime = (item: TripDocument) => item.deletedAt?.toDate().getTime() || 0;
-const isFolder = (item: TripDocument) => item.type === 'folder';
-const isDeleted = (item: TripDocument) => Boolean(item.deletedAt);
-const isOwnedBy = (item: TripDocument, email: string | null) => Boolean(email && (item.uploadedBy === email || item.createdBy === email));
-const DRIVE_FOLDER_MIME = 'application/vnd.google-apps.folder';
-const ACCESS_OPTIONS: Array<{ value: DocumentAccessLevel; label: string }> = [
-  { value: 'none', label: 'No access' },
-  { value: 'read', label: 'Read' },
-  { value: 'write', label: 'Write' },
-];
-
-interface DriveFile {
-  id: string;
-  name: string;
-  mimeType: string;
-  size?: string;
-}
-
-interface PickedDriveItem {
-  id: string;
-  name: string;
-  mimeType?: string;
-}
-
-const GOOGLE_EXPORTS: Record<string, { mimeType: string; extension: string }> = {
-  'application/vnd.google-apps.document': {
-    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    extension: 'docx',
-  },
-  'application/vnd.google-apps.spreadsheet': {
-    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    extension: 'xlsx',
-  },
-  'application/vnd.google-apps.presentation': {
-    mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    extension: 'pptx',
-  },
-  'application/vnd.google-apps.drawing': {
-    mimeType: 'image/png',
-    extension: 'png',
-  },
-};
 
 const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users }) => {
   const theme = useTheme();
@@ -402,7 +292,7 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
   const loadPickerApi = async () => {
     await loadScript('https://apis.google.com/js/api.js');
     await new Promise<void>((resolve, reject) => {
-      const gapi = (window as any).gapi;
+      const gapi = (window as Window & { gapi?: { load: (name: string, options: { callback: () => void }) => void } }).gapi;
       if (!gapi?.load) {
         reject(new Error('Google Picker API is not available.'));
         return;
@@ -413,8 +303,8 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
 
   const createPicker = async <T,>(
     accessToken: string,
-    buildView: (google: any) => any,
-    handlePicked: (docs: any[]) => T
+    buildView: (google: GooglePickerApi) => GooglePickerView,
+    handlePicked: (docs: GooglePickerDocument[]) => T
   ) => {
     if (!googleApiKey) {
       throw new Error('Add VITE_GOOGLE_API_KEY to enable Google Drive Picker.');
@@ -423,7 +313,7 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
     await loadPickerApi();
 
     return new Promise<T | null>((resolve) => {
-      const google = (window as any).google;
+      const google = (window as Window & { google: GooglePickerApi }).google;
       const view = buildView(google);
 
       const picker = new google.picker.PickerBuilder()
@@ -432,11 +322,11 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
         .setAppId(googleAppId)
         .setOrigin(window.location.origin)
         .addView(view)
-        .setCallback((data: any) => {
+        .setCallback((data: Record<string, unknown>) => {
           const action = data[google.picker.Response.ACTION] || data.action;
           if (action === google.picker.Action.PICKED) {
             const docs = data[google.picker.Response.DOCUMENTS] || data.docs || [];
-            resolve(handlePicked(docs));
+            resolve(handlePicked(Array.isArray(docs) ? docs as GooglePickerDocument[] : []));
             picker.setVisible(false);
           }
           if (action === google.picker.Action.CANCEL) {

@@ -6,8 +6,9 @@ import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import CancelIcon from '@mui/icons-material/Cancel';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import type { UploadState } from '../services/UploadManager';
 
-const UploadItem: React.FC<{ u: any }> = ({ u }) => {
+const UploadItem: React.FC<{ u: UploadState }> = ({ u }) => {
   return (
     <Paper sx={{ px: 2, py: 1, mb: 1, display: 'flex', alignItems: 'center', gap: 2 }}>
       <Box sx={{ flex: 1 }}>
@@ -42,7 +43,7 @@ const UploadItem: React.FC<{ u: any }> = ({ u }) => {
 };
 
 const UploadProgressPanel: React.FC = () => {
-  const [uploads, setUploads] = useState<any[]>([]);
+  const [uploads, setUploads] = useState<UploadState[]>([]);
   const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {

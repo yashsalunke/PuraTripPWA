@@ -1,20 +1,29 @@
-*Group Travel Planning Just Got a Whole Lot Easier! 🌍✈️*
+Group travel planning should feel exciting, not scattered across chats, spreadsheets, and photo apps.
 
-Hey everyone! If you're like me, planning trips with friends or family used to be a total headache. We'd scatter photos across Google Photos, split expenses on Splitwise, and juggle itineraries and locations in WhatsApp threads or random note apps. Everything was in different places, leading to missed updates and endless back-and-forth messages.
+PuraTrip brings the full trip experience into one shared workspace.
 
-That's why I built *PuraTrip* — a simple app that brings it all together in one spot. Here's how it works:
+WHAT'S NEW IN PURATRIP
 
-- *Create Your Trip:* Start by setting up your adventure with basic details like dates and destination.
-- *Invite Your Group:* Add friends and family with just a tap — no more forgotten invites.
-- *Share Everything Seamlessly:* Upload photos, track expenses, pin locations on maps, and build your itinerary. Everyone can see updates in real-time, comment, and contribute ideas.
-- *Stay Organized:* From packing lists to restaurant recommendations, keep all trip details in one place. No more switching between apps!
+- Trip Dashboard: See upcoming tasks, spending, unpaid settlements, recent activity, and trip progress as soon as a trip opens.
+- Flexible expense splits: Split equally, by percentage, or by custom amount, with automatic total validation.
+- Clear finance details: Open any expense or payment to see the complete details, including date and time.
+- Better media organization: Find media by uploader, type, date, file size, or favorites. Add captions, tags, and favorites.
+- More reliable uploads: Pause, resume, or cancel uploads with progress tracking, retries, background processing, and offline queue support.
+- One search across the trip: Search chat, documents, expenses, planner content, and media with filters and highlighted matches.
+- Better everyday experience: Improved notifications, mobile selection controls, accessibility, and offline-friendly workflows.
+- Stronger admin tools: View analytics, user and trip insights, storage information, maintenance tools, and formatted release-note broadcasts.
 
-Whether it's a weekend getaway or a month-long journey, PuraTrip turns chaotic planning into something fun and stress-free. Planning becomes part of the excitement, not the stress.
+PuraTrip helps groups quickly answer:
 
-Ready to try it? Visit our website at https://puratrip.web.app/
- or 
-install the PWA on any device for native app experience
+Who paid?
+How much does everyone owe?
+What still needs to be done?
+Where are the photos and documents?
+What changed recently?
 
-What do you think — ready to ditch the app juggling? Drop your thoughts below! 👇
+Try PuraTrip:
+https://puratrip.web.app/
 
-#TravelPlanning #GroupTravel #PuraTrip #TravelMadeSimple #TripOrganization #PWA #TravelTech #AdventureAwaits #DigitalNomad #Wanderlust
+Built for friends, families, college groups, weekend getaways, and teams planning together.
+
+#PuraTrip #GroupTravel #TravelPlanning #ExpenseManagement #TripPlanning #PWA #TravelTech #ReactJS #Firebase

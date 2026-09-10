@@ -1,13 +1,66 @@
 # PuraTrip Release Notes
 
-## Release: 2026-09-07
+## Latest improvements — September 10, 2026
 
-### New Improvements
+### Simpler Trip Navigation
 
-- Shared Checklist keeps packing, bookings, shopping, and responsibilities together.
-- Trip Search finds chat, documents, expenses, and planner content.
-- Search filters narrow results by content type and expense category.
-- Profile lets you save UPI and bank details for settlements.
-- Profile includes notification controls for chat, expenses, payments, media, and planner updates.
-- You can export your data and revoke other active sessions from Profile.
-- Account deletion is blocked until you are settled across every trip.
+- Use six main sections: Dashboard, Plan, Finances, Files, Updates, and Trip Info.
+- Find Itinerary, Planner, Checklist, and Decisions together under Plan.
+- Find Media and Documents under Files, and Chat and Timeline under Updates.
+- Find People, Locations, and Emergency Pack together under Trip Info.
+
+### Trip Dashboard
+
+- See upcoming itinerary activities with their time and location.
+- Track settlements, decisions, checklist progress, and emergency-pack readiness together.
+- Review spending highlights, recent activity, and shared trip totals.
+- Open Planner, Locations, Chat, and other important sections quickly.
+
+### Decision Center
+
+- Rank destinations, hotels, activities, and other choices together.
+- Set a voting deadline and compare group results.
+- Confirm one final decision for everyone.
+
+### Emergency and Offline Pack
+
+- Keep emergency contacts, insurance, bookings, addresses, and key documents together.
+- Download one emergency trip pack for offline access or printing.
+- See when changes are cached, waiting to sync, or need conflict review.
+
+### Trip Itinerary
+
+- Plan every trip day with activity times, places, owners, notes, and statuses.
+- Drag activities into order or use mobile move controls.
+- Set reminders for the owner or the full trip group.
+- Add activities to Google Calendar with trip members included.
+- Find itinerary activities using the main Search button.
+
+### Major Improvements
+
+- A new Trip Dashboard opens first with spending, tasks, settlements, activity, and trip progress.
+- Dashboard cards open Members, Finances, Media, Docs, Checklist, and settlements directly.
+- View complete details for any expense or payment, including date and time.
+- Split expenses equally, by percentage, or by custom amounts.
+- Percentage splits check that the total is 100%.
+- Custom splits check that amounts match the full expense.
+- See each person’s calculated share while adding an expense.
+
+### Media Enhancements
+
+- Media now shows uploader names instead of email addresses.
+- Filter media by type, uploader, dates, file size, or favorites.
+- Add captions, tags, albums, locations, and favorites to media.
+- Retry failed video thumbnails.
+- View upload history and storage usage.
+- Select filtered media more easily with improved mobile controls.
+
+### Search and Usability
+
+- Search the current trip from beside its notification bell instead of opening a separate tab.
+- Search every trip you belong to, with trip and content-type filters.
+- Find trips, chat, documents, finances, planner, media, itinerary, decisions, emergency details, and checklist items.
+- Open the relevant trip section directly from any result.
+- Media filters can be collapsed to save space on mobile devices.
+- Notification permission now appears in a clear centered popup.
+- Expenses and payments show full timestamps.

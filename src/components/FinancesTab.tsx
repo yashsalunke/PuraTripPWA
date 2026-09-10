@@ -17,6 +17,10 @@ import {
   MenuItem,
   Select,
   useMediaQuery,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
 } from '@mui/material';
 import {
   AttachMoney,
@@ -36,6 +40,7 @@ import {
 } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
 import { auth } from '../firebase/config';
+import type { Timestamp } from 'firebase/firestore';
 
 interface Expense {
   id: string;
@@ -43,7 +48,9 @@ interface Expense {
   amount: number;
   paidBy: string;
   splitWith?: string[];
-  timestamp: any;
+  splitMode?: 'equal' | 'percentage' | 'amount';
+  splitValues?: Record<string, number>;
+  timestamp: Timestamp;
   category?: string;
 }
 
@@ -52,7 +59,7 @@ interface Payment {
   fromUser: string;
   toUser: string;
   amount: number;
-  timestamp: any;
+  timestamp: Timestamp;
   method?: string;
 }
 
@@ -113,6 +120,8 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
     expenses: false,
   });
   const [highlightedSection, setHighlightedSection] = useState<FinanceSection | null>(null);
+  const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
+  const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
   const [categoryFilter, setCategoryFilter] = useState('');
   const [spenderFilter, setSpenderFilter] = useState('');
   const [includedPersonFilter, setIncludedPersonFilter] = useState('');
@@ -245,6 +254,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
   };
 
   return (
+    <>
     <Box>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ xs: 'stretch', sm: 'center' }} justifyContent="space-between" sx={{ mb: { xs: 2, md: 3 } }}>
         <Box>
@@ -397,7 +407,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                 <Stack spacing={2}>
                   {payments.map((payment) => (
                     <Grow in key={payment.id}>
-                      <Card>
+                      <Card onClick={() => setSelectedPayment(payment)} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedPayment(payment); } }} sx={{ cursor: 'pointer' }}>
                         <CardContent sx={{ p: { xs: 2, md: 2.5 }, display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'stretch', sm: 'center' }, justifyContent: 'space-between', gap: { xs: 1.5, md: 2 } }}>
                           <Stack direction="row" spacing={1.5} alignItems="center" sx={{ minWidth: 0 }}>
                             <Avatar sx={{ bgcolor: 'primary.main' }}>
@@ -406,7 +416,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                             <Box sx={{ minWidth: 0 }}>
                               <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' }, wordBreak: 'break-word' }}>{getUserName(payment.fromUser)} paid {getUserName(payment.toUser)}</Typography>
                               <Typography variant="body2" color="text.secondary">
-                                {payment.timestamp?.toDate().toLocaleDateString()}
+                                {payment.timestamp?.toDate ? payment.timestamp.toDate().toLocaleString() : 'Unknown'}
                               </Typography>
                             </Box>
                           </Stack>
@@ -415,7 +425,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                               {currency(payment.amount)}
                             </Typography>
                             {onPaymentMenuOpen && (
-                              <IconButton size="small" onClick={(e) => onPaymentMenuOpen(e, payment)}>
+                              <IconButton size="small" aria-label={`Actions for payment from ${getUserName(payment.fromUser)}`} onClick={(e) => { e.stopPropagation(); onPaymentMenuOpen(e, payment); }}>
                                 <MoreVertIcon />
                               </IconButton>
                             )}
@@ -472,7 +482,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                 <Stack spacing={2}>
                   {filteredExpenses.map((expense) => (
                     <Grow in key={expense.id}>
-                      <Card sx={{ transition: 'transform 160ms ease, box-shadow 160ms ease', '&:hover': { transform: { sm: 'translateY(-2px)' } } }}>
+                      <Card onClick={() => setSelectedExpense(expense)} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedExpense(expense); } }} sx={{ cursor: 'pointer', transition: 'transform 160ms ease, box-shadow 160ms ease', '&:hover': { transform: { sm: 'translateY(-2px)' } } }}>
                         <CardContent sx={{ p: { xs: 2, md: 2.5 }, display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'stretch', sm: 'center' }, justifyContent: 'space-between', gap: { xs: 1.5, md: 2 } }}>
                           <Stack direction="row" spacing={1.5} alignItems="center" sx={{ minWidth: 0, flex: 1 }}>
                             <Avatar sx={{ bgcolor: 'secondary.main', width: { xs: 44, sm: 52 }, height: { xs: 44, sm: 52 } }}>
@@ -487,7 +497,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                                 Split with {(expense.splitWith && expense.splitWith.length > 0 ? expense.splitWith : trip.users).map(email => getUserName(email)).join(', ')}
                               </Typography>
                               <Typography variant="caption" color="text.secondary">
-                                {expense.timestamp?.toDate().toLocaleDateString()}
+                                {expense.timestamp?.toDate ? expense.timestamp.toDate().toLocaleString() : 'Unknown'}
                               </Typography>
                             </Box>
                           </Stack>
@@ -495,7 +505,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                             <Typography variant="h5" color="primary" sx={{ fontWeight: 800, whiteSpace: 'nowrap', fontSize: { xs: '1.25rem', sm: '1.5rem' } }}>
                               {currency(expense.amount)}
                             </Typography>
-                            <IconButton onClick={(e) => onExpenseMenuOpen(e, expense)} size="small">
+                            <IconButton onClick={(e) => { e.stopPropagation(); onExpenseMenuOpen(e, expense); }} size="small" aria-label={`Actions for ${expense.description}`}>
                               <MoreVertIcon />
                             </IconButton>
                           </Stack>
@@ -512,6 +522,41 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
         </Box>
       </Box>
     </Box>
+    <Dialog open={Boolean(selectedExpense)} onClose={() => setSelectedExpense(null)} fullWidth maxWidth="sm">
+      <DialogTitle>{selectedExpense?.description || 'Expense details'}</DialogTitle>
+      <DialogContent dividers>
+        {selectedExpense && (
+          <Stack spacing={1.25}>
+            <Typography variant="h5" color="primary">{currency(selectedExpense.amount)}</Typography>
+            <Typography><strong>Category:</strong> {selectedExpense.category || 'Other'}</Typography>
+            <Typography><strong>Paid by:</strong> {getUserName(selectedExpense.paidBy)}</Typography>
+            <Typography><strong>Split method:</strong> {selectedExpense.splitMode === 'percentage' ? 'Percentage' : selectedExpense.splitMode === 'amount' ? 'Custom amount' : 'Equal'}</Typography>
+            <Typography><strong>Participants:</strong> {(selectedExpense.splitWith?.length ? selectedExpense.splitWith : trip.users).map((email) => getUserName(email)).join(', ')}</Typography>
+            {selectedExpense.splitValues && selectedExpense.splitMode !== 'equal' && Object.entries(selectedExpense.splitValues as Record<string, number>).map(([email, value]) => (
+              <Typography key={email} variant="body2" color="text.secondary">{getUserName(email)}: {selectedExpense.splitMode === 'percentage' ? `${value}% (Rs ${Math.round(selectedExpense.amount * value / 100)})` : currency(value)}</Typography>
+            ))}
+            <Typography variant="body2" color="text.secondary"><strong>Date:</strong> {selectedExpense.timestamp?.toDate ? selectedExpense.timestamp.toDate().toLocaleString() : 'Unknown'}</Typography>
+          </Stack>
+        )}
+      </DialogContent>
+      <DialogActions><Button onClick={() => setSelectedExpense(null)}>Close</Button></DialogActions>
+    </Dialog>
+    <Dialog open={Boolean(selectedPayment)} onClose={() => setSelectedPayment(null)} fullWidth maxWidth="sm">
+      <DialogTitle>Payment details</DialogTitle>
+      <DialogContent dividers>
+        {selectedPayment && (
+          <Stack spacing={1.25}>
+            <Typography variant="h5" color="primary">{currency(selectedPayment.amount)}</Typography>
+            <Typography><strong>From:</strong> {getUserName(selectedPayment.fromUser)}</Typography>
+            <Typography><strong>To:</strong> {getUserName(selectedPayment.toUser)}</Typography>
+            <Typography><strong>Payment method:</strong> {selectedPayment.method || 'Not specified'}</Typography>
+            <Typography variant="body2" color="text.secondary"><strong>Date:</strong> {selectedPayment.timestamp?.toDate ? selectedPayment.timestamp.toDate().toLocaleString() : 'Unknown'}</Typography>
+          </Stack>
+        )}
+      </DialogContent>
+      <DialogActions><Button onClick={() => setSelectedPayment(null)}>Close</Button></DialogActions>
+    </Dialog>
+    </>
   );
 };
 

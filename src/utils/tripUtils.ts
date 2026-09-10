@@ -4,6 +4,8 @@ interface Expense {
   amount: number;
   paidBy: string;
   splitWith?: string[];
+  splitMode?: 'equal' | 'percentage' | 'amount';
+  splitValues?: Record<string, number>;
 }
 
 interface Payment {
@@ -35,10 +37,14 @@ export const calculateBalances = (expenses: Expense[], payments: Payment[], trip
       .filter((email, index, users) => email && users.indexOf(email) === index);
     splitUsers.forEach(ensureUser);
     if (splitUsers.length === 0) return;
-    const splitAmount = expense.amount / splitUsers.length;
-    splitUsers.forEach(email => {
-      balances[email] -= splitAmount;
-    });
+    if (expense.splitMode === 'percentage' && expense.splitValues) {
+      splitUsers.forEach(email => { balances[email] -= expense.amount * (Number(expense.splitValues?.[email] || 0) / 100); });
+    } else if (expense.splitMode === 'amount' && expense.splitValues) {
+      splitUsers.forEach(email => { balances[email] -= Number(expense.splitValues?.[email] || 0); });
+    } else {
+      const splitAmount = expense.amount / splitUsers.length;
+      splitUsers.forEach(email => { balances[email] -= splitAmount; });
+    }
   });
 
   // Adjust for payments

@@ -2,18 +2,20 @@ import React, { createContext, useContext, useEffect, useState, useRef } from 'r
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../firebase/config';
 import { collection, onSnapshot, query, where, orderBy, limit } from 'firebase/firestore';
+import type { AppUserProfile } from '../types/domain';
+import type { TripExpense, TripMedia, TripPayment, TripWorkspace } from '../features/trip/tripWorkspaceTypes';
 
 type TripData = {
-  trip: any | null;
-  expenses: any[];
-  photos: any[];
-  payments: any[];
+  trip: TripWorkspace | null;
+  expenses: TripExpense[];
+  photos: TripMedia[];
+  payments: TripPayment[];
 };
 
 type DataCacheContextType = {
   ready: boolean;
   trips: Record<string, TripData>;
-  users: Record<string, any>;
+  users: Record<string, AppUserProfile>;
   getTripData: (tripId: string) => TripData | null;
 };
 
@@ -22,7 +24,7 @@ const DataCacheContext = createContext<DataCacheContextType | undefined>(undefin
 export const DataCacheProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [ready, setReady] = useState(false);
   const [trips, setTrips] = useState<Record<string, TripData>>({});
-  const [users, setUsers] = useState<Record<string, any>>({});
+  const [users, setUsers] = useState<Record<string, AppUserProfile>>({});
 
   // keep track of unsubscribes so we can clean up
   const unsubRefs = useRef<Record<string, () => void>>({});
@@ -43,7 +45,7 @@ export const DataCacheProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       // subscribe to users collection (small, used for name lookup)
       const usersUnsub = onSnapshot(collection(db, 'users'), (snapshot) => {
-        const usersMap: Record<string, any> = {};
+        const usersMap: Record<string, AppUserProfile> = {};
         snapshot.forEach((d) => {
           const data = d.data();
           if (data.email) usersMap[data.email] = data;
@@ -62,7 +64,7 @@ export const DataCacheProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           setTrips(prev => ({
             ...prev,
             [tripId]: {
-              trip: { id: d.id, ...d.data() },
+              trip: { id: d.id, ...d.data() } as TripWorkspace,
               expenses: prev[tripId]?.expenses || [],
               photos: prev[tripId]?.photos || [],
               payments: prev[tripId]?.payments || [],
@@ -72,27 +74,27 @@ export const DataCacheProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           // If subcollections not subscribed, subscribe now
           if (!unsubRefs.current[`expenses-${tripId}`]) {
             const expensesUnsub = onSnapshot(query(collection(db, 'trips', tripId, 'expenses'), orderBy('timestamp','desc'), limit(25)), (snapExp) => {
-              const arr: any[] = [];
-              snapExp.forEach((ed) => arr.push({ id: ed.id, ...ed.data() }));
-              setTrips(prev => ({ ...prev, [tripId]: { ...(prev[tripId] || {} as any), expenses: arr } }));
+              const arr: TripExpense[] = [];
+              snapExp.forEach((ed) => arr.push({ id: ed.id, ...ed.data() } as TripExpense));
+              setTrips(prev => ({ ...prev, [tripId]: { ...(prev[tripId] || { trip: null, expenses: [], photos: [], payments: [] }), expenses: arr } }));
             });
             unsubRefs.current[`expenses-${tripId}`] = expensesUnsub;
           }
 
           if (!unsubRefs.current[`photos-${tripId}`]) {
             const photosUnsub = onSnapshot(query(collection(db, 'trips', tripId, 'photos'), orderBy('uploadedAt','desc'), limit(50)), (snapPhotos) => {
-              const arr: any[] = [];
-              snapPhotos.forEach((pd) => arr.push({ id: pd.id, ...pd.data() }));
-              setTrips(prev => ({ ...prev, [tripId]: { ...(prev[tripId] || {} as any), photos: arr } }));
+              const arr: TripMedia[] = [];
+              snapPhotos.forEach((pd) => arr.push({ id: pd.id, ...pd.data() } as TripMedia));
+              setTrips(prev => ({ ...prev, [tripId]: { ...(prev[tripId] || { trip: null, expenses: [], photos: [], payments: [] }), photos: arr } }));
             });
             unsubRefs.current[`photos-${tripId}`] = photosUnsub;
           }
 
           if (!unsubRefs.current[`payments-${tripId}`]) {
             const paymentsUnsub = onSnapshot(query(collection(db, 'trips', tripId, 'payments'), orderBy('timestamp','desc'), limit(50)), (snapPayments) => {
-              const arr: any[] = [];
-              snapPayments.forEach((pd) => arr.push({ id: pd.id, ...pd.data() }));
-              setTrips(prev => ({ ...prev, [tripId]: { ...(prev[tripId] || {} as any), payments: arr } }));
+              const arr: TripPayment[] = [];
+              snapPayments.forEach((pd) => arr.push({ id: pd.id, ...pd.data() } as TripPayment));
+              setTrips(prev => ({ ...prev, [tripId]: { ...(prev[tripId] || { trip: null, expenses: [], photos: [], payments: [] }), payments: arr } }));
             });
             unsubRefs.current[`payments-${tripId}`] = paymentsUnsub;
           }

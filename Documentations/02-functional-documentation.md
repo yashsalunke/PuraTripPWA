@@ -56,7 +56,7 @@ If the visitor is not signed in, they are sent to login and then returned to the
 - Planner
 - Chat
 - Timeline
-- Recap
+- Dashboard
 
 The analytics page is available from the trip header and opens `/trip/:tripId/analytics`.
 
@@ -152,6 +152,22 @@ The map view subscribes to location documents so members can see each other live
 
 The planner stores rich HTML content in the trip document `planner` field. The app normalizes direction to left-to-right and forces links to open in a new tab with safer link behavior.
 
+## Itinerary
+
+The Itinerary tab stores structured activities under `trips/{tripId}/itinerary`. Activities include date, start/end time, place, owner, status, notes, reminder and within-day order. Members can drag to reorder on desktop or use move controls on mobile, and can open a prefilled Google Calendar event for the trip group.
+
+Scheduled reminders go to the assigned owner, or all trip members when an owner is not selected. Done and cancelled activities are excluded.
+
+## Decision Center
+
+Decision Center provides dedicated destination, hotel, activity, and custom votes. Members rank choices before a deadline. Ranked points remain visible, and the decision creator confirms the final choice. Per-member vote field updates prevent one member's vote from replacing another member's vote.
+
+## Emergency Pack
+
+Emergency Pack stores contacts, insurance, booking references, addresses, notes, and links to existing trip documents. It can download a self-contained HTML summary for offline access or printing. Linked files require a separate download.
+
+Both sections display Firestore cache and pending-write state. Versioned edits that were based on stale offline data display a recoverable conflict warning with earlier/current choices.
+
 ## Chat
 
 Trip chat stores messages in:
@@ -166,7 +182,11 @@ Messages are ordered by timestamp and displayed in realtime. Polls can be create
 
 Timeline combines expenses, payments, media, and documents into a chronological activity view. Multiple media or document uploads by the same user are grouped as count rows and can expand to show every file.
 
-Recap summarizes trip activity, uploaded files, expenses, payments, and useful trip totals.
+The Trip Dashboard shows the next three itinerary activities, outstanding settlement total, open and confirmed decisions, checklist completion, emergency-pack readiness, recent activity, spending highlights, shared-content totals, and quick links to Planner, Locations, Chat, and all primary sections.
+
+The trip workspace uses six main navigation sections: Dashboard; Plan for Itinerary, Planner, Checklist, and Decisions; Finances; Files for Media and Documents; Updates for Chat and Timeline; and Trip Info for People, Locations, and Emergency Pack. Merged sections use compact internal tabs while existing deep links continue opening the requested tool.
+
+Search beside the trip notification bell searches only the current trip. Account-wide Search in the main navigation searches every trip the signed-in user belongs to. Both include trip details, planner, finances, media, documents, chat, itinerary, decisions, emergency-pack entries, and checklist items. Content-type filters narrow results; selecting a result opens the relevant trip section.
 
 Analytics visualizes total expense, each member's contribution, owed amounts, and owes amounts.
 
@@ -188,6 +208,7 @@ Common notification events:
 - User joined trip
 - Trip name changed
 - Planner changed
+- Itinerary reminder
 - Payment added or updated
 - Debt settled
 
@@ -197,6 +218,6 @@ Admin access is controlled by the Firestore `admin` collection, where allowed em
 
 - View users and trips data.
 - View nested trip expenses, payments, media, and messages.
-- Send plain boxed email broadcasts to test recipients or all users.
+- Broadcast the current release notes with formatted HTML email content; test mode targets configured admins automatically, while normal mode targets all users.
 - Rebuild missing/outdated video thumbnails.
 - Backfill created dates for older trips that are missing saved created-date fields.

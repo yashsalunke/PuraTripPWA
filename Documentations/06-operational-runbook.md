@@ -83,12 +83,12 @@ admin
 Admin page actions:
 
 - Review users and trips.
-- Send plain boxed email broadcast to test recipients.
-- Send plain boxed email broadcast to all users.
+- Broadcast the current release notes to configured admins in test mode.
+- Broadcast the current release notes to all users in normal mode.
 - Rebuild video thumbnails.
 - Backfill missing trip created dates.
 
-Use test mode before sending any broadcast to all users.
+Test mode requires no recipient entry; it reads unique emails from the `admin` collection and includes the signed-in admin. Use it before any all-user broadcast.
 
 ## Rebuild Video Thumbnails
 

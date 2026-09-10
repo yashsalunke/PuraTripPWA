@@ -105,7 +105,7 @@ Verify:
 - Invite link adds the signed-in user.
 - What's New popup appears for a new release id and does not repeat after dismissal.
 - Admin page blocks non-admin users.
-- Admin broadcast test email sends if SMTP is configured.
+- Admin test broadcast sends the current release notes to configured admin emails if SMTP is configured.
 - PWA install prompt/manifest is available.
 
 ## Release Notes Template

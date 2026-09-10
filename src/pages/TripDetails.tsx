@@ -1,7 +1,7 @@
 // src/pages/TripDetails.tsx
-import React, { useEffect, useState, useRef } from 'react';
-import { Typography, Box, Tabs, Tab, Menu, MenuItem, LinearProgress, Paper, Button } from '@mui/material';
-import { AttachMoney as AttachMoneyIcon, PermMedia as PermMediaIcon, People as PeopleIcon, Edit as EditIcon, Delete as DeleteIcon, Chat as ChatIcon, LocationOn as LocationIcon, Description as DocumentsIcon, Timeline as TimelineIcon, AutoAwesome as RecapIcon, Checklist as ChecklistIcon, Search as SearchIcon } from '@mui/icons-material';
+import React, { lazy, Suspense, useEffect, useState, useRef } from 'react';
+import { Typography, Box, Menu, MenuItem, LinearProgress, Paper } from '@mui/material';
+import { Edit as EditIcon, Delete as DeleteIcon } from '@mui/icons-material';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit, startAfter, type QueryDocumentSnapshot } from 'firebase/firestore';
@@ -13,17 +13,6 @@ import { AD_SLOTS } from '../config/ads';
 
 // New component imports
 import TripHeader from '../components/TripHeader';
-import FinancesTab from '../components/FinancesTab';
-import MediaTab from '../components/MediaTab';
-import DocumentsTab from '../components/DocumentsTab';
-import ParticipantsTab from '../components/ParticipantsTab';
-import PlannerTab from '../components/PlannerTab';
-import ChatTab from '../components/ChatTab';
-import LocationsTab from '../components/LocationsTab';
-import TripTimelineTab from '../components/TripTimelineTab';
-import TripRecapTab from '../components/TripRecapTab';
-import ChecklistTab from '../components/ChecklistTab';
-import TripSearchTab from '../components/TripSearchTab';
 import AddExpenseDialog from '../components/AddExpenseDialog';
 import AddPaymentDialog from '../components/AddPaymentDialog';
 import DeleteExpenseDialog from '../components/DeleteExpenseDialog';
@@ -34,89 +23,27 @@ import { sanitizeHtml } from '../utils/sanitizeHtml';
 
 // Utils
 import { calculateBalances, calculateSettlementSuggestions } from '../utils/tripUtils';
-import { createNotification } from '../utils/notificationManager';
+import { createNotification, type NotificationType } from '../utils/notificationManager';
 import { formatUserNameEmail } from '../utils/userDisplay';
 import { findUserByPhoneNumber, looksLikePhoneNumber } from '../utils/profile';
 import { changeTransactionWithActivity } from '../utils/transactionActivity';
 import type { TransactionActivity } from '../utils/transactionActivity';
+import type { DownloadableMedia, TripDocumentRecord as TripDocument, TripExpense as Expense, TripMedia as Photo, TripPayment as Payment, TripUser as User, TripWorkspace as Trip } from '../features/trip/tripWorkspaceTypes';
+import TripSectionNavigation, { TRIP_SECTIONS } from '../components/trip/TripSectionNavigation';
 
-interface User {
-  email: string;
-  name: string;
-  photoURL?: string;
-  phoneNumber?: string;
-  phoneLinked?: boolean;
-  upiId?: string;
-  bankName?: string;
-  accountHolderName?: string;
-  accountNumber?: string;
-  ifscCode?: string;
-}
-
-interface Trip {
-  id: string;
-  name: string;
-  users: string[];
-  createdBy: string;
-  photoCount: number;
-  expenseCount: number;
-  totalAmount: number;
-  isActive: boolean;
-  planner?: string;
-}
-
-interface Expense {
-  id: string;
-  description: string;
-  amount: number;
-  paidBy: string;
-  splitWith?: string[];
-  timestamp: Timestamp;
-  category?: string;
-}
-
-interface Payment {
-  id: string;
-  fromUser: string;
-  toUser: string;
-  amount: number;
-  timestamp: Timestamp;
-  method?: string;
-}
-
-interface Photo {
-  id: string;
-  url: string;
-  uploadedBy: string;
-  uploadedAt: Timestamp;
-  type: string;
-  size?: number;
-  name?: string;
-  storagePath?: string;
-  thumbnailUrl?: string;
-  thumbnailStoragePath?: string;
-}
-
-interface TripDocument {
-  id: string;
-  url: string;
-  uploadedBy?: string | null;
-  uploadedAt?: Timestamp;
-  type?: string;
-  contentType?: string | null;
-  size?: number;
-  name?: string;
-  storagePath?: string;
-}
-
-interface DownloadableMedia {
-  id: string;
-  url: string;
-  type: string;
-  name?: string;
-  storagePath?: string;
-  thumbnailStoragePath?: string;
-}
+const FinancesTab = lazy(() => import('../components/FinancesTab'));
+const MediaTab = lazy(() => import('../components/MediaTab'));
+const DocumentsTab = lazy(() => import('../components/DocumentsTab'));
+const ParticipantsTab = lazy(() => import('../components/ParticipantsTab'));
+const PlannerTab = lazy(() => import('../components/PlannerTab'));
+const ChatTab = lazy(() => import('../components/ChatTab'));
+const LocationsTab = lazy(() => import('../components/LocationsTab'));
+const TripTimelineTab = lazy(() => import('../components/TripTimelineTab'));
+const TripRecapTab = lazy(() => import('../components/TripRecapTab'));
+const ChecklistTab = lazy(() => import('../components/ChecklistTab'));
+const ItineraryTab = lazy(() => import('../components/ItineraryTab'));
+const DecisionCenterTab = lazy(() => import('../components/DecisionCenterTab'));
+const EmergencyPackTab = lazy(() => import('../components/EmergencyPackTab'));
 
 // 48 is divisible by the 2, 3, and 4-column gallery layouts, so each page begins on a new row.
 const MEDIA_PAGE_SIZE = 48;
@@ -150,6 +77,8 @@ const TripDetails: React.FC = () => {
   const [selectedPhotos, setSelectedPhotos] = useState<Set<string>>(new Set());
   const [selectionMode, setSelectionMode] = useState(false);
   const [expenseSplitWith, setExpenseSplitWith] = useState<string[]>([]);
+  const [expenseSplitMode, setExpenseSplitMode] = useState<'equal' | 'percentage' | 'amount'>('equal');
+  const [expenseSplitValues, setExpenseSplitValues] = useState<Record<string, number>>({});
   const [expenseMenuAnchor, setExpenseMenuAnchor] = useState<null | HTMLElement>(null);
   const [expenseMenuExpense, setExpenseMenuExpense] = useState<Expense | null>(null);
   const [paymentFromUser, setPaymentFromUser] = useState('');
@@ -188,22 +117,8 @@ const TripDetails: React.FC = () => {
   const getUserLabel = (email: string) => formatUserNameEmail(email, getUserName);
   const validateEmail = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const formatRupeeAmount = (amount: number): string => `₹${Math.round(amount).toLocaleString('en-IN')}`;
-  const tripSections = [
-    { label: 'Finances', shortLabel: 'Money', slug: 'finances', icon: <AttachMoneyIcon />, value: 0 },
-    { label: 'Media', shortLabel: 'Media', slug: 'media', icon: <PermMediaIcon />, value: 1 },
-    { label: 'Docs', shortLabel: 'Docs', slug: 'docs', icon: <DocumentsIcon />, value: 2 },
-    { label: 'People', shortLabel: 'People', slug: 'people', icon: <PeopleIcon />, value: 3 },
-    { label: 'Locations', shortLabel: 'Map', slug: 'locations', icon: <LocationIcon />, value: 4 },
-    { label: 'Planner', shortLabel: 'Plan', slug: 'planner', icon: <EditIcon />, value: 5 },
-    { label: 'Chat', shortLabel: 'Chat', slug: 'chat', icon: <ChatIcon />, value: 6 },
-    { label: 'Timeline', shortLabel: 'Timeline', slug: 'timeline', icon: <TimelineIcon />, value: 7 },
-    { label: 'Recap', shortLabel: 'Recap', slug: 'recap', icon: <RecapIcon />, value: 8 },
-    { label: 'Checklist', shortLabel: 'Tasks', slug: 'checklist', icon: <ChecklistIcon />, value: 9 },
-    { label: 'Search', shortLabel: 'Search', slug: 'search', icon: <SearchIcon />, value: 10 },
-  ];
-  const activeSection = tripSections.find((section) => section.value === tabValue) || tripSections[0];
   const setTripSection = (nextValue: number, replace = false) => {
-    const section = tripSections.find((item) => item.value === nextValue) || tripSections[0];
+    const section = TRIP_SECTIONS.find((item) => item.value === nextValue) || TRIP_SECTIONS[0];
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('section', section.slug);
     nextParams.delete('document');
@@ -213,13 +128,13 @@ const TripDetails: React.FC = () => {
 
   useEffect(() => {
     const sectionParam = searchParams.get('section');
-    const section = tripSections.find((item) => item.slug === sectionParam);
+    const section = TRIP_SECTIONS.find((item) => item.slug === sectionParam);
     if (section && section.value !== tabValue) {
       setTabValue(section.value);
       return;
     }
-    if (!sectionParam) {
-      setTripSection(tabValue, true);
+    if (!section) {
+      setTripSection(0, true);
     }
   }, [searchParams]);
 
@@ -236,7 +151,7 @@ const TripDetails: React.FC = () => {
    */
   const notifyTrip = async (
     otherUsers: string[],
-    type: string,
+    type: NotificationType,
     title: string,
     message: string,
     relatedData?: Record<string, string>
@@ -248,7 +163,7 @@ const TripDetails: React.FC = () => {
     for (const userEmail of otherUsers) {
       if (userEmail !== currentUserEmail) {
         try {
-          await createNotification(userEmail, tripId, type as any, title, message, relatedData);
+          await createNotification(userEmail, tripId, type, title, message, relatedData);
         } catch (err) {
           console.error('Failed to create notification:', err);
         }
@@ -596,7 +511,7 @@ const TripDetails: React.FC = () => {
       .filter((photo): photo is DownloadableMedia => Boolean(photo));
   };
 
-  const handleBulkDownload = async (selectedMedia?: DownloadableMedia[]) => {
+  const handleBulkDownload = async (selectedMedia?: DownloadableMedia[], onProgress?: (progress: import('../utils/zipDownload').DownloadProgress) => void) => {
     const selectedItems = await resolveSelectedMedia(selectedMedia);
     const entries = selectedItems.map(photo => {
       const filename = photo.name || (photo.type === 'video' ? `trip-video-${photo.id}.mp4` : `trip-photo-${photo.id}.jpg`);
@@ -621,14 +536,19 @@ const TripDetails: React.FC = () => {
     }
 
     try {
-      const { downloadAsZip } = await import('../utils/zipDownload');
+      if (entries.length === 1) {
+        onProgress?.({ stage: 'saving', done: 1, total: 1, percent: 100 });
+        await handleDownload(entries[0].url, entries[0].filename);
+      } else {
+        const { downloadAsZip } = await import('../utils/zipDownload');
       try {
         if (!UploadManager.hasActiveUploads()) {
           (await import('react-toastify')).toast.info('Preparing zip file for download...');
         }
       } catch {}
 
-      await downloadAsZip(entries, `${trip?.name || 'trip-media'}.zip`);
+        await downloadAsZip(entries, `${trip?.name || 'trip-media'}.zip`, onProgress);
+      }
       if (tripId && auth.currentUser) {
         await addDoc(collection(db, 'trips', tripId, 'mediaAuditLogs'), {
           action: 'bulk_download',
@@ -639,7 +559,12 @@ const TripDetails: React.FC = () => {
         });
       }
     } catch (err) {
-      console.error('Zip download failed, falling back to individual downloads', err);
+      console.error('Media download failed', err);
+      const mobileLike = window.matchMedia('(pointer: coarse)').matches;
+      if (mobileLike) {
+        toast.error('Download could not be prepared. Your selection was kept so you can retry with fewer items.');
+        throw err;
+      }
       for (const entry of entries) {
         await handleDownload(entry.url, entry.filename);
       }
@@ -1034,6 +959,18 @@ const TripDetails: React.FC = () => {
       setExpenseSplitWithError('Please select at least one person to split with');
       hasErrors = true;
     }
+
+    if (expenseSplitMode !== 'equal') {
+      const values = expenseSplitWith.map((email) => Number(expenseSplitValues[email] || 0));
+      const total = values.reduce((sum, value) => sum + value, 0);
+      const target = expenseSplitMode === 'percentage' ? 100 : Math.round(parseFloat(expenseAmount || '0'));
+      if (values.some((value) => value < 0) || Math.abs(total - target) > 0.01) {
+        setExpenseSplitWithError(expenseSplitMode === 'percentage'
+          ? 'Percentages for selected people must total exactly 100%.'
+          : 'Custom amounts for selected people must total the expense amount.');
+        hasErrors = true;
+      }
+    }
     
     return !hasErrors;
   };
@@ -1108,6 +1045,8 @@ const TripDetails: React.FC = () => {
             amount,
             paidBy: expensePaidBy,
             splitWith: expenseSplitWith,
+            splitMode: expenseSplitMode,
+            splitValues: expenseSplitMode === 'equal' ? {} : expenseSplitValues,
             category: expenseCategory,
           },
         }, trip.users);
@@ -1126,6 +1065,8 @@ const TripDetails: React.FC = () => {
           amount,
           paidBy: expensePaidBy,
           splitWith: expenseSplitWith,
+          splitMode: expenseSplitMode,
+          splitValues: expenseSplitMode === 'equal' ? {} : expenseSplitValues,
           timestamp: Timestamp.now(),
           category: expenseCategory,
         });
@@ -1147,6 +1088,8 @@ const TripDetails: React.FC = () => {
       setExpenseCategory('Food');
       setExpensePaidBy('');
       setExpenseSplitWith([]);
+      setExpenseSplitMode('equal');
+      setExpenseSplitValues({});
       setEditingExpense(null);
     } catch (error) {
       console.error('Error saving expense:', error);
@@ -1166,6 +1109,8 @@ const TripDetails: React.FC = () => {
     setExpenseCategory(expense.category || 'Food');
     setExpensePaidBy(expense.paidBy);
     setExpenseSplitWith(expense.splitWith || trip?.users || []);
+    setExpenseSplitMode(expense.splitMode || 'equal');
+    setExpenseSplitValues(expense.splitValues || {});
     setAddExpenseOpen(true);
   };
 
@@ -1315,117 +1260,10 @@ const TripDetails: React.FC = () => {
 
       <Box sx={{ px: { xs: 1.25, sm: 2, md: 4 }, py: { xs: 1.25, md: 3 }, maxWidth: 1440, mx: 'auto' }}>
         <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
-          <Box
-            sx={{
-              bgcolor: 'background.paper',
-              border: 1,
-              borderColor: 'divider',
-              borderRadius: { xs: 1.25, md: 2 },
-              mb: { xs: 1.5, md: 3 },
-              px: { xs: 0.75, md: 1 },
-              position: { xs: 'sticky', md: 'static' },
-              top: { xs: 60, md: 'auto' },
-              zIndex: 1000,
-              boxShadow: { xs: 2, md: 0 },
-            }}
-          >
-            <Box
-              sx={{
-                display: { xs: 'block', md: 'none' },
-                py: 0.75,
-              }}
-            >
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, px: 0.25, mb: 0.5 }}>
-                <Typography variant="caption" sx={{ fontWeight: 800, color: 'text.secondary' }}>
-                  Sections
-                </Typography>
-                <Typography variant="caption" sx={{ fontWeight: 800, color: 'primary.main' }}>
-                  {activeSection.label}
-                </Typography>
-              </Box>
-              <Box
-                sx={{
-                  display: 'flex',
-                  gap: 0.75,
-                  overflowX: 'auto',
-                  pb: 0.25,
-                  scrollSnapType: 'x proximity',
-                  WebkitOverflowScrolling: 'touch',
-                  scrollbarWidth: 'none',
-                  '&::-webkit-scrollbar': { display: 'none' },
-                }}
-              >
-                {tripSections.map((section) => {
-                  const selected = tabValue === section.value;
-                  return (
-                    <Button
-                      key={section.value}
-                      variant={selected ? 'contained' : 'text'}
-                      color={selected ? 'primary' : 'inherit'}
-                      onClick={() => setTripSection(section.value)}
-                      aria-label={section.label}
-                      aria-pressed={selected}
-                      title={section.label}
-                      sx={{
-                        flex: '0 0 auto',
-                        minWidth: section.shortLabel.length > 6 ? 104 : 82,
-                        minHeight: 44,
-                        px: 1,
-                        py: 0.5,
-                        borderRadius: 1,
-                        bgcolor: selected ? 'primary.main' : 'action.hover',
-                        color: selected ? 'primary.contrastText' : 'text.primary',
-                        scrollSnapAlign: 'start',
-                        display: 'inline-flex',
-                        flexDirection: 'column',
-                        gap: 0.25,
-                        fontSize: '0.72rem',
-                        lineHeight: 1.1,
-                        fontWeight: 800,
-                        '& .MuiSvgIcon-root': { fontSize: 20 },
-                        '&:hover': {
-                          bgcolor: selected ? 'primary.dark' : 'action.selected',
-                        },
-                      }}
-                    >
-                      {section.icon}
-                      <Box component="span" sx={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {section.shortLabel}
-                      </Box>
-                    </Button>
-                  );
-                })}
-              </Box>
-            </Box>
+          <TripSectionNavigation value={tabValue} onChange={setTripSection} />
 
-            <Tabs
-              value={tabValue}
-              onChange={(_, newValue) => setTripSection(newValue)}
-              variant="scrollable"
-              scrollButtons="auto"
-              allowScrollButtonsMobile
-              sx={{
-                display: { xs: 'none', md: 'flex' },
-                minHeight: 56,
-                '& .MuiTabs-indicator': { height: 3, borderRadius: 3 },
-                '& .MuiTab-root': {
-                  minHeight: 56,
-                  minWidth: 116,
-                  px: 2,
-                  fontSize: '0.875rem',
-                },
-                '& .MuiTab-iconWrapper': {
-                  mr: 1,
-                },
-              }}
-            >
-              {tripSections.map((section) => (
-                <Tab key={section.value} icon={section.icon} iconPosition="start" label={section.label} />
-              ))}
-            </Tabs>
-          </Box>
-
-        {tabValue === 0 && (
+        <Suspense fallback={<Box sx={{ display: 'grid', placeItems: 'center', minHeight: 240 }}><Typography>Loading section...</Typography></Box>}>
+        {tabValue === 1 && (
           <FinancesTab
             trip={trip}
             expenses={expenses}
@@ -1442,12 +1280,12 @@ const TripDetails: React.FC = () => {
               setPaymentAmount(amount.toString());
               setAddPaymentOpen(true);
             }}
-            onOpenAddExpense={() => { setExpensePaidBy(auth.currentUser?.email || ''); setExpenseSplitWith(trip.users); setEditingExpense(null); setExpenseDesc(''); setExpenseAmount(''); setExpenseCategory('Food'); setExpenseDescError(''); setExpenseAmountError(''); setExpensePaidByError(''); setExpenseSplitWithError(''); setAddExpenseOpen(true); }}
+            onOpenAddExpense={() => { setExpensePaidBy(auth.currentUser?.email || ''); setExpenseSplitWith(trip.users); setExpenseSplitMode('equal'); setExpenseSplitValues({}); setEditingExpense(null); setExpenseDesc(''); setExpenseAmount(''); setExpenseCategory('Food'); setExpenseDescError(''); setExpenseAmountError(''); setExpensePaidByError(''); setExpenseSplitWithError(''); setAddExpenseOpen(true); }}
             onOpenAddPayment={() => { setPaymentFromUser(''); setPaymentToUser(''); setPaymentAmount(''); setPaymentMethod(''); setPaymentFromError(''); setPaymentToError(''); setPaymentAmountError(''); setPaymentMethodError(''); setAddPaymentOpen(true); }}
           />
         )}
 
-        {tabValue === 1 && (
+        {tabValue === 2 && (
           <MediaTab
             tripId={tripId!}
             photos={photos}
@@ -1477,7 +1315,7 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 2 && (
+        {tabValue === 3 && (
           <DocumentsTab
             tripId={tripId!}
             documents={documents}
@@ -1485,7 +1323,7 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 3 && (
+        {tabValue === 4 && (
           <ParticipantsTab
             trip={trip}
             users={users}
@@ -1498,7 +1336,11 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 4 && (
+        {tabValue === 5 && (
+          <ItineraryTab tripId={tripId!} tripName={trip.name} users={tripUsers} />
+        )}
+
+        {tabValue === 6 && (
           <LocationsTab
             tripId={tripId!}
             users={tripUsers}
@@ -1506,7 +1348,7 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 5 && (
+        {tabValue === 7 && (
           <PlannerTab
             plannerContent={plannerContent}
             plannerEditMode={plannerEditMode}
@@ -1516,7 +1358,7 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 6 && (
+        {tabValue === 8 && (
           <ChatTab
             tripId={tripId!}
             users={tripUsers}
@@ -1524,7 +1366,7 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 7 && (
+        {tabValue === 9 && (
           <TripTimelineTab
             activities={transactionActivities}
             expenses={expenses}
@@ -1535,7 +1377,7 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 8 && (
+        {tabValue === 0 && (
           <TripRecapTab
             trip={trip}
             expenses={expenses}
@@ -1543,22 +1385,29 @@ const TripDetails: React.FC = () => {
             photos={photos}
             documents={documents}
             getUserName={getUserName}
+            settlements={calculateSettlementSuggestions(expenses, payments, trip)}
+            activities={transactionActivities}
+            onNavigate={(section) => {
+              const target = TRIP_SECTIONS.find((item) => item.slug === section);
+              if (target) setTripSection(target.value);
+            }}
           />
-        )}
-
-        {tabValue === 9 && (
-          <ChecklistTab tripId={tripId!} users={tripUsers} />
         )}
 
         {tabValue === 10 && (
-          <TripSearchTab
-            tripId={tripId!}
-            planner={plannerContent}
-            expenses={expenses}
-            documents={documents}
-            getUserName={getUserName}
-          />
+          <ChecklistTab tripId={tripId!} users={tripUsers} />
         )}
+
+        {tabValue === 12 && (
+          <DecisionCenterTab tripId={tripId!} users={tripUsers} />
+        )}
+
+        {tabValue === 13 && (
+          <EmergencyPackTab tripId={tripId!} tripName={trip.name} documents={documents} />
+        )}
+
+
+        </Suspense>
 
         <PageBottomAd adSlot={AD_SLOTS.tripBottom} />
 
@@ -1567,7 +1416,7 @@ const TripDetails: React.FC = () => {
 
       <AddExpenseDialog
         open={addExpenseOpen}
-        onClose={() => { setAddExpenseOpen(false); setEditingExpense(null); setExpenseDesc(''); setExpenseAmount(''); setExpenseCategory('Food'); setExpensePaidBy(''); setExpenseSplitWith([]); setExpenseDescError(''); setExpenseAmountError(''); setExpensePaidByError(''); setExpenseSplitWithError(''); }}
+        onClose={() => { setAddExpenseOpen(false); setEditingExpense(null); setExpenseDesc(''); setExpenseAmount(''); setExpenseCategory('Food'); setExpensePaidBy(''); setExpenseSplitWith([]); setExpenseSplitMode('equal'); setExpenseSplitValues({}); setExpenseDescError(''); setExpenseAmountError(''); setExpensePaidByError(''); setExpenseSplitWithError(''); }}
         editingExpense={editingExpense}
         expenseDesc={expenseDesc}
         setExpenseDesc={setExpenseDesc}
@@ -1579,6 +1428,10 @@ const TripDetails: React.FC = () => {
         setExpensePaidBy={setExpensePaidBy}
         expenseSplitWith={expenseSplitWith}
         setExpenseSplitWith={setExpenseSplitWith}
+        expenseSplitMode={expenseSplitMode}
+        setExpenseSplitMode={setExpenseSplitMode}
+        expenseSplitValues={expenseSplitValues}
+        setExpenseSplitValues={setExpenseSplitValues}
         trip={trip}
         getUserName={getUserName}
         expenseDescError={expenseDescError}

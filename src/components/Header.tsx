@@ -1,12 +1,13 @@
 // src/components/Header.tsx
 import React from 'react';
 import { AppBar, Toolbar, Typography, Box, Avatar, Stack, Tooltip, IconButton } from '@mui/material';
-import { Home as HomeIcon, AccountCircle as AccountIcon, AdminPanelSettings as AdminIcon } from '@mui/icons-material';
-import { onAuthStateChanged } from 'firebase/auth';
+import { Home as HomeIcon, AccountCircle as AccountIcon, AdminPanelSettings as AdminIcon, Search as SearchIcon } from '@mui/icons-material';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import NotificationCenter from './NotificationCenter';
 import { isAdminEmail } from '../utils/admin';
+import SiteSearchDialog from './SiteSearchDialog';
 
 interface HeaderProps {
   tripIdFilter?: string;
@@ -15,15 +16,16 @@ interface HeaderProps {
 const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
   const navigate = useNavigate();
   const [showAdmin, setShowAdmin] = React.useState(false);
+  const [currentUser, setCurrentUser] = React.useState<User | null>(auth.currentUser);
+  const [searchOpen, setSearchOpen] = React.useState(false);
 
   const handleHomeNavigation = () => {
     navigate('/');
   };
 
-  const currentUser = auth.currentUser;
-
   React.useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setCurrentUser(user);
       if (!user) {
         setShowAdmin(false);
         return;
@@ -73,6 +75,13 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
         </Box>
 
         <Stack direction="row" spacing={1} alignItems="center">
+          {currentUser && (
+            <Tooltip title="Search all my trips">
+              <IconButton aria-label="Search all my trips" color="inherit" onClick={() => setSearchOpen(true)} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
+                <SearchIcon />
+              </IconButton>
+            </Tooltip>
+          )}
           <NotificationCenter tripIdFilter={tripIdFilter} />
           {showAdmin && (
             <Tooltip title="Admin">
@@ -98,6 +107,7 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
           </Stack>
         </Stack>
       </Toolbar>
+      <SiteSearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} />
     </AppBar>
   );
 };

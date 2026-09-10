@@ -17,6 +17,8 @@ import { updateSeo } from './utils/seo';
 import { auth } from './firebase/config';
 import { onAuthStateChanged } from 'firebase/auth';
 import { logAnalyticsEvent } from './utils/analytics';
+import AppErrorBoundary from './components/AppErrorBoundary';
+import { getErrorDetails, reportOperationalEvent } from './utils/operationalEvents';
 
 // Lazy load pages for code splitting
 const Login = lazy(() => import('./pages/Login'));
@@ -224,6 +226,30 @@ const AnalyticsTracker = () => {
   return null;
 };
 
+const OperationalErrorTracker = () => {
+  useEffect(() => {
+    const onError = (event: ErrorEvent) => {
+      const details = getErrorDetails(event.error || event.message);
+      reportOperationalEvent('window_error', details.message, {
+        metadata: { stack: details.stack, filename: event.filename || '', line: event.lineno, column: event.colno },
+      });
+    };
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+      const details = getErrorDetails(event.reason);
+      reportOperationalEvent('unhandled_promise_rejection', details.message, {
+        metadata: { stack: details.stack },
+      });
+    };
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
+    return () => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onUnhandledRejection);
+    };
+  }, []);
+  return null;
+};
+
 function App() {
   const prefersDarkMode = useMediaQuery('(prefers-color-scheme: dark)');
   const theme = getTheme(prefersDarkMode ? 'dark' : 'light');
@@ -231,6 +257,7 @@ function App() {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
+      <OperationalErrorTracker />
       <NotificationService />
       <OfflineStatus />
       <PwaInstallPrompt />
@@ -263,6 +290,7 @@ function App() {
         toastClassName="upload-toast"
         theme={prefersDarkMode ? 'dark' : 'light'}
       />
+      <AppErrorBoundary>
       <DataCacheProvider>
       <UploadProgressPanel />
       <Router>
@@ -290,6 +318,7 @@ function App() {
         </Box>
       </Router>
         </DataCacheProvider>
+      </AppErrorBoundary>
     </ThemeProvider>
   );
 }

@@ -42,6 +42,8 @@ const expense = {
   paidBy: members[0],
   splitWith: [...members],
   category: 'Food',
+  splitMode: 'equal',
+  splitValues: {},
 };
 const payment = {
   fromUser: members[0],
@@ -270,6 +272,7 @@ for (const action of ['edit', 'delete']) {
 
     assert.deepEqual(activity.before, {
       description: '', amount: 250, paidBy: members[0], splitWith: members, category: 'Other',
+      splitMode: 'equal', splitValues: {},
     });
     assertNoUndefined(activity);
     assert.doesNotThrow(() => describeTransactionActivity(activity, getUserName));

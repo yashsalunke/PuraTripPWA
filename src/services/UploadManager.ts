@@ -1,14 +1,15 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable no-empty */
-import { storage, db, functionsBaseUrl } from '../firebase/config';
+import { auth, storage, db, functionsBaseUrl } from '../firebase/config';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import type { UploadTask } from 'firebase/storage';
 import { addDoc, collection, Timestamp, getDoc, doc, updateDoc, setDoc } from 'firebase/firestore';
 import { createNotification } from '../utils/notificationManager';
 import { formatAuthUserNameEmail } from '../utils/userDisplay';
 import { toast } from 'react-toastify';
+import { getErrorDetails, reportOperationalEvent } from '../utils/operationalEvents';
 
-type UploadState = {
+export type UploadState = {
   id: string;
   tripId: string;
   fileName: string;
@@ -74,6 +75,23 @@ const MAX_MEDIA_FILE_SIZE = 500 * 1024 * 1024;
 const MAX_CONCURRENT_MEDIA_UPLOADS = 2;
 const MEDIA_UPLOAD_DB = 'puratrip-media-upload-queue';
 const MEDIA_UPLOAD_DB_VERSION = 1;
+const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.tif', '.tiff', '.svg', '.heic', '.heif']);
+const VIDEO_EXTENSIONS = new Set(['.mp4', '.mov', '.m4v', '.webm', '.avi', '.mkv']);
+
+const getFileExtension = (name: string) => {
+  const extensionIndex = name.lastIndexOf('.');
+  return extensionIndex >= 0 ? name.slice(extensionIndex).toLowerCase() : '';
+};
+
+const isHeicFile = (file: Pick<File, 'name' | 'type'>) => {
+  const mimeType = file.type.toLowerCase();
+  return ['image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence'].includes(mimeType)
+    || ['.heic', '.heif'].includes(getFileExtension(file.name));
+};
+
+const isImageFile = (file: Pick<File, 'name' | 'type'>) => file.type.startsWith('image/') || IMAGE_EXTENSIONS.has(getFileExtension(file.name));
+const isVideoFile = (file: Pick<File, 'name' | 'type'>) => file.type.startsWith('video/') || VIDEO_EXTENSIONS.has(getFileExtension(file.name));
+const heicConversionCache = new Map<string, Blob>();
 
 type PersistedMediaUpload = {
   id: string;
@@ -203,6 +221,24 @@ const createImageThumbnail = (file: File): Promise<ThumbnailResult> => (
   })
 );
 
+export const convertHeicToJpeg = async (blob: Blob, name = 'media.heic', cacheKey?: string): Promise<Blob> => {
+  const key = cacheKey || `${name}:${blob.size}:${blob.type}`;
+  const cached = heicConversionCache.get(key);
+  if (cached) return cached;
+  const { default: heic2any } = await import('heic2any');
+  const converted = await heic2any({ blob, toType: 'image/jpeg', quality: 0.92 });
+  const jpegBlob = Array.isArray(converted) ? converted[0] : converted;
+  if (!jpegBlob) throw new Error('Could not convert HEIC image.');
+  heicConversionCache.set(key, jpegBlob);
+  return jpegBlob;
+};
+
+const createHeicThumbnail = async (file: File): Promise<ThumbnailResult> => {
+  const jpegBlob = await convertHeicToJpeg(file, file.name, `${file.name}:${file.size}:${file.lastModified}`);
+  const jpegName = file.name.replace(/\.(heic|heif)$/i, '.jpg');
+  return createImageThumbnail(new File([jpegBlob], jpegName, { type: 'image/jpeg' }));
+};
+
 const createVideoThumbnail = (file: File): Promise<ThumbnailResult> => (
   new Promise((resolve, reject) => {
     const video = document.createElement('video');
@@ -278,8 +314,9 @@ const createVideoThumbnail = (file: File): Promise<ThumbnailResult> => (
 
 const createThumbnail = async (file: File): Promise<ThumbnailResult | null> => {
   try {
-    if (file.type.startsWith('image/')) return await createImageThumbnail(file);
-    if (file.type.startsWith('video/')) return await createVideoThumbnail(file);
+    if (isHeicFile(file)) return await createHeicThumbnail(file);
+    if (isImageFile(file)) return await createImageThumbnail(file);
+    if (isVideoFile(file)) return await createVideoThumbnail(file);
   } catch (error) {
     console.warn('Thumbnail generation failed', error);
   }
@@ -294,7 +331,6 @@ const waitForUpload = (task: ReturnType<typeof uploadBytesResumable>) => (
 );
 
 const getAuthHeaders = async (): Promise<Record<string, string>> => {
-  const { auth } = await import('../firebase/config');
   const user = auth.currentUser;
   if (!user) return {};
   return { Authorization: `Bearer ${await user.getIdToken()}` };
@@ -313,7 +349,7 @@ const getStorageInfoFromUrl = (storageUrl: string): { bucket: string; objectPath
 const fetchOriginalMediaBlob = async (tripId: string, media: ExistingMedia): Promise<Blob> => {
   const storageInfo = media.storagePath
     ? {
-        bucket: String((storage as any).app?.options?.storageBucket || '').trim(),
+        bucket: String(storage.app.options.storageBucket || '').trim(),
         objectPath: media.storagePath,
       }
     : getStorageInfoFromUrl(media.url);
@@ -379,6 +415,7 @@ class UploadManagerClass {
   private mediaUploadFiles: Record<string, File> = {};
   private retryTimers: Record<string, number> = {};
   private persistTimers: Record<string, number> = {};
+  private tasks: Record<string, UploadTask | undefined> = {};
 
   private aggregateToastId?: string | number;
 
@@ -449,6 +486,8 @@ class UploadManagerClass {
     state.error = 'This device could not save the upload queue. Free storage and try again.';
     this.notify(id);
     console.warn('Could not persist media upload', error);
+    const details = getErrorDetails(error);
+    reportOperationalEvent('upload_queue_persistence_failed', details.message, { source: 'upload', severity: 'warning', tripId: state.tripId, metadata: { fileName: state.fileName, stack: details.stack } });
   }
 
   private async removePersistedUpload(id: string) {
@@ -638,7 +677,7 @@ class UploadManagerClass {
   }
 
   pauseUpload(id: string) {
-    const task = (this as any)._tasks && (this as any)._tasks[id];
+    const task = this.tasks[id];
     if (task && typeof task.pause === 'function') {
       try { task.pause(); } catch (err) { /* ignore */ }
     }
@@ -650,7 +689,7 @@ class UploadManagerClass {
   }
 
   resumeUpload(id: string) {
-    const task = (this as any)._tasks && (this as any)._tasks[id];
+    const task = this.tasks[id];
     if (task && typeof task.resume === 'function') {
       try { task.resume(); } catch (err) { /* ignore */ }
     }
@@ -686,7 +725,7 @@ class UploadManagerClass {
 
   startBatchUpload(tripId: string, files: File[]) {
     const validFiles = files.filter((file) => {
-      if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
+      if (!isImageFile(file) && !isVideoFile(file)) {
         console.warn('Skipping unsupported media file', file.name);
         return false;
       }
@@ -715,7 +754,7 @@ class UploadManagerClass {
   }
 
   private enqueueMediaUpload(tripId: string, file: File, batchId: string, index: number) {
-    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
+    if (!isImageFile(file) && !isVideoFile(file)) {
       throw new Error('Only image and video files can be uploaded here.');
     }
     if (file.size > MAX_MEDIA_FILE_SIZE) {
@@ -785,13 +824,12 @@ class UploadManagerClass {
     if (batch.completed === 0) return;
 
     try {
-      const { auth } = await import('../firebase/config');
       const uploaderEmail = auth.currentUser?.email || null;
       const tripSnap = await getDoc(doc(db, 'trips', batch.tripId));
       if (!tripSnap.exists()) return;
 
-      const tripData: any = tripSnap.data();
-      const users: string[] = tripData.users || [];
+      const tripData = tripSnap.data() as { users?: string[]; name?: string };
+      const users = tripData.users || [];
       const uploaderLabel = formatAuthUserNameEmail(auth.currentUser);
       const itemLabel = `${batch.completed} media item${batch.completed === 1 ? '' : 's'}`;
       const failureLabel = batch.failed > 0 ? ` ${batch.failed} failed.` : '';
@@ -806,6 +844,8 @@ class UploadManagerClass {
         )));
     } catch (error) {
       console.error('Failed to create media batch notification', error);
+      const details = getErrorDetails(error);
+      reportOperationalEvent('upload_notification_failed', details.message, { source: 'upload', tripId: batch.tripId, metadata: { batchId, completed: batch.completed, failed: batch.failed, stack: details.stack } });
     }
   }
 
@@ -824,15 +864,14 @@ class UploadManagerClass {
     const thumbnailPromise = createThumbnail(file);
     const uploadTask = uploadBytesResumable(storageRef, file);
     // keep reference so we can pause/resume/cancel
-    (this as any)._tasks = (this as any)._tasks || {};
-    (this as any)._tasks[id] = uploadTask;
+    this.tasks[id] = uploadTask;
 
     await new Promise<void>((resolve) => {
       uploadTask.on(
         'state_changed',
         (snapshot) => {
           const progress = Math.floor((snapshot.bytesTransferred / snapshot.totalBytes) * 100);
-          const state: any = (snapshot as any).state;
+          const state = snapshot.state;
           this.uploads[id].progress = progress;
           this.uploads[id].status = state === 'paused' ? 'paused' : 'uploading';
           this.schedulePersistUpload(id);
@@ -840,8 +879,8 @@ class UploadManagerClass {
           if (progress === 100 || progress % 10 === 0) void this.showUploadNotification(this.uploads[id].batchId);
         },
         (error) => {
-          const msg = (error && (error as any).message) || 'Upload failed';
-          const code = (error && (error as any).code) || '';
+          const msg = error.message || 'Upload failed';
+          const code = error.code || '';
           if (code === 'storage/canceled') {
             this.uploads[id].status = 'canceled';
             void this.removePersistedUpload(id);
@@ -855,6 +894,7 @@ class UploadManagerClass {
             this.uploads[id].status = 'failed';
             this.uploads[id].error = msg;
             void this.persistUpload(id);
+            reportOperationalEvent('media_upload_failed', msg, { source: 'upload', tripId, metadata: { fileName: file.name, code, size: file.size } });
           }
           this.notify(id);
           if (this.uploads[id].status !== 'queued') void this.recordMediaBatchResult(id, false);
@@ -883,10 +923,10 @@ class UploadManagerClass {
               thumbnailStoragePath: thumbnailURL ? thumbnailPath : null,
               thumbnailWidth: thumbnail?.width || null,
               thumbnailHeight: thumbnail?.height || null,
-              thumbnailVersion: file.type.startsWith('video') ? VIDEO_THUMBNAIL_VERSION : PHOTO_THUMBNAIL_VERSION,
-              uploadedBy: (await import('../firebase/config')).auth.currentUser?.email || null,
+              thumbnailVersion: isVideoFile(file) ? VIDEO_THUMBNAIL_VERSION : PHOTO_THUMBNAIL_VERSION,
+              uploadedBy: auth.currentUser?.email || null,
               uploadedAt: Timestamp.now(),
-              type: file.type.startsWith('video') ? 'video' : 'photo',
+              type: isVideoFile(file) ? 'video' : 'photo',
               size: file.size,
               name: file.name,
             }, { merge: true });
@@ -901,7 +941,9 @@ class UploadManagerClass {
             await this.recordMediaBatchResult(id, true);
           } catch (err) {
             this.uploads[id].status = 'failed';
-            this.uploads[id].error = (err && (err as any).message) || 'Failed to finalize upload';
+            const details = getErrorDetails(err);
+            this.uploads[id].error = details.message || 'Failed to finalize upload';
+            reportOperationalEvent('media_upload_finalize_failed', this.uploads[id].error, { source: 'upload', tripId, metadata: { fileName: file.name, stack: details.stack } });
             await this.persistUpload(id);
             this.notify(id);
             await this.recordMediaBatchResult(id, false);
@@ -942,26 +984,26 @@ class UploadManagerClass {
       },
     });
 
-    (this as any)._tasks = (this as any)._tasks || {};
-    (this as any)._tasks[id] = uploadTask;
+    this.tasks[id] = uploadTask;
 
     uploadTask.on(
       'state_changed',
       (snapshot) => {
         const progress = Math.floor((snapshot.bytesTransferred / snapshot.totalBytes) * 100);
-        const state: any = (snapshot as any).state;
+        const state = snapshot.state;
         this.uploads[id].progress = progress;
         this.uploads[id].status = state === 'paused' ? 'paused' : 'uploading';
         this.notify(id);
       },
       (error) => {
-        const msg = (error && (error as any).message) || 'Upload failed';
-        const code = (error && (error as any).code) || '';
+        const msg = error.message || 'Upload failed';
+        const code = error.code || '';
         if (code === 'storage/canceled') {
           this.uploads[id].status = 'canceled';
         } else {
           this.uploads[id].status = 'failed';
           this.uploads[id].error = msg;
+          reportOperationalEvent('document_upload_failed', msg, { source: 'upload', tripId, metadata: { fileName: file.name, code, size: file.size } });
         }
         this.notify(id);
       },
@@ -972,7 +1014,7 @@ class UploadManagerClass {
             url: downloadURL,
             storagePath: uploadPath,
             folderId,
-            uploadedBy: (await import('../firebase/config')).auth.currentUser?.email || null,
+            uploadedBy: auth.currentUser?.email || null,
             uploadedAt: Timestamp.now(),
             type: 'document',
             contentType: file.type || null,
@@ -981,12 +1023,12 @@ class UploadManagerClass {
           });
 
           try {
-            const uploaderEmail = (await import('../firebase/config')).auth.currentUser?.email || null;
+            const uploaderEmail = auth.currentUser?.email || null;
             const tripSnap = await getDoc(doc(db, 'trips', tripId));
             if (tripSnap.exists()) {
-              const tripData: any = tripSnap.data();
-              const users: string[] = tripData.users || [];
-              const uploaderLabel = formatAuthUserNameEmail((await import('../firebase/config')).auth.currentUser);
+              const tripData = tripSnap.data() as { users?: string[]; name?: string };
+              const users = tripData.users || [];
+              const uploaderLabel = formatAuthUserNameEmail(auth.currentUser);
               for (const memberEmail of users) {
                 if (memberEmail !== uploaderEmail) {
                   await createNotification(
@@ -1009,7 +1051,9 @@ class UploadManagerClass {
           this.notify(id);
         } catch (err) {
           this.uploads[id].status = 'failed';
-          this.uploads[id].error = (err && (err as any).message) || 'Failed to finalize upload';
+          const details = getErrorDetails(err);
+          this.uploads[id].error = details.message || 'Failed to finalize upload';
+          reportOperationalEvent('document_upload_finalize_failed', this.uploads[id].error, { source: 'upload', tripId, metadata: { fileName: file.name, stack: details.stack } });
           this.notify(id);
         }
       }
@@ -1029,7 +1073,7 @@ class UploadManagerClass {
       type: blob.type || fallbackType,
     });
     const thumbnail = await createThumbnail(file);
-    if (!thumbnail) return;
+    if (!thumbnail) throw new Error('Could not create media thumbnail.');
 
     const thumbnailPath = `trips/${tripId}/thumbnails/${media.id}.jpg`;
     const thumbnailStorageRef = ref(storage, thumbnailPath);
@@ -1051,11 +1095,35 @@ class UploadManagerClass {
     });
   }
 
+  async generateServerThumbnailForExistingMedia(tripId: string, media: ExistingMedia) {
+    if (!media.storagePath) throw new Error('Media storage path is missing.');
+    const response = await fetch(`${functionsBaseUrl}/generateMediaThumbnail`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(await getAuthHeaders()) },
+      body: JSON.stringify({ tripId, mediaId: media.id, storagePath: media.storagePath }),
+    });
+    if (!response.ok) {
+      let details = '';
+      try {
+        const payload = await response.json() as { details?: string; error?: string };
+        details = payload.details || payload.error || '';
+      } catch { /* Preserve the HTTP status when the response is not JSON. */ }
+      throw new Error(`Server thumbnail generation failed (${response.status})${details ? `: ${details}` : '.'}`);
+    }
+    const result = await response.json() as { ok: boolean; thumbnailPath?: string };
+    if (result.thumbnailPath) {
+      const thumbnailUrl = await getDownloadURL(ref(storage, result.thumbnailPath));
+      await updateDoc(doc(db, 'trips', tripId, 'photos', media.id), { thumbnailUrl });
+      return { ok: result.ok, thumbnailUrl };
+    }
+    return result;
+  }
+
   cancelUpload(id: string) {
     if (!this.uploads[id]) return;
     const wasQueued = this.uploads[id].status === 'queued';
     // attempt to cancel underlying task if present
-    const task = (this as any)._tasks && (this as any)._tasks[id];
+    const task = this.tasks[id];
     if (task && typeof task.cancel === 'function') {
       try {
         task.cancel();

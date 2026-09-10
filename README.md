@@ -20,12 +20,19 @@ The app is built as one working checkout with separate Firebase Hosting targets 
 - Create folders in the trip documents area and import nested folders from Google Drive.
 - Share live locations on a Google Map.
 - Edit rich trip planner content.
+- Build a shared day-by-day itinerary with times, places, owners, statuses, ordering, reminders, and Google Calendar export.
 - Chat inside each trip with poll support.
-- Review trip timelines, trip recaps, and expense analytics.
+- Compare destinations, hotels, and activities with ranked voting, deadlines, and a confirmed final choice.
+- Keep emergency contacts, insurance, bookings, addresses, and key documents in a downloadable offline trip pack.
+- See cached, pending-sync, and edit-conflict states for offline-capable Decision and Emergency Pack changes.
+- Review trip timelines, live dashboards, and expense analytics.
+- Open a live Trip Dashboard with upcoming itinerary activities, settlements, decisions, checklist progress, emergency-pack readiness, activity, spending highlights, and shortcuts to key sections.
+- Navigate through six main trip sections: Dashboard, Plan, Finances, Files, Updates, and Trip Info, with compact internal tabs for grouped tools.
+- Search the current trip beside its notification bell, or search every joined trip from the main navigation, then open matching content in its trip section.
 - Use offline cache and a visible connection status indicator.
 - Show versioned What's New release notes after deployments.
 - Receive in-app, push, and optional email notifications.
-- Use an admin dashboard for data review, broadcast emails, video thumbnail maintenance, and trip date backfill.
+- Use an admin dashboard for data review, formatted release-note broadcasts, video thumbnail maintenance, and trip date backfill.
 - Install the app as a PWA.
 - Show low-impact AdSense banner placements.
 
@@ -167,10 +174,12 @@ Main backend jobs:
 - Recompute trip expense totals.
 - Maintain media counts.
 - Send push notifications for trip events.
+- Send scheduled itinerary reminders to activity owners or the full trip group.
 - Send notification emails when SMTP is configured.
-- Send admin broadcast emails.
+- Send formatted release-note broadcasts to admins in test mode or all users in normal mode.
 - Provide authenticated `/download` proxy for Storage files.
 - Run maintenance callables for counts and legacy trip fields.
+- Capture frontend, upload, Function, and notification delivery events for admin triage.
 
 SMTP is configured through Firebase Secret Manager secret `RUNTIME_CONFIG`.
 
@@ -188,4 +197,4 @@ Key root docs:
 
 ## Verification Notes
 
-`npm.cmd run build` verifies TypeScript and frontend bundle health. It does not prove deployed Cloud Functions, SMTP email delivery, Firestore rules, FCM delivery, Maps key configuration, or live AdSense fill.
+`npm.cmd run test` runs the local regression tests. `npm.cmd run build` verifies TypeScript and frontend bundle health. Neither proves deployed Cloud Functions, SMTP email delivery, Firestore rules, FCM delivery, Maps key configuration, or live AdSense fill.

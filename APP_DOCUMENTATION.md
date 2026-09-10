@@ -114,19 +114,18 @@ Members can be added by email or verified phone number.
 
 `TripDetails.tsx` owns the main trip state. It does an initial fetch for fast cold loads, then subscribes to realtime Firestore listeners.
 
-Tabs:
+Main sections:
 
+- Dashboard
+- Plan: Itinerary, Planner, Checklist, Decisions
 - Finances
-- Media
-- Docs
-- People
-- Locations
-- Planner
-- Chat
-- Timeline
-- Recap
+- Files: Media, Docs
+- Updates: Chat, Timeline
+- Trip Info: People, Locations, Emergency Pack
 
-Mobile uses a compact icon selector. Desktop uses Material UI tabs.
+Mobile uses a compact horizontal selector. Desktop shows six main Material UI tabs. Merged sections expose a second compact row for their tools. Existing section URL slugs remain available for direct links.
+
+Search is available beside the notification bell in the trip navigation and is scoped to the current trip there. The main app navigation retains account-wide search across every joined trip. Both use the signed-in user's member-trip cache, then load searchable content on demand. Results cover trips, planner, finances, media, documents, chat, itinerary, decisions, emergency-pack entries, and checklist items; selecting a result opens its matching trip section.
 
 ## 8. Finances
 
@@ -286,7 +285,7 @@ Chat messages are stored in `trips/{tripId}/messages`. Poll messages support sin
 
 Timeline combines finance, payment, media, and document activity into one chronological view. Multiple media or document uploads by the same user are grouped into expandable count rows.
 
-Recap summarizes trip activity, uploaded media/documents, expenses, and payments.
+The Trip Dashboard summarizes upcoming itinerary activities, outstanding settlements, open and confirmed decisions, checklist progress, emergency-pack readiness, recent transaction activity, spending highlights, members, media, documents, expenses, and payments. Every operational card links to its full trip section. Account-wide Search is available in the main navigation bar.
 
 Analytics at `/trip/:tripId/analytics` visualizes total expenses, each participant's contributions, owed amounts, and owes amounts.
 
@@ -299,6 +298,40 @@ trips/{tripId}.planner
 ```
 
 The app normalizes content direction and ensures links open in a new tab.
+
+### Structured Itinerary
+
+The Itinerary tab stores live day-by-day activities in:
+
+```text
+trips/{tripId}/itinerary
+```
+
+Each activity includes its date, start/end time, location, owner, status, notes, display order, and optional reminder. Members can reorder activities within a day by dragging them or using mobile-safe arrow controls. Google Calendar export opens a prefilled event with the trip members included as guests.
+
+`sendItineraryReminders` runs every five minutes and sends the reminder to the assigned owner, or to all trip members when no owner is assigned. Completed and cancelled activities do not send reminders.
+
+### Decision Center
+
+Decision records live in:
+
+```text
+trips/{tripId}/decisions
+```
+
+Members rank destination, hotel, activity, or custom choices before a deadline. Results use ranked points, while the decision creator selects and confirms the final choice. Voting updates only the current member's vote field so concurrent members do not replace one another.
+
+### Emergency Pack
+
+Emergency details live in:
+
+```text
+trips/{tripId}/emergencyPack
+```
+
+The pack holds emergency contacts, insurance, bookings, important addresses, references, notes, and links to existing trip documents. Members can download one self-contained HTML summary for offline access and printing; linked document files must be downloaded separately for offline use.
+
+Both sections read from Firestore's persistent local cache and show Synced, Pending sync, or Cached offline. Versioned edits are checked by Cloud Functions; when a stale offline edit reaches the server, the UI offers Restore earlier and Keep current actions.
 
 ## 15. Notifications
 
@@ -318,6 +351,7 @@ Main events:
 - User joined.
 - Trip name changed.
 - Planner changed.
+- Itinerary reminder.
 
 Notification documents live in:
 
@@ -346,10 +380,16 @@ Functions:
 - `notifyUserAddedToTrip`
 - `notifyPaymentMade`
 - `notifyTripPlanChanged`
+- `sendItineraryReminders`
+- `detectDecisionConflict`
+- `detectEmergencyPackConflict`
 - `migrateTripActiveField`
 - `recomputePhotoCounts`
 - `recomputeTotals`
 - `downloadFile`
+- `reportClientOperationalEvent`
+- `getOperationalEvents`
+- `updateOperationalEventStatus`
 
 Runtime:
 
@@ -382,15 +422,22 @@ Admin page supports:
 
 - User/trip data review.
 - Nested trip data review.
-- Plain boxed broadcast email.
-- Test-recipient broadcast mode.
+- Broadcast the current `CURRENT_RELEASE` notes with formatted HTML email content.
+- Test mode automatically sends to all configured admin emails.
 - Video thumbnail rebuild for missing or stale thumbnails.
 - Trip created-date backfill for older trips missing saved created-date fields.
+- Operational Health filters frontend, upload, Function, and notification delivery events by status, source, and severity. Admins can resolve and reopen events.
 
 Broadcast logs are stored in:
 
 ```text
 adminBroadcasts
+```
+
+Operational events are written through authenticated/admin-gated Functions and stored in:
+
+```text
+operationalEvents
 ```
 
 ## 19. PWA

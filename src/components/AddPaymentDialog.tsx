@@ -1,5 +1,6 @@
 import React from 'react';
 import { Dialog, DialogTitle, DialogContent, DialogActions, Button, TextField, FormControl, InputLabel, Select, MenuItem as MuiMenuItem, Typography } from '@mui/material';
+import type { TripPayment } from '../features/trip/tripWorkspaceTypes';
 
 interface Trip {
   users: string[];
@@ -8,7 +9,7 @@ interface Trip {
 interface AddPaymentDialogProps {
   open: boolean;
   onClose: () => void;
-  editingPayment?: any | null;
+  editingPayment?: TripPayment | null;
   paymentFromUser: string;
   setPaymentFromUser: (value: string) => void;
   paymentToUser: string;

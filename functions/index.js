@@ -1,8 +1,15 @@
 // Use v1 compatibility layer for existing function styles while upgrading `firebase-functions` package
 const functions = require('firebase-functions/v1');
+const { onRequest } = require('firebase-functions/v2/https');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { defineJsonSecret } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const nodemailer = require('nodemailer');
+const ffmpegPath = require('ffmpeg-static');
+const { spawn } = require('node:child_process');
+const os = require('node:os');
+const path = require('node:path');
+const fs = require('node:fs/promises');
 admin.initializeApp();
 
 const runtimeConfigSecret = defineJsonSecret('RUNTIME_CONFIG');
@@ -85,12 +92,13 @@ function escapeHtml(value) {
 
 function sanitizeRichHtml(html) {
   const input = String(html || '');
+  const allowedTags = new Set(['p', 'br', 'strong', 'b', 'em', 'i', 'u', 'ul', 'ol', 'li', 'a', 'h1', 'h2', 'h3', 'blockquote', 'div', 'span']);
   return input
     .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
     .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, '')
     .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
     .replace(/\s(?:href|src)\s*=\s*("|')\s*javascript:[\s\S]*?\1/gi, '')
-    .replace(/<(\/?)(?!p\b|br\b|strong\b|b\b|em\b|i\b|u\b|ul\b|ol\b|li\b|a\b|h1\b|h2\b|h3\b|blockquote\b|div\b|span\b)[^>]*>/gi, '')
+    .replace(/<\/?([a-z0-9]+)(?:\s[^>]*)?>/gi, (match, tagName) => allowedTags.has(String(tagName).toLowerCase()) ? match : '')
     .replace(/<(a)([^>]*)>/gi, (match, tag, attrs) => {
       const hrefMatch = attrs.match(/\shref\s*=\s*("|')([^"']+)\1/i);
       const href = hrefMatch ? hrefMatch[2] : '';
@@ -99,21 +107,6 @@ function sanitizeRichHtml(html) {
       }
       return `<${tag} href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">`;
     });
-}
-
-function renderPlainBroadcastBox(message) {
-  const safeMessage = escapeHtml(String(message || '').trim());
-  if (!safeMessage) return '';
-
-  return `
-    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse;">
-      <tr>
-        <td style="padding: 0 0 20px;">
-          <div style="border: 1px solid #e5e7eb; background: #ffffff; border-radius: 8px; padding: 16px; font-family: Arial, sans-serif; color: #1f2937; font-size: 15px; line-height: 24px; white-space: pre-wrap;">${safeMessage}</div>
-        </td>
-      </tr>
-    </table>
-  `;
 }
 
 function renderBroadcastTextBlock(tagName, content) {
@@ -200,6 +193,7 @@ function emailRow(content, cellStyle, textStyle) {
 function htmlToText(html) {
   return String(html || '')
     .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:h1|h2|h3)>/gi, '\n\n')
     .replace(/<\/p>/gi, '\n\n')
     .replace(/<\/div>/gi, '\n')
     .replace(/<\/li>/gi, '\n')
@@ -261,6 +255,103 @@ function cleanAnalyticsMetadata(value) {
     typeof item === 'string' ? item.slice(0, 180) : typeof item === 'number' || typeof item === 'boolean' ? item : String(item).slice(0, 180),
   ]));
 }
+
+function cleanOperationalMetadata(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).slice(0, 12).map(([key, item]) => [
+    String(key).slice(0, 40),
+    typeof item === 'string' ? item.slice(0, 500) : typeof item === 'number' || typeof item === 'boolean' || item === null ? item : String(item).slice(0, 500),
+  ]));
+}
+
+async function writeOperationalEvent(event) {
+  try {
+    await admin.firestore().collection('operationalEvents').add({
+      source: event.source || 'function',
+      severity: event.severity || 'error',
+      status: 'open',
+      eventType: String(event.eventType || 'unknown').slice(0, 100),
+      message: String(event.message || 'Unknown operational event').slice(0, 500),
+      tripId: event.tripId ? String(event.tripId).slice(0, 160) : null,
+      route: event.route ? String(event.route).slice(0, 180) : null,
+      uid: event.uid || null,
+      email: event.email ? String(event.email).slice(0, 200) : null,
+      metadata: cleanOperationalMetadata(event.metadata),
+      occurrenceCount: 1,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      resolvedAt: null,
+      resolvedBy: null,
+    });
+  } catch (loggingError) {
+    console.error('Failed to persist operational event', loggingError);
+  }
+}
+
+exports.reportClientOperationalEvent = functions.https.onCall(async (data, context) => {
+  if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Sign in is required');
+  const allowedSources = new Set(['frontend', 'upload']);
+  const allowedSeverities = new Set(['info', 'warning', 'error', 'critical']);
+  const source = allowedSources.has(data?.source) ? data.source : 'frontend';
+  const severity = allowedSeverities.has(data?.severity) ? data.severity : 'error';
+  const eventType = String(data?.eventType || '').trim();
+  const message = String(data?.message || '').trim();
+  if (!eventType || !message) throw new functions.https.HttpsError('invalid-argument', 'eventType and message are required');
+  await writeOperationalEvent({
+    source,
+    severity,
+    eventType,
+    message,
+    tripId: data?.tripId,
+    route: data?.route,
+    uid: context.auth.uid,
+    email: context.auth.token.email || null,
+    metadata: data?.metadata,
+  });
+  return { logged: true };
+});
+
+exports.getOperationalEvents = functions.https.onCall(async (data, context) => {
+  await requireAdminCallable(context);
+  const requestedLimit = Number(data?.limit || 100);
+  const resultLimit = Math.min(200, Math.max(1, Number.isFinite(requestedLimit) ? Math.floor(requestedLimit) : 100));
+  const snapshot = await admin.firestore().collection('operationalEvents').orderBy('createdAt', 'desc').limit(500).get();
+  const status = ['open', 'resolved'].includes(data?.status) ? data.status : 'all';
+  const source = ['frontend', 'upload', 'function', 'notification'].includes(data?.source) ? data.source : 'all';
+  const severity = ['info', 'warning', 'error', 'critical'].includes(data?.severity) ? data.severity : 'all';
+  const allEvents = snapshot.docs.map((eventDoc) => ({ id: eventDoc.id, ...eventDoc.data() }));
+  const filtered = allEvents.filter((event) => (
+    (status === 'all' || event.status === status)
+    && (source === 'all' || event.source === source)
+    && (severity === 'all' || event.severity === severity)
+  ));
+  return {
+    totalCount: allEvents.length,
+    openCount: allEvents.filter((event) => event.status !== 'resolved').length,
+    events: filtered.slice(0, resultLimit).map((event) => {
+      const { createdAt, resolvedAt, ...serializableEvent } = event;
+      return {
+        ...serializableEvent,
+        createdAtMillis: createdAt?.toMillis?.() || null,
+        resolvedAtMillis: resolvedAt?.toMillis?.() || null,
+      };
+    }),
+  };
+});
+
+exports.updateOperationalEventStatus = functions.https.onCall(async (data, context) => {
+  await requireAdminCallable(context);
+  const eventId = String(data?.eventId || '').trim();
+  const status = data?.status;
+  if (!eventId || !['open', 'resolved'].includes(status)) {
+    throw new functions.https.HttpsError('invalid-argument', 'A valid eventId and status are required');
+  }
+  await admin.firestore().doc(`operationalEvents/${eventId}`).update({
+    status,
+    resolvedAt: status === 'resolved' ? admin.firestore.FieldValue.serverTimestamp() : null,
+    resolvedBy: status === 'resolved' ? (context.auth.token.email || context.auth.uid) : null,
+  });
+  return { updated: true };
+});
 
 exports.logAnalyticsEvent = functions.https.onCall(async (data, context) => {
   const eventName = String(data?.eventName || '').trim().slice(0, 80);
@@ -348,7 +439,7 @@ function notificationPreferenceForType(type) {
   if (String(type || '').startsWith('expense_')) return 'expenses';
   if (String(type || '').startsWith('payment_') || type === 'user_settled' || type === 'debt_settled') return 'payments';
   if (type === 'media_uploaded' || type === 'photo_added') return 'media';
-  if (type === 'planner_updated' || type === 'trip_plan_changed') return 'planner';
+  if (type === 'planner_updated' || type === 'trip_plan_changed' || type === 'itinerary_reminder') return 'planner';
   return null;
 }
 
@@ -366,7 +457,7 @@ async function sendNotificationEmail(userEmail, title, message, data = {}) {
 
   if (!transport || !settings) {
     console.warn('Skipping notification email because SMTP is not configured.');
-    return;
+    return { sent: false, reason: 'smtp_not_configured' };
   }
 
   const tripUrl = getTripUrl(data.tripId);
@@ -395,6 +486,7 @@ async function sendNotificationEmail(userEmail, title, message, data = {}) {
     text,
     html,
   });
+  return { sent: true };
 }
 
 // Helper function to send notification to users
@@ -444,12 +536,22 @@ async function sendNotificationToUsers(userEmails, title, body, data = {}) {
       });
       await Promise.all(staleTokenUpdates);
       console.info('FCM notification sent', { type: data.type || null, recipientCount: userEmails.length, tokenCount: tokens.length, successCount: response.successCount, failureCount: response.failureCount });
+      await writeOperationalEvent({
+        source: 'notification',
+        severity: response.failureCount > 0 ? 'warning' : 'info',
+        eventType: 'fcm_delivery_result',
+        message: `${response.successCount} push notification(s) sent; ${response.failureCount} failed`,
+        tripId: data.tripId,
+        metadata: { notificationType: data.type || 'unknown', recipientCount: userEmails.length, tokenCount: tokens.length, successCount: response.successCount, failureCount: response.failureCount },
+      });
       return response;
     } catch (error) {
       console.error('Failed to send FCM notifications', error);
+      await writeOperationalEvent({ source: 'notification', severity: 'error', eventType: 'fcm_delivery_failed', message: error.message || 'FCM delivery failed', tripId: data.tripId, metadata: { notificationType: data.type || 'unknown', recipientCount: userEmails.length, tokenCount: tokens.length } });
     }
   } else {
     console.warn('No active FCM tokens found for notification', { type: data.type || null, recipients: userEmails });
+    await writeOperationalEvent({ source: 'notification', severity: 'warning', eventType: 'fcm_no_active_tokens', message: 'No active FCM tokens were available', tripId: data.tripId, metadata: { notificationType: data.type || 'unknown', recipientCount: userEmails.length } });
   }
 }
 
@@ -463,11 +565,12 @@ async function sendBroadcastEmail(userEmail, subject, htmlBody) {
 
   const appUrl = getAppBaseUrl();
   const safeSubject = String(subject || 'PuraTrip update').trim().slice(0, 140);
-  const plainBody = htmlToText(htmlBody);
-  const safeHtmlBody = renderPlainBroadcastBox(plainBody);
+  const safeHtmlBody = sanitizeRichHtml(htmlBody);
+  const plainBody = htmlToText(safeHtmlBody);
   const html = `
     <!doctype html>
     <html>
+      <head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><meta charset="UTF-8"></head>
       <body style="margin: 0; padding: 0; background: #f5f7fb;">
         <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse; background: #f5f7fb;">
           <tr>
@@ -568,7 +671,7 @@ exports.emailNotificationCreated = functions
     }
 
     try {
-      await sendNotificationEmail(
+      const delivery = await sendNotificationEmail(
         userEmail,
         notification.title || 'PuraTrip notification',
         notification.message || '',
@@ -578,8 +681,10 @@ exports.emailNotificationCreated = functions
           notificationId: snap.id,
         }
       );
+      await writeOperationalEvent({ source: 'notification', severity: delivery.sent ? 'info' : 'warning', eventType: 'email_delivery_result', message: delivery.sent ? 'Notification email sent' : 'Notification email skipped because SMTP is not configured', tripId: notification.tripId, email: userEmail, metadata: { notificationType: notification.type || 'unknown', notificationId: snap.id, sent: delivery.sent, reason: delivery.reason || null } });
     } catch (error) {
       console.error('Failed to send notification email', error);
+      await writeOperationalEvent({ source: 'notification', severity: 'error', eventType: 'email_delivery_failed', message: error.message || 'Notification email failed', tripId: notification.tripId, email: userEmail, metadata: { notificationType: notification.type || 'unknown', notificationId: snap.id } });
     }
   });
 
@@ -628,17 +733,15 @@ exports.sendAdminBroadcastEmail = functions
       throw new functions.https.HttpsError('invalid-argument', 'Message body is required.');
     }
 
-    const testRecipients = Array.isArray(data && data.testRecipients)
-      ? uniqueEmails(data.testRecipients.map((email) => String(email || '').trim().toLowerCase()))
-      : [];
-
-    const invalidTestRecipients = testRecipients.filter((email) => !isValidEmailAddress(email));
-    if (invalidTestRecipients.length > 0) {
-      throw new functions.https.HttpsError('invalid-argument', `Invalid test recipient email address: ${invalidTestRecipients[0]}`);
-    }
-
-    let emails = testRecipients;
-    if (emails.length === 0) {
+    const testMode = data && data.testMode === true;
+    let emails;
+    if (testMode) {
+      const adminSnapshot = await admin.firestore().collection('admin').get();
+      emails = uniqueEmails([
+        callerEmail,
+        ...adminSnapshot.docs.map((doc) => (doc.data() || {}).email),
+      ].map((email) => String(email || '').trim().toLowerCase()));
+    } else {
       const usersSnapshot = await admin.firestore().collection('users').get();
       emails = uniqueEmails(usersSnapshot.docs.map((doc) => {
         const userData = doc.data() || {};
@@ -650,20 +753,27 @@ exports.sendAdminBroadcastEmail = functions
       return { sent: 0, failed: 0, total: 0 };
     }
 
-    let sent = 0;
-    let failed = 0;
-    const failures = [];
-
-    for (const email of emails) {
-      try {
-        await sendBroadcastEmail(email, subject, htmlBody);
-        sent++;
-      } catch (error) {
-        failed++;
-        failures.push({ email, error: error.message || 'Unknown error' });
-        console.error('Failed to send broadcast email', email, error);
-      }
+    const results = [];
+    const concurrency = 8;
+    for (let index = 0; index < emails.length; index += concurrency) {
+      const batch = emails.slice(index, index + concurrency);
+      const batchResults = await Promise.all(batch.map(async (email) => {
+        try {
+          await sendBroadcastEmail(email, subject, htmlBody);
+          return { email, sent: true };
+        } catch (error) {
+          console.error('Failed to send broadcast email', email, error);
+          return { email, sent: false, error: error.message || 'Unknown error' };
+        }
+      }));
+      results.push(...batchResults);
     }
+
+    const sent = results.filter((result) => result.sent).length;
+    const failures = results.filter((result) => !result.sent).map((result) => ({ email: result.email, error: result.error }));
+    const failed = failures.length;
+
+    await writeOperationalEvent({ source: 'function', severity: failed > 0 ? 'warning' : 'info', eventType: 'broadcast_delivery_result', message: `${sent} broadcast email(s) sent; ${failed} failed`, email: callerEmail, metadata: { sent, failed, total: emails.length, testMode } });
 
     await admin.firestore().collection('adminBroadcasts').add({
       subject,
@@ -672,7 +782,7 @@ exports.sendAdminBroadcastEmail = functions
       sent,
       failed,
       total: emails.length,
-      mode: testRecipients.length > 0 ? 'test' : 'all',
+      mode: testMode ? 'test' : 'all',
       failures: failures.slice(0, 50),
       createdBy: callerEmail || null,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -682,7 +792,7 @@ exports.sendAdminBroadcastEmail = functions
       sent,
       failed,
       total: emails.length,
-      mode: testRecipients.length > 0 ? 'test' : 'all',
+      mode: testMode ? 'test' : 'all',
       failures: failures.slice(0, 10),
     };
   });
@@ -798,6 +908,7 @@ exports.notifyPhotoAdded = functions.firestore
     } catch (e) {
       // non-fatal: log and continue
       console.warn('Failed to increment trip.photoCount on photo create', e);
+      await writeOperationalEvent({ source: 'function', severity: 'warning', eventType: 'photo_count_increment_failed', message: e.message || 'Photo count increment failed', tripId });
     }
 
     // Get all users in the trip except the one who uploaded the photo
@@ -831,6 +942,7 @@ exports.updatePhotoCountOnDelete = functions.firestore
       });
     } catch (e) {
       console.warn('Failed to decrement trip.photoCount on photo delete', e);
+      await writeOperationalEvent({ source: 'function', severity: 'warning', eventType: 'photo_count_decrement_failed', message: e.message || 'Photo count decrement failed', tripId });
     }
   });
 
@@ -943,6 +1055,138 @@ exports.notifyTripPlanChanged = functions.firestore
     await sendNotificationToUsers(notifyUsers, title, body, {
       type: 'trip_plan_changed',
       tripId: tripId
+    });
+  });
+
+// Deliver scheduled itinerary reminders. Each due item is cleared after dispatch
+// so later scheduler runs do not send it again.
+exports.sendItineraryReminders = onSchedule({
+  schedule: 'every 5 minutes',
+  region: 'us-central1',
+  timeZone: 'UTC',
+  maxInstances: 1,
+  retryCount: 0,
+}, async () => {
+  const now = Date.now();
+  const oldestAccepted = now - 24 * 60 * 60 * 1000;
+  const dueSnapshot = await admin.firestore().collectionGroup('itinerary')
+    .where('reminderAtMillis', '>=', oldestAccepted)
+    .where('reminderAtMillis', '<=', now)
+    .limit(100)
+    .get();
+
+  for (const itemDoc of dueSnapshot.docs) {
+    const item = itemDoc.data() || {};
+    const tripRef = itemDoc.ref.parent.parent;
+    if (!tripRef) continue;
+
+    try {
+      if (item.status === 'done' || item.status === 'cancelled') {
+        await itemDoc.ref.update({ reminderAtMillis: null });
+        continue;
+      }
+
+      const tripSnapshot = await tripRef.get();
+      if (!tripSnapshot.exists) {
+        await itemDoc.ref.update({ reminderAtMillis: null });
+        continue;
+      }
+
+      const trip = tripSnapshot.data() || {};
+      const members = uniqueEmails(trip.users || []);
+      const recipients = item.owner && members.includes(item.owner) ? [item.owner] : members;
+      const title = `Upcoming: ${String(item.title || 'Trip activity').slice(0, 90)}`;
+      const body = `${trip.name || 'Your trip'} · ${item.date || ''} at ${item.startTime || ''}${item.location ? ` · ${item.location}` : ''}`;
+
+      await sendNotificationToUsers(recipients, title, body, {
+        type: 'itinerary_reminder',
+        tripId: tripRef.id,
+        itineraryId: itemDoc.id,
+        url: `/trip/${tripRef.id}?section=itinerary`,
+      });
+
+      const notificationBatch = admin.firestore().batch();
+      recipients.forEach((userEmail) => {
+        notificationBatch.set(admin.firestore().collection('notifications').doc(), {
+          userEmail,
+          tripId: tripRef.id,
+          type: 'itinerary_reminder',
+          title,
+          message: body,
+          read: false,
+          relatedItineraryId: itemDoc.id,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+      });
+      notificationBatch.update(itemDoc.ref, {
+        reminderAtMillis: null,
+        reminderSentAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      await notificationBatch.commit();
+    } catch (error) {
+      console.error('Itinerary reminder failed', { itineraryId: itemDoc.id, error });
+      await writeOperationalEvent({
+        source: 'function',
+        severity: 'error',
+        eventType: 'itinerary_reminder_failed',
+        message: error.message || 'Itinerary reminder failed',
+        tripId: tripRef.id,
+        metadata: { itineraryId: itemDoc.id },
+      });
+    }
+  }
+});
+
+const decisionConflictCopy = (value = {}) => ({
+  title: value.title || '',
+  kind: value.kind || 'other',
+  options: Array.isArray(value.options) ? value.options : [],
+  deadlineAtMillis: Number(value.deadlineAtMillis) || 0,
+  status: value.status || 'open',
+  confirmedOptionId: value.confirmedOptionId || null,
+});
+
+const emergencyConflictCopy = (value = {}) => ({
+  category: value.category || 'contact',
+  title: value.title || '',
+  contactName: value.contactName || '',
+  phone: value.phone || '',
+  email: value.email || '',
+  address: value.address || '',
+  reference: value.reference || '',
+  notes: value.notes || '',
+  documentId: value.documentId || null,
+});
+
+// Offline clients save the version they edited. If another member changed the
+// same record first, preserve the earlier server copy for an explicit choice.
+exports.detectDecisionConflict = functions.firestore
+  .document('trips/{tripId}/decisions/{decisionId}')
+  .onUpdate(async (change) => {
+    const before = change.before.data() || {};
+    const after = change.after.data() || {};
+    if (after.conflict || after.editToken === before.editToken) return;
+    if (Number(after.baseVersion) === Number(before.version)) return;
+    await change.after.ref.update({
+      conflict: {
+        previous: decisionConflictCopy(before),
+        detectedAt: admin.firestore.FieldValue.serverTimestamp(),
+      },
+    });
+  });
+
+exports.detectEmergencyPackConflict = functions.firestore
+  .document('trips/{tripId}/emergencyPack/{entryId}')
+  .onUpdate(async (change) => {
+    const before = change.before.data() || {};
+    const after = change.after.data() || {};
+    if (after.conflict || after.editToken === before.editToken) return;
+    if (Number(after.baseVersion) === Number(before.version)) return;
+    await change.after.ref.update({
+      conflict: {
+        previous: emergencyConflictCopy(before),
+        detectedAt: admin.firestore.FieldValue.serverTimestamp(),
+      },
     });
   });
 
@@ -1098,6 +1342,7 @@ exports.recomputeTotals = functions.https.onCall(async (data, context) => {
   } catch (e) {
     // log and continue
     console.warn('Final batch commit failed in recomputeTotals', e);
+    await writeOperationalEvent({ source: 'function', severity: 'error', eventType: 'recompute_totals_failed', message: e.message || 'Totals recomputation failed' });
   }
 
   return { updated };
@@ -1108,8 +1353,15 @@ exports.recomputeTotals = functions.https.onCall(async (data, context) => {
 // Usage: GET /download?path=<storage-object-path>&filename=<suggested-filename>&tripId=<optional>
 exports.downloadFile = functions.https.onRequest(async (req, res) => {
   // CORS preflight
-  const origin = req.get('origin') || '*';
-  res.set('Access-Control-Allow-Origin', origin);
+  const requestOrigin = req.get('origin') || '';
+  const allowedOrigins = new Set([
+    'https://puratrip.web.app',
+    'https://puratripdev.web.app',
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+  ]);
+  if (allowedOrigins.has(requestOrigin)) res.set('Access-Control-Allow-Origin', requestOrigin);
+  res.set('Vary', 'Origin');
   res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
   res.set('Access-Control-Allow-Methods', 'GET, OPTIONS');
   if (req.method === 'OPTIONS') {
@@ -1208,6 +1460,68 @@ exports.downloadFile = functions.https.onRequest(async (req, res) => {
     stream.pipe(res);
   } catch (err) {
     console.error('downloadFile error', err);
+    await writeOperationalEvent({ source: 'function', severity: 'error', eventType: 'download_proxy_failed', message: err.message || 'Download proxy failed', tripId: req.query.tripId, metadata: { path: String(req.query.path || '').slice(0, 300) } });
     try { res.status(500).send('Internal error'); } catch (e) {}
+  }
+});
+
+// Generate a JPEG thumbnail server-side for videos that the browser cannot decode (for example HEVC/H.265).
+exports.generateMediaThumbnail = onRequest({
+  region: 'us-central1',
+  memory: '1GiB',
+  timeoutSeconds: 540,
+  maxInstances: 1,
+  concurrency: 1,
+}, async (req, res) => {
+  const requestOrigin = req.get('origin') || '';
+  const allowedOrigins = new Set(['https://puratrip.web.app', 'https://puratripdev.web.app', 'http://localhost:3000', 'http://127.0.0.1:3000']);
+  if (allowedOrigins.has(requestOrigin)) res.set('Access-Control-Allow-Origin', requestOrigin);
+  res.set('Vary', 'Origin');
+  res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+  res.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  if (req.method === 'OPTIONS') return res.status(204).send('');
+  if (req.method !== 'POST') return res.status(405).send('Method not allowed');
+
+  let inputPath;
+  let outputPath;
+  try {
+    if (!ffmpegPath) return res.status(500).json({ error: 'FFmpeg binary is unavailable in this deployment.' });
+    const authHeader = req.get('Authorization') || '';
+    if (!authHeader.startsWith('Bearer ')) return res.status(401).send('Missing auth token');
+    const decoded = await admin.auth().verifyIdToken(authHeader.slice(7));
+    if (!(await isAdminUserEmail(decoded.email || null))) return res.status(403).send('Admin access required');
+
+    const body = req.body || {};
+    const storagePath = typeof body.storagePath === 'string' ? body.storagePath : '';
+    const tripId = typeof body.tripId === 'string' ? body.tripId : '';
+    const mediaId = typeof body.mediaId === 'string' ? body.mediaId : '';
+    if (!/^trips\/[^/]+\/media\/[^/]+$/.test(storagePath) || !tripId || !mediaId || !storagePath.startsWith(`trips/${tripId}/`)) {
+      return res.status(400).send('Invalid media reference');
+    }
+
+    const bucket = admin.storage().bucket();
+    inputPath = path.join(os.tmpdir(), `puratrip-video-${Date.now()}-${Math.random().toString(36).slice(2)}.input`);
+    outputPath = path.join(os.tmpdir(), `puratrip-video-${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`);
+    await bucket.file(storagePath).download({ destination: inputPath });
+    const inputStats = await fs.stat(inputPath);
+    if (inputStats.size > 1024 * 1024 * 1024) return res.status(413).send('Video is larger than the 1 GiB processing limit');
+    await new Promise((resolve, reject) => {
+      const process = spawn(ffmpegPath, ['-y', '-ss', '0.5', '-i', inputPath, '-frames:v', '1', '-vf', 'scale=480:-2', '-q:v', '3', outputPath], { windowsHide: true });
+      let stderr = '';
+      process.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
+      process.on('error', reject);
+      process.on('close', (code) => code === 0 ? resolve() : reject(new Error(`FFmpeg exited with ${code}: ${stderr.slice(-800)}`)));
+    });
+
+    const thumbnailPath = `trips/${tripId}/thumbnails/${mediaId}.jpg`;
+    await bucket.upload(outputPath, { destination: thumbnailPath, metadata: { contentType: 'image/jpeg', metadata: { originalPath: storagePath } } });
+    await admin.firestore().doc(`trips/${tripId}/photos/${mediaId}`).set({ thumbnailStoragePath: thumbnailPath, thumbnailVersion: 3 }, { merge: true });
+    return res.json({ ok: true, thumbnailPath });
+  } catch (error) {
+    console.error('generateMediaThumbnail error', error);
+    const message = error instanceof Error ? error.message : String(error);
+    return res.status(500).json({ error: 'Could not generate video thumbnail', details: message.slice(-1000) });
+  } finally {
+    await Promise.all([inputPath, outputPath].filter(Boolean).map((filePath) => fs.unlink(filePath).catch(() => undefined)));
   }
 });

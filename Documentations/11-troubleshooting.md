@@ -102,6 +102,8 @@ Check:
 - SMTP credentials are valid.
 - `from` address is accepted by the SMTP provider.
 - Cloud Function logs for `emailNotificationCreated` or `sendAdminBroadcastEmail`.
+- Confirm both Hosting and Functions were deployed after broadcast changes.
+- If raw MIME boundaries appear, verify the Functions sanitizer and redeploy the latest Functions version.
 - Spam/junk folder.
 
 ## Google Maps Does Not Load

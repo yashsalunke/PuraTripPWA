@@ -51,14 +51,15 @@ export type NotificationType =
   | 'photo_added'
   | 'debt_settled'
   | 'chat_message'
-  | 'chat_mention';
+  | 'chat_mention'
+  | 'itinerary_reminder';
 
 const preferenceForType = (type: NotificationType): 'chat' | 'expenses' | 'payments' | 'media' | 'planner' | null => {
   if (type.startsWith('chat_')) return 'chat';
   if (type.startsWith('expense_')) return 'expenses';
   if (type.startsWith('payment_') || type === 'user_settled' || type === 'debt_settled') return 'payments';
   if (type === 'media_uploaded' || type === 'photo_added') return 'media';
-  if (type === 'planner_updated' || type === 'trip_plan_changed') return 'planner';
+  if (type === 'planner_updated' || type === 'trip_plan_changed' || type === 'itinerary_reminder') return 'planner';
   return null;
 };
 

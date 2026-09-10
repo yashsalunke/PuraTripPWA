@@ -1,9 +1,10 @@
 import React from 'react';
 import { AppBar, Toolbar, Typography, IconButton, Menu, MenuItem, Box, Tooltip, Stack } from '@mui/material';
-import { ArrowBack as ArrowBackIcon, Share as ShareIcon, MoreVert as MoreVertIcon, Edit as EditIcon, Logout as LeaveIcon, Delete as DeleteIcon, BarChart as AnalyticsIcon } from '@mui/icons-material';
+import { ArrowBack as ArrowBackIcon, Share as ShareIcon, MoreVert as MoreVertIcon, Edit as EditIcon, Logout as LeaveIcon, Delete as DeleteIcon, BarChart as AnalyticsIcon, Search as SearchIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../firebase/config';
 import NotificationCenter from './NotificationCenter';
+import SiteSearchDialog from './SiteSearchDialog';
 
 interface TripHeaderProps {
   tripName: string;
@@ -29,6 +30,7 @@ const TripHeader: React.FC<TripHeaderProps> = ({
   onOpenAnalytics,
 }) => {
   const navigate = useNavigate();
+  const [searchOpen, setSearchOpen] = React.useState(false);
 
   return (
     <>
@@ -59,6 +61,11 @@ const TripHeader: React.FC<TripHeaderProps> = ({
           </Box>
 
           <Stack direction="row" spacing={0.5} alignItems="center">
+            <Tooltip title="Search this trip">
+              <IconButton color="inherit" aria-label="Search this trip" onClick={() => setSearchOpen(true)} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
+                <SearchIcon />
+              </IconButton>
+            </Tooltip>
             <NotificationCenter tripIdFilter={tripId} />
             <Tooltip title="Share trip">
               <IconButton color="inherit" aria-label="Share trip" onClick={onShare} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
@@ -80,6 +87,8 @@ const TripHeader: React.FC<TripHeaderProps> = ({
           </Stack>
         </Toolbar>
       </AppBar>
+
+      <SiteSearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} tripIdFilter={tripId} />
 
       <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={onMenuClose}>
         <MenuItem onClick={onEditTripName}>

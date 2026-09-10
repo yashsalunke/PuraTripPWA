@@ -1,12 +1,10 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-/* eslint-disable @typescript-eslint/no-unused-vars */
 // src/components/NotificationService.tsx
 import React, { useEffect, useState } from 'react';
 import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';
 import { onAuthStateChanged } from 'firebase/auth';
 import { arrayUnion, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { toast } from 'react-toastify';
-import { auth, db, onMessageListener, requestNotificationPermission, syncNotificationToken } from '../firebase/config';
+import { auth, db, requestNotificationPermission, subscribeToForegroundMessages, syncNotificationToken } from '../firebase/config';
 
 const NotificationService: React.FC = () => {
   const [permissionOpen, setPermissionOpen] = useState(false);
@@ -14,7 +12,6 @@ const NotificationService: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    let unsubscribeMessage: (() => void) | undefined;
 
     const saveToken = async () => {
       const user = auth.currentUser;
@@ -49,15 +46,14 @@ const NotificationService: React.FC = () => {
     window.addEventListener('online', refreshToken);
     document.addEventListener('visibilitychange', refreshToken);
 
-    void onMessageListener().then((payload: any) => {
+    const unsubscribeMessage = subscribeToForegroundMessages((payload) => {
       if (active) toast.info(payload.data?.body || 'New trip activity', { toastId: `push-${payload.messageId || Date.now()}` });
     });
-    unsubscribeMessage = () => { active = false; };
 
     return () => {
       active = false;
       unsubscribeAuth();
-      unsubscribeMessage?.();
+      unsubscribeMessage();
       window.removeEventListener('focus', refreshToken);
       window.removeEventListener('online', refreshToken);
       document.removeEventListener('visibilitychange', refreshToken);

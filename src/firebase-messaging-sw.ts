@@ -4,7 +4,7 @@ import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: Array<unknown> };
 declare const firebase: {
   initializeApp: (config: Record<string, string>) => void;
-  messaging: () => { onBackgroundMessage: (listener: (payload: any) => void) => void };
+  messaging: () => { onBackgroundMessage: (listener: (payload: { data?: Record<string, string> }) => void) => void };
 };
 
 self.skipWaiting();
