@@ -1,13 +1,45 @@
 import { UploadManager } from '../services/UploadManager';
 import { auth, functionsBaseUrl } from '../firebase/config';
 
-type FileEntry = { url: string; filename: string };
+export type FileEntry = { url: string; filename: string; size?: number };
+export type DownloadResult = { failedEntries: FileEntry[]; downloadedBytes: number };
 export type DownloadProgress = {
   stage: 'downloading' | 'packing' | 'saving' | 'paused' | 'cancelled';
   done: number;
   total: number;
   percent: number;
+  bytesDone?: number;
+  bytesTotal?: number;
+  speedBytesPerSecond?: number;
+  remainingSeconds?: number;
+  currentFile?: string;
 };
+
+export type DownloadHistoryEntry = { id: string; startedAt: number; finishedAt?: number; status: 'completed' | 'failed' | 'cancelled'; total: number; bytesTotal?: number };
+const HISTORY_KEY = 'puratrip-download-history';
+const PENDING_QUEUE_KEY = 'puratrip-pending-downloads';
+const activeDownloadKeys = new Set<string>();
+export const getDownloadHistory = (): DownloadHistoryEntry[] => { try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); } catch { return []; } };
+export const recordDownloadHistory = (entry: DownloadHistoryEntry) => { try { localStorage.setItem(HISTORY_KEY, JSON.stringify([entry, ...getDownloadHistory()].slice(0, 50))); } catch { /* storage optional */ } };
+export const clearDownloadHistory = () => { try { localStorage.removeItem(HISTORY_KEY); } catch { /* storage optional */ } };
+export type PendingDownload = { id: string; createdAt: number; zipName: string; entries: FileEntry[] };
+export const getPendingDownloads = (): PendingDownload[] => { try { return JSON.parse(localStorage.getItem(PENDING_QUEUE_KEY) || '[]'); } catch { return []; } };
+const savePendingDownloads = (items: PendingDownload[]) => { try { localStorage.setItem(PENDING_QUEUE_KEY, JSON.stringify(items.slice(-10))); } catch { /* storage optional */ } };
+export const removePendingDownload = (id: string) => savePendingDownloads(getPendingDownloads().filter((item) => item.id !== id));
+export const registerDownloadBackgroundSync = async () => {
+  try {
+    const registration = await navigator.serviceWorker?.ready;
+    await (registration as ServiceWorkerRegistration & { sync?: { register: (tag: string) => Promise<void> } })?.sync?.register('puratrip-media-download');
+  } catch { /* Background Sync is optional and not available on every mobile browser. */ }
+};
+
+export const requestDownloadWakeLock = async () => {
+  try { return await (navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen'); } catch { return undefined; }
+};
+
+export async function queueDownloads<T>(jobs: Array<() => Promise<T>>, onChange?: (active: number, total: number) => void) {
+  const results: T[] = []; for (let i = 0; i < jobs.length; i++) { onChange?.(i, jobs.length); results.push(await jobs[i]()); } onChange?.(jobs.length, jobs.length); return results;
+}
 
 export interface DownloadControls {
   pause: () => void;
@@ -89,6 +121,9 @@ async function fetchWithConcurrency(entries: FileEntry[], concurrency = 4, onPro
   const results: Array<{ entry: FileEntry; data?: ArrayBuffer; error?: { message: string; status?: number; url?: string; isHtml?: boolean } }> = [];
   let index = 0;
   let done = 0;
+  const startedAt = Date.now();
+  let bytesDone = 0;
+  const bytesTotal = entries.reduce((sum, entry) => sum + (entry.size || 0), 0) || undefined;
 
   function getStorageInfo(storageUrl: string): { bucket: string; objectPath: string } | null {
     const storageMatch = storageUrl.match(/https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/([^/]+)\/o\/(.+)$/);
@@ -150,14 +185,30 @@ async function fetchWithConcurrency(entries: FileEntry[], concurrency = 4, onPro
     return { error: lastError };
   }
 
-  async function tryFetch(url: string, filename: string, retries = 2) {
+  async function tryFetch(url: string, filename: string, retries = 2, onBytes?: (bytes: number) => void) {
     let lastError: any = null;
     for (let attempt = 0; attempt <= retries; attempt++) {
       try {
         await controls?.waitUntilRunnable();
         const res = await fetch(url, { cache: 'no-store', signal: controls?.signal });
         if (!res.ok) throw { message: `HTTP ${res.status}`, status: res.status };
-        const buffer = await res.arrayBuffer();
+        let buffer: ArrayBuffer;
+        if (res.body) {
+          const reader = res.body.getReader();
+          const chunks: Uint8Array[] = [];
+          let length = 0;
+          while (true) {
+            const chunk = await reader.read();
+            if (chunk.done) break;
+            chunks.push(chunk.value);
+            length += chunk.value.byteLength;
+            onBytes?.(chunk.value.byteLength);
+          }
+          const merged = new Uint8Array(length);
+          let offset = 0;
+          chunks.forEach((chunk) => { merged.set(chunk, offset); offset += chunk.byteLength; });
+          buffer = merged.buffer;
+        } else buffer = await res.arrayBuffer();
         // quick sanity check: if content-type is html or the first bytes look like an HTML error page, treat as error
         const ct = res.headers.get('content-type') || '';
         const first = new TextDecoder().decode(buffer.slice(0, 256));
@@ -194,7 +245,14 @@ async function fetchWithConcurrency(entries: FileEntry[], concurrency = 4, onPro
       try {
         await controls?.waitUntilRunnable();
         if (controls?.isPaused()) emitDownloadProgress({ stage: 'paused', done, total: entries.length, percent: Math.round((done / entries.length) * 80) }, onProgress);
-        const r = await tryFetch(entry.url, entry.filename, 2);
+        let currentFileBytes = 0;
+        const r = await tryFetch(entry.url, entry.filename, 2, (chunkBytes) => {
+          currentFileBytes += chunkBytes;
+          const elapsed = Math.max(1, (Date.now() - startedAt) / 1000);
+          const inFlightBytes = bytesDone + currentFileBytes;
+          const speedBytesPerSecond = inFlightBytes / elapsed;
+          emitDownloadProgress({ stage: 'downloading', done, total: entries.length, percent: Math.round(((done + (entry.size ? currentFileBytes / entry.size : 0)) / entries.length) * 80), bytesDone: inFlightBytes, bytesTotal, speedBytesPerSecond, remainingSeconds: bytesTotal && speedBytesPerSecond ? Math.max(0, (bytesTotal - inFlightBytes) / speedBytesPerSecond) : undefined, currentFile: entry.filename }, onProgress);
+        });
         if ((r as any).buffer) {
           results[i] = { entry, data: (r as any).buffer };
         } else {
@@ -209,7 +267,10 @@ async function fetchWithConcurrency(entries: FileEntry[], concurrency = 4, onPro
         results[i] = { entry, error: { message: String(err || 'Unknown'), url: entry.url } };
       }
       done++;
-      emitDownloadProgress({ stage: 'downloading', done, total: entries.length, percent: Math.round((done / entries.length) * 80) }, onProgress);
+      bytesDone += results[i]?.data?.byteLength || 0;
+      const elapsed = Math.max(1, (Date.now() - startedAt) / 1000);
+      const speedBytesPerSecond = bytesDone / elapsed;
+      emitDownloadProgress({ stage: 'downloading', done, total: entries.length, percent: Math.round((done / entries.length) * 80), bytesDone, bytesTotal, speedBytesPerSecond, remainingSeconds: speedBytesPerSecond > 0 ? Math.max(0, ((bytesTotal || (bytesDone / Math.max(1, done)) * entries.length) - bytesDone) / speedBytesPerSecond) : undefined, currentFile: entry.filename }, onProgress);
     }
   }
 
@@ -219,8 +280,17 @@ async function fetchWithConcurrency(entries: FileEntry[], concurrency = 4, onPro
   return results;
 }
 
-export async function downloadAsZip(entries: FileEntry[], zipName = 'media.zip', onProgress?: (progress: DownloadProgress) => void, controls?: DownloadControls) {
-  if (!entries || entries.length === 0) return;
+export async function downloadAsZip(entries: FileEntry[], zipName = 'media.zip', onProgress?: (progress: DownloadProgress) => void, controls?: DownloadControls): Promise<DownloadResult | undefined> {
+  if (!entries || entries.length === 0) return undefined;
+  const downloadKey = entries.map((entry) => entry.url).sort().join('|');
+  if (activeDownloadKeys.has(downloadKey)) throw new Error('This media selection is already downloading.');
+  activeDownloadKeys.add(downloadKey);
+  const historyId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const pending: PendingDownload = { id: historyId, createdAt: Date.now(), zipName, entries };
+  savePendingDownloads([...getPendingDownloads(), pending]);
+  void registerDownloadBackgroundSync();
+  const startedAt = Date.now();
+  const wakeLock = await requestDownloadWakeLock();
   const uniqueEntries = uniquifyFilenames(entries);
 
   // dynamic import to avoid compile-time missing types and keep bundle small when not used
@@ -231,15 +301,18 @@ export async function downloadAsZip(entries: FileEntry[], zipName = 'media.zip',
 
   // Fetch all files (limited concurrency) and add to zip
   const mobileLike = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
-  const fetched = await fetchWithConcurrency(uniqueEntries, mobileLike ? 2 : 4, onProgress, controls);
+  let fetched;
+  try { fetched = await fetchWithConcurrency(uniqueEntries, mobileLike ? 2 : 4, onProgress, controls); } catch (error) { activeDownloadKeys.delete(downloadKey); removePendingDownload(historyId); recordDownloadHistory({ id: historyId, startedAt, finishedAt: Date.now(), status: controls?.signal.aborted ? 'cancelled' : 'failed', total: entries.length }); await wakeLock?.release(); throw error; }
 
   let failed = 0;
+  const failedEntries: FileEntry[] = [];
   fetched.forEach((r) => {
     if (r.data) {
       // use Uint8Array to ensure binary is preserved
       jszip.file(r.entry.filename, new Uint8Array(r.data));
     } else {
       failed++;
+      failedEntries.push(r.entry);
       const err = r.error;
       // Add helpful files to let the user retry or inspect why the fetch failed
       jszip.file(`${r.entry.filename}.error.txt`, `Failed to fetch ${r.entry.filename}: ${String((err && err.message) || err)}\nURL: ${r.entry.url}`);
@@ -280,6 +353,11 @@ export async function downloadAsZip(entries: FileEntry[], zipName = 'media.zip',
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(blobUrl), 20000);
+  recordDownloadHistory({ id: historyId, startedAt, finishedAt: Date.now(), status: 'completed', total: entries.length, bytesTotal: fetched.reduce((sum, item) => sum + (item.data?.byteLength || 0), 0) });
+  removePendingDownload(historyId);
+  await wakeLock?.release();
+  activeDownloadKeys.delete(downloadKey);
+  return { failedEntries, downloadedBytes: fetched.reduce((sum, item) => sum + (item.data?.byteLength || 0), 0) };
 }
 
 export async function shareAsFiles(entries: FileEntry[], title: string, onProgress?: (progress: DownloadProgress) => void, controls?: DownloadControls) {

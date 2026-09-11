@@ -515,7 +515,7 @@ const TripDetails: React.FC = () => {
     const selectedItems = await resolveSelectedMedia(selectedMedia);
     const entries = selectedItems.map(photo => {
       const filename = photo.name || (photo.type === 'video' ? `trip-video-${photo.id}.mp4` : `trip-photo-${photo.id}.jpg`);
-      return { url: photo.url || '', filename };
+      return { url: photo.url || '', filename, size: (photo as { size?: number }).size || 0 };
     }).filter((entry) => entry.url);
 
     if (entries.length === 0) {
@@ -562,8 +562,9 @@ const TripDetails: React.FC = () => {
         }
       } catch {}
 
-        await downloadAsZip(entries, `${trip?.name || 'trip-media'}.zip`, onProgress, controls);
+        const result = await downloadAsZip(entries, `${trip?.name || 'trip-media'}.zip`, onProgress, controls);
         onControls?.(null);
+        if (result?.failedEntries.length) return { failedMediaIds: selectedItems.filter((photo) => result.failedEntries.some((entry) => entry.url === photo.url)).map((photo) => photo.id) };
       }
       if (tripId && auth.currentUser) {
         await addDoc(collection(db, 'trips', tripId, 'mediaAuditLogs'), {

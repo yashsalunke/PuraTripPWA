@@ -21,7 +21,7 @@ interface MediaTabProps {
   onClearSelection: () => void;
   onSelectAll: (visibleIds?: string[]) => void;
   onPhotoSelect: (photoId: string) => void;
-  onBulkDownload: (selectedMedia?: Photo[], onProgress?: (progress: DownloadProgress) => void, onControls?: (controls: import('../utils/zipDownload').DownloadControls | null) => void) => Promise<void>;
+  onBulkDownload: (selectedMedia?: Photo[], onProgress?: (progress: DownloadProgress) => void, onControls?: (controls: import('../utils/zipDownload').DownloadControls | null) => void) => Promise<{ failedMediaIds?: string[] } | void>;
   onBulkDelete: (selectedMedia?: Photo[]) => void;
   onSort: (sortType: 'date' | 'size' | 'uploadedBy') => void;
   onGroup: (groupType: 'date' | 'uploadedBy') => void;
@@ -378,8 +378,18 @@ const MediaTab: React.FC<MediaTabProps> = ({
   const [downloadControls, setDownloadControls] = useState<import('../utils/zipDownload').DownloadControls | null>(null);
   const [downloadPaused, setDownloadPaused] = useState(false);
   const [downloadExpanded, setDownloadExpanded] = useState(false);
+  const [downloadHistory, setDownloadHistory] = useState<import('../utils/zipDownload').DownloadHistoryEntry[]>([]);
+  const [pendingDownloads, setPendingDownloads] = useState<import('../utils/zipDownload').PendingDownload[]>([]);
+  const [downloadHistoryOpen, setDownloadHistoryOpen] = useState(false);
+  const [downloadQueueOpen, setDownloadQueueOpen] = useState(false);
+  const [failedDownloadIds, setFailedDownloadIds] = useState<string[]>([]);
+  useEffect(() => { void import('../utils/zipDownload').then(({ getDownloadHistory, getPendingDownloads }) => { setDownloadHistory(getDownloadHistory()); setPendingDownloads(getPendingDownloads()); }); }, []);
   useEffect(() => {
     const handler = (event: MessageEvent<{ type?: string; action?: string }>) => {
+      if (event.data?.type === 'media-download-resume') {
+        void import('../utils/zipDownload').then(({ getPendingDownloads }) => setPendingDownloads(getPendingDownloads()));
+        return;
+      }
       if (event.data?.type !== 'media-download-control' || !downloadControls) return;
       if (event.data.action === 'pause') { downloadControls.pause(); setDownloadPaused(true); }
       if (event.data.action === 'resume') { downloadControls.resume(); setDownloadPaused(false); }
@@ -388,23 +398,39 @@ const MediaTab: React.FC<MediaTabProps> = ({
     navigator.serviceWorker?.addEventListener('message', handler);
     return () => navigator.serviceWorker?.removeEventListener('message', handler);
   }, [downloadControls]);
-  const startSelectedDownload = async () => {
+  const startSelectedDownload = async (mediaToDownload: Photo[] = selectedMediaForDownload) => {
     setDownloadError('');
     setDownloadExpanded(false);
+    const expectedBytes = mediaToDownload.reduce((total, media) => total + (media.size || 0), 0);
+    try {
+      const estimate = await navigator.storage?.estimate?.();
+      if (estimate?.quota && estimate.usage && expectedBytes > estimate.quota - estimate.usage) {
+        setDownloadError('Your device does not have enough free browser storage to prepare this download. Free space or download fewer files.');
+        return;
+      }
+    } catch { /* storage estimation is optional */ }
     const notifyDownloadStart = async () => {
       if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
         try { await Notification.requestPermission(); } catch { /* notification permission is optional */ }
       }
       const { emitDownloadProgress } = await import('../utils/zipDownload');
-      emitDownloadProgress({ stage: 'downloading', done: 0, total: selectedMediaForDownload.length, percent: 0 });
+      emitDownloadProgress({ stage: 'downloading', done: 0, total: mediaToDownload.length, percent: 0 });
     };
     void notifyDownloadStart();
-    setDownloadProgress({ stage: 'downloading', done: 0, total: selectedMediaForDownload.length, percent: 0 });
+    setDownloadProgress({ stage: 'downloading', done: 0, total: mediaToDownload.length, percent: 0 });
     try {
-      await onBulkDownload(selectedMediaForDownload, (progress) => { setDownloadProgress(progress); setDownloadPaused(progress.stage === 'paused'); }, setDownloadControls);
+      const result = await onBulkDownload(mediaToDownload, (progress) => { setDownloadProgress(progress); setDownloadPaused(progress.stage === 'paused'); }, setDownloadControls);
+      setFailedDownloadIds(result?.failedMediaIds || []);
+      if (result?.failedMediaIds?.length) {
+        setDownloadProgress(null);
+        setDownloadControls(null);
+        setDownloadError(`${result.failedMediaIds.length} file${result.failedMediaIds.length === 1 ? '' : 's'} could not be downloaded.`);
+        return;
+      }
       setDownloadDialogOpen(false);
       setDownloadProgress(null);
       setDownloadControls(null);
+      void import('../utils/zipDownload').then(({ getDownloadHistory }) => setDownloadHistory(getDownloadHistory()));
     } catch (error) {
       setDownloadProgress(null);
       setDownloadControls(null);
@@ -494,6 +520,12 @@ const MediaTab: React.FC<MediaTabProps> = ({
               Upload
             </Button>
           </label>
+
+          {!selectionMode && visibleMediaCount > 0 && (
+            <Button variant="outlined" startIcon={<DownloadIcon />} size="small" onClick={() => { setDownloadDialogOpen(true); void startSelectedDownload(photos.filter((photo) => getVisibleIds().includes(photo.id))); }}>
+              Download all visible
+            </Button>
+          )}
 
           {selectionMode && selectedPhotos.size > 0 && (
             <Button
@@ -1071,12 +1103,21 @@ const MediaTab: React.FC<MediaTabProps> = ({
               <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>{downloadProgress.percent}% · You can keep using PuraTrip.</Typography>
               {downloadExpanded && <Typography variant="caption" display="block" color="text.secondary">Detailed status: {downloadProgress.stage}.</Typography>}
               {downloadExpanded && <Typography variant="caption" display="block" color="text.secondary">{downloadProgress.done} of {downloadProgress.total} files processed · {downloadProgress.percent}% complete.</Typography>}
+              {downloadExpanded && downloadProgress.speedBytesPerSecond && <Typography variant="caption" display="block" color="text.secondary">Speed {(downloadProgress.speedBytesPerSecond / 1048576).toFixed(1)} MB/s{downloadProgress.remainingSeconds ? ` · About ${Math.ceil(downloadProgress.remainingSeconds)}s remaining` : ''}{downloadProgress.currentFile ? ` · ${downloadProgress.currentFile}` : ''}</Typography>}
+              {downloadExpanded && downloadProgress.bytesTotal && <Typography variant="caption" display="block" color="text.secondary">{formatBytes(downloadProgress.bytesDone || 0)} of {formatBytes(downloadProgress.bytesTotal)}</Typography>}
             </Box>
           ) : (
             <>
               <Typography>Download {selectedMediaForDownload.length} selected {selectedMediaForDownload.length === 1 ? 'item' : 'items'}{selectedDownloadSize > 0 ? ` (${formatBytes(selectedDownloadSize)})` : ''}.</Typography>
               {selectedMediaForDownload.length > 1 && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{mobileLike ? 'Your phone may offer Save to Files or another app first. ZIP download remains available when native sharing is unavailable.' : 'Multiple items are prepared as one ZIP.'}</Typography>}
               {downloadError && <Alert severity="error" sx={{ mt: 1.5 }}>{downloadError}</Alert>}
+              {failedDownloadIds.length > 0 && <Button size="small" sx={{ mt: 1 }} onClick={() => void onBulkDownload(selectedMediaForDownload.filter((item) => failedDownloadIds.includes(item.id)), setDownloadProgress, setDownloadControls)}>Retry {failedDownloadIds.length} failed file{failedDownloadIds.length === 1 ? '' : 's'}</Button>}
+              {downloadHistory.length > 0 && <Box sx={{ mt: 1.5 }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="center"><Button size="small" onClick={() => setDownloadHistoryOpen(true)}>Download history</Button><Button size="small" onClick={() => void import('../utils/zipDownload').then(({ clearDownloadHistory }) => { clearDownloadHistory(); setDownloadHistory([]); })}>Clear</Button></Stack>
+                {downloadHistory.slice(0, 3).map((item) => <Typography key={item.id} variant="caption" display="block" color="text.secondary">{item.status} · {item.total} files · {new Date(item.startedAt).toLocaleString()}</Typography>)}
+              </Box>}
+              {pendingDownloads.length > 0 && <Alert severity="info" sx={{ mt: 1.5 }} action={<Button size="small" onClick={() => { const pending = pendingDownloads[0]; const retryItems = photos.filter((photo) => pending.entries.some((entry) => entry.url === photo.url)); if (retryItems.length) { void import('../utils/zipDownload').then(({ removePendingDownload }) => removePendingDownload(pending.id)); setPendingDownloads((items) => items.slice(1)); setDownloadDialogOpen(true); void startSelectedDownload(retryItems); } }}>Resume</Button>}>{pendingDownloads.length} interrupted download{pendingDownloads.length === 1 ? '' : 's'} waiting · {pendingDownloads[0].entries.length} files in next job.</Alert>}
+              {pendingDownloads.length > 0 && <Button size="small" sx={{ mt: 0.5 }} onClick={() => setDownloadQueueOpen(true)}>Manage download queue</Button>}
             </>
           )}
         </DialogContent>
@@ -1088,6 +1129,22 @@ const MediaTab: React.FC<MediaTabProps> = ({
           {!downloadProgress && <Button onClick={() => setDownloadDialogOpen(false)}>Cancel</Button>}
           {!downloadProgress && <Button variant="contained" startIcon={<DownloadIcon />} disabled={selectedMediaForDownload.length === 0} onClick={() => void startSelectedDownload()}>{selectedMediaForDownload.length > 1 && mobileLike ? 'Share / Save' : selectedMediaForDownload.length > 1 ? 'Download ZIP' : 'Download'}</Button>}
         </DialogActions>
+      </Dialog>
+
+      <Dialog open={downloadHistoryOpen} onClose={() => setDownloadHistoryOpen(false)} fullWidth maxWidth="sm">
+        <DialogTitle>Download history</DialogTitle>
+        <DialogContent>
+          {downloadHistory.length === 0 ? <Typography color="text.secondary">No downloads yet.</Typography> : downloadHistory.map((item) => <Paper key={item.id} variant="outlined" sx={{ p: 1.25, mb: 1 }}><Typography sx={{ textTransform: 'capitalize', fontWeight: 600 }}>{item.status}</Typography><Typography variant="body2" color="text.secondary">{item.total} files{item.bytesTotal ? ` · ${formatBytes(item.bytesTotal)}` : ''} · {new Date(item.startedAt).toLocaleString()}</Typography></Paper>)}
+        </DialogContent>
+        <DialogActions><Button onClick={() => setDownloadHistoryOpen(false)}>Close</Button></DialogActions>
+      </Dialog>
+
+      <Dialog open={downloadQueueOpen} onClose={() => setDownloadQueueOpen(false)} fullWidth maxWidth="sm">
+        <DialogTitle>Download queue</DialogTitle>
+        <DialogContent>
+          {pendingDownloads.length === 0 ? <Typography color="text.secondary">No pending downloads.</Typography> : pendingDownloads.map((pending) => <Paper key={pending.id} variant="outlined" sx={{ p: 1.25, mb: 1 }}><Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}><Box><Typography fontWeight={600}>{pending.entries.length} files</Typography><Typography variant="caption" color="text.secondary">Queued {new Date(pending.createdAt).toLocaleString()}</Typography></Box><Stack direction="row"><Button size="small" onClick={() => { const retryItems = photos.filter((photo) => pending.entries.some((entry) => entry.url === photo.url)); if (retryItems.length) { void import('../utils/zipDownload').then(({ removePendingDownload }) => removePendingDownload(pending.id)); setPendingDownloads((items) => items.filter((item) => item.id !== pending.id)); setDownloadQueueOpen(false); void startSelectedDownload(retryItems); } }}>Resume</Button><IconButton size="small" aria-label="Remove queued download" onClick={() => { void import('../utils/zipDownload').then(({ removePendingDownload }) => removePendingDownload(pending.id)); setPendingDownloads((items) => items.filter((item) => item.id !== pending.id)); }}><DeleteIcon /></IconButton></Stack></Stack></Paper>)}
+        </DialogContent>
+        <DialogActions><Button onClick={() => setDownloadQueueOpen(false)}>Close</Button></DialogActions>
       </Dialog>
 
       <Dialog
