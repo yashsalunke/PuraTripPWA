@@ -25,8 +25,8 @@ import { calculateBalances, calculateSettlementSuggestions } from '../utils/trip
 import { createNotification, type NotificationType } from '../utils/notificationManager';
 import { formatUserNameEmail } from '../utils/userDisplay';
 import { findUserByPhoneNumber, looksLikePhoneNumber } from '../utils/profile';
-import { changeTransactionWithActivity } from '../utils/transactionActivity';
-import type { TransactionActivity } from '../utils/transactionActivity';
+import { changeTransactionWithActivity, changeTripNameWithActivity } from '../utils/transactionActivity';
+import type { TripActivity } from '../utils/transactionActivity';
 import type { DownloadableMedia, TripDocumentRecord as TripDocument, TripExpense as Expense, TripMedia as Photo, TripPayment as Payment, TripUser as User, TripWorkspace as Trip } from '../features/trip/tripWorkspaceTypes';
 import TripSectionNavigation, { TRIP_SECTIONS } from '../components/trip/TripSectionNavigation';
 
@@ -60,7 +60,7 @@ const TripDetails: React.FC = () => {
   const [loadingMoreMedia, setLoadingMoreMedia] = useState(false);
   const [documents, setDocuments] = useState<TripDocument[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
-  const [transactionHistory, setTransactionHistory] = useState<{ tripId: string; activities: TransactionActivity[] } | null>(null);
+  const [transactionHistory, setTransactionHistory] = useState<{ tripId: string; activities: TripActivity[] } | null>(null);
   const transactionActivities = transactionHistory && transactionHistory.tripId === tripId ? transactionHistory.activities : [];
   const [users, setUsers] = useState<Record<string, User>>({});
   const [tabValue, setTabValue] = useState(0);
@@ -145,22 +145,21 @@ const TripDetails: React.FC = () => {
     return acc;
   }, {} as Record<string, User>) : {};
 
-  /**
-   * Helper function to notify all users in a trip except the current user
-   */
+  /** Create per-recipient notification records; rename events can include the actor. */
   const notifyTrip = async (
     otherUsers: string[],
     type: NotificationType,
     title: string,
     message: string,
-    relatedData?: Record<string, string>
+    relatedData?: Record<string, string>,
+    includeCurrentUser = false,
   ) => {
     const currentUserEmail = auth.currentUser?.email;
     if (!tripId || !currentUserEmail) return;
 
-    // Notify all trip users except current user
+    // Most actions exclude the actor; selected group-wide events include everyone.
     for (const userEmail of otherUsers) {
-      if (userEmail !== currentUserEmail) {
+      if (includeCurrentUser || userEmail !== currentUserEmail) {
         try {
           await createNotification(userEmail, tripId, type, title, message, relatedData);
         } catch (err) {
@@ -321,7 +320,7 @@ const TripDetails: React.FC = () => {
         activities: snapshot.docs.map((entry) => ({
           ...entry.data({ serverTimestamps: 'estimate' }),
           id: entry.id,
-        } as TransactionActivity)),
+        } as TripActivity)),
       }),
       (error) => {
         console.error('Failed to load transaction history:', error);
@@ -742,19 +741,20 @@ const TripDetails: React.FC = () => {
     if (!tripId || !trip) return;
 
     try {
-      const oldName = trip.name;
-      const recipients = trip.users ? [...trip.users] : [];
-      await updateDoc(doc(db, 'trips', tripId), {
-        name: newTripName.trim()
-      });
+      const actor = auth.currentUser?.email;
+      if (!actor) throw new Error('Sign in again to rename this trip.');
+      const result = await changeTripNameWithActivity(db, tripId, actor, newTripName);
 
-      // Notify other users about trip name change
-      await notifyTrip(
-        recipients,
-        'trip_name_changed',
-        'Trip Name Changed',
-        `Trip name changed from "${oldName}" to "${newTripName.trim()}"`
-      );
+      if (result.changed) {
+        await notifyTrip(
+          result.users,
+          'trip_name_changed',
+          'Trip Name Changed',
+          `${getUserLabel(actor)} changed the trip name from "${result.beforeName}" to "${result.afterName}"`,
+          undefined,
+          true,
+        );
+      }
 
       setEditTripNameOpen(false);
       setNewTripName('');

@@ -22,16 +22,24 @@ export interface PaymentSnapshot {
 
 interface ActivityBase {
   id: string;
-  transactionId: string;
   action: 'updated' | 'deleted';
   actor: string;
   timestamp?: TimestampLike;
 }
 
-export type TransactionActivity = ActivityBase & (
+export type TransactionActivity = ActivityBase & { transactionId: string } & (
   | { transactionType: 'expense'; before: ExpenseSnapshot; after: ExpenseSnapshot | null }
   | { transactionType: 'payment'; before: PaymentSnapshot; after: PaymentSnapshot | null }
 );
+
+export type TripNameActivity = ActivityBase & {
+  activityType: 'trip_name_changed';
+  action: 'updated';
+  beforeName: string;
+  afterName: string;
+};
+
+export type TripActivity = TransactionActivity | TripNameActivity;
 
 type TransactionChange = {
   transactionId: string;
@@ -95,5 +103,44 @@ export const changeTransactionWithActivity = async (
       after: change.after,
       timestamp: serverTimestamp(),
     });
+  });
+};
+
+/** Rename a trip and preserve the exact before/after names in Timeline atomically. */
+export const changeTripNameWithActivity = async (
+  db: Firestore,
+  tripId: string,
+  actor: string,
+  requestedName: string,
+) => {
+  if (!actor) throw new Error('Sign in again to rename this trip.');
+
+  const nextName = requestedName.trim();
+  if (!nextName) throw new Error('Trip name cannot be empty.');
+
+  const tripRef = doc(db, 'trips', tripId);
+  const activityRef = doc(collection(db, 'trips', tripId, 'transactionActivity'));
+
+  return runTransaction(db, async (transaction) => {
+    const current = await transaction.get(tripRef);
+    if (!current.exists()) throw new Error('This trip no longer exists.');
+
+    const trip = current.data();
+    const beforeName = String(trip.name || '').trim();
+    if (beforeName === nextName) {
+      return { changed: false, beforeName, afterName: nextName, users: [...(trip.users || [])] as string[] };
+    }
+
+    transaction.update(tripRef, { name: nextName });
+    transaction.set(activityRef, {
+      activityType: 'trip_name_changed',
+      action: 'updated',
+      actor,
+      beforeName,
+      afterName: nextName,
+      timestamp: serverTimestamp(),
+    });
+
+    return { changed: true, beforeName, afterName: nextName, users: [...(trip.users || [])] as string[] };
   });
 };

@@ -9,8 +9,9 @@ import {
   ExpandMore as ExpandMoreIcon,
   EditOutlined as EditIcon,
   DeleteOutline as DeleteIcon,
+  DriveFileRenameOutline as RenameIcon,
 } from '@mui/icons-material';
-import type { TimestampLike, TransactionActivity } from '../utils/transactionActivity';
+import type { TimestampLike, TripActivity } from '../utils/transactionActivity';
 import { describeTransactionActivity } from '../utils/transactionActivityDisplay';
 
 interface TimelineItem {
@@ -34,7 +35,7 @@ interface TimelineChild {
 interface TripTimelineTabProps {
   expenses: Array<{ id: string; description: string; amount: number; paidBy: string; timestamp?: TimestampLike }>;
   payments: Array<{ id: string; fromUser: string; toUser: string; amount: number; timestamp?: TimestampLike }>;
-  activities: TransactionActivity[];
+  activities: TripActivity[];
   photos: Array<{ id: string; name?: string; uploadedBy: string; uploadedAt?: TimestampLike; type?: string }>;
   documents: Array<{ id: string; name?: string; uploadedBy?: string | null; uploadedAt?: TimestampLike }>;
   getUserName: (email: string) => string;
@@ -140,13 +141,26 @@ const TripTimelineTab: React.FC<TripTimelineTabProps> = ({ expenses, payments, a
       icon: <PaymentIcon />,
       color: 'success.main' as const,
     })),
-    ...activities.map((activity) => ({
-      id: `transaction-activity-${activity.id}`,
-      ...describeTransactionActivity(activity, getUserName),
-      date: activity.timestamp,
-      icon: activity.action === 'deleted' ? <DeleteIcon /> : <EditIcon />,
-      color: activity.action === 'deleted' ? 'error.main' as const : 'primary.main' as const,
-    })),
+    ...activities.map((activity) => {
+      if ('activityType' in activity) {
+        return {
+          id: `trip-name-activity-${activity.id}`,
+          title: `${getUserName(activity.actor)} renamed the trip`,
+          subtitle: `“${activity.beforeName}” → “${activity.afterName}”`,
+          date: activity.timestamp,
+          icon: <RenameIcon />,
+          color: 'secondary.main' as const,
+        };
+      }
+
+      return {
+        id: `transaction-activity-${activity.id}`,
+        ...describeTransactionActivity(activity, getUserName),
+        date: activity.timestamp,
+        icon: activity.action === 'deleted' ? <DeleteIcon /> : <EditIcon />,
+        color: activity.action === 'deleted' ? 'error.main' as const : 'primary.main' as const,
+      };
+    }),
     ...groupedMedia,
     ...groupedDocuments,
   ].sort((a, b) => toDate(b.date).getTime() - toDate(a.date).getTime());

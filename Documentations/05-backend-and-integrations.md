@@ -19,16 +19,11 @@ All functions are defined in `functions/index.js`.
 | Function | Trigger | Purpose |
 | --- | --- | --- |
 | `emailNotificationCreated` | Firestore create on `notifications/{notificationId}` | Sends an email for an in-app notification when SMTP is configured |
-| `sendAdminBroadcastEmail` | Callable HTTPS | Admin-only formatted release-note broadcast; test mode targets admins and normal mode targets all users |
+| `pushNotificationCreated` | Firestore create on `notifications/{notificationId}` | Sends the matching push independently for every persisted email/in-app notification |
+| `sendAdminBroadcastEmail` | Callable HTTPS | Admin-only release email plus matching push; test mode targets admins and normal mode targets all users |
 | `updateTripTotals` | Firestore write on expenses | Recomputes trip `totalAmount` and `expenseCount` |
-| `notifyExpenseAdded` | Firestore create on expenses | Sends push notification to involved users |
-| `notifyExpenseUpdated` | Firestore update on expenses | Sends push notification when amount/description changes |
 | `notifyPhotoAdded` | Firestore create on photos | Increments `photoCount` and sends push notification |
 | `updatePhotoCountOnDelete` | Firestore delete on photos | Decrements `photoCount` safely |
-| `notifyTripNameChanged` | Firestore update on trip | Push notification for trip rename |
-| `notifyUserAddedToTrip` | Firestore update on trip | Push notification when members are added |
-| `notifyPaymentMade` | Firestore create on payments | Push notification for debt settlement |
-| `notifyTripPlanChanged` | Firestore update on trip | Push notification for planner updates |
 | `sendItineraryReminders` | Scheduled every five minutes | Sends due itinerary reminders to the owner or trip group |
 | `detectDecisionConflict` | Firestore update on decisions | Preserves the earlier version when a stale edit is synchronized |
 | `detectEmergencyPackConflict` | Firestore update on emergency pack | Preserves the earlier version when a stale edit is synchronized |

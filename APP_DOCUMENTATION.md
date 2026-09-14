@@ -286,7 +286,7 @@ VITE_GOOGLE_API_KEY
 
 Chat messages are stored in `trips/{tripId}/messages`. Poll messages support single or multiple selection. Poll options render as clear toggle controls so users can see selected state.
 
-Timeline combines finance, payment, media, and document activity into one chronological view. Multiple media or document uploads by the same user are grouped into expandable count rows.
+Timeline combines finance, payment, trip-name, media, and document activity into one chronological view. Trip renames retain the actor and old/new names. Multiple media or document uploads by the same user are grouped into expandable count rows.
 
 The Trip Dashboard summarizes upcoming itinerary activities, outstanding settlements, open and confirmed decisions, checklist progress, emergency-pack readiness, recent transaction activity, spending highlights, members, media, documents, expenses, and payments. Every operational card links to its full trip section. Account-wide Search is available in the main navigation bar.
 
@@ -373,16 +373,11 @@ functions/index.js
 Functions:
 
 - `emailNotificationCreated`
+- `pushNotificationCreated`
 - `sendAdminBroadcastEmail`
 - `updateTripTotals`
-- `notifyExpenseAdded`
-- `notifyExpenseUpdated`
 - `notifyPhotoAdded`
 - `updatePhotoCountOnDelete`
-- `notifyTripNameChanged`
-- `notifyUserAddedToTrip`
-- `notifyPaymentMade`
-- `notifyTripPlanChanged`
 - `sendItineraryReminders`
 - `detectDecisionConflict`
 - `detectEmergencyPackConflict`

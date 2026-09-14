@@ -143,6 +143,9 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
   const totalOwes = owes.reduce((sum, item) => sum + item.amount, 0);
 
   const computeSimplifiedSettlements = (balances: Record<string, number>, trips: Trip[]) => {
+    const wholeRupeeBalances = Object.fromEntries(
+      Object.entries(balances).map(([email, balance]) => [email, Math.round(balance)])
+    );
     // Build adjacency map: users who have shared at least one trip
     const adjacency: Record<string, Set<string>> = {};
     trips.forEach(t => {
@@ -154,13 +157,13 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
       });
     });
 
-    const creditors = Object.entries(balances)
-      .filter(([, b]) => b > 0.01)
+    const creditors = Object.entries(wholeRupeeBalances)
+      .filter(([, b]) => b >= 1)
       .map(([email, b]) => ({ email, amount: b }))
       .sort((a, b) => b.amount - a.amount);
 
-    const debtors = Object.entries(balances)
-      .filter(([, b]) => b < -0.01)
+    const debtors = Object.entries(wholeRupeeBalances)
+      .filter(([, b]) => b <= -1)
       .map(([email, b]) => ({ email, amount: Math.abs(b) }))
       .sort((a, b) => b.amount - a.amount);
 
@@ -172,12 +175,12 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
       progress = false;
       loopGuard++;
       for (const debtor of debtors) {
-        if (debtor.amount <= 0.01) continue;
+        if (debtor.amount < 1) continue;
         // find a creditor that shares a trip with this debtor
         let foundIdx = -1;
         for (let k = 0; k < creditors.length; k++) {
           const cred = creditors[k];
-          if (cred.amount > 0.01 && adjacency[debtor.email] && adjacency[debtor.email].has(cred.email)) {
+          if (cred.amount >= 1 && adjacency[debtor.email] && adjacency[debtor.email].has(cred.email)) {
             foundIdx = k;
             break;
           }
@@ -185,8 +188,8 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
         if (foundIdx === -1) continue;
         const creditor = creditors[foundIdx];
         const amt = Math.min(debtor.amount, creditor.amount);
-        if (amt > 0.01) {
-          suggestions.push({ from: debtor.email, to: creditor.email, amount: Math.round(amt * 100) / 100 });
+        if (amt >= 1) {
+          suggestions.push({ from: debtor.email, to: creditor.email, amount: Math.round(amt) });
           debtor.amount -= amt;
           creditor.amount -= amt;
           progress = true;
@@ -211,8 +214,12 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
   });
 
   // Build lists from maps for easy rendering
-  const simplifiedPayList = Object.entries(simplifiedPayMap).map(([email, amount]) => ({ email, amount }));
-  const simplifiedReceiveList = Object.entries(simplifiedReceiveMap).map(([email, amount]) => ({ email, amount }));
+  const simplifiedPayList = Object.entries(simplifiedPayMap)
+    .map(([email, amount]) => ({ email, amount: Math.round(amount) }))
+    .filter(({ amount }) => amount >= 1);
+  const simplifiedReceiveList = Object.entries(simplifiedReceiveMap)
+    .map(([email, amount]) => ({ email, amount: Math.round(amount) }))
+    .filter(({ amount }) => amount >= 1);
 
   // If no simplified settlements exist, compute proportional per-creditor share
   const userBalance = aggregatedBalances[userEmail] || 0;
@@ -223,8 +230,8 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
     if (totalCreditors > 0.01) {
       proportionalOweList = creditors.map(c => ({
         email: c.email,
-        amount: Math.round((c.amount / totalCreditors) * Math.abs(userBalance) * 100) / 100
-      })).filter(item => item.amount > 0.01);
+        amount: Math.round((c.amount / totalCreditors) * Math.abs(userBalance))
+      })).filter(item => item.amount >= 1);
     }
   }
 

@@ -619,11 +619,6 @@ function uniqueEmails(emails) {
   return Array.from(new Set((emails || []).filter(Boolean)));
 }
 
-function formatRupeeAmount(amount) {
-  const value = Number(amount);
-  return `₹${Number.isFinite(value) ? Math.round(value).toLocaleString('en-IN') : '0'}`;
-}
-
 async function getUserLabel(email) {
   if (!email) {
     return 'Someone';
@@ -646,14 +641,6 @@ async function getUserLabel(email) {
   }
 
   return email;
-}
-
-async function getUserLabels(emails) {
-  const labels = {};
-  await Promise.all(uniqueEmails(emails).map(async (email) => {
-    labels[email] = await getUserLabel(email);
-  }));
-  return labels;
 }
 
 // Send an email whenever an in-app notification document is created
@@ -688,17 +675,21 @@ exports.emailNotificationCreated = functions
     }
   });
 
-// Send media batch pushes independently from email delivery.
-exports.pushMediaNotificationCreated = functions.firestore
+// Every persisted app/email notification gets the same push delivery path.
+// Keeping this independent from the email trigger means SMTP failures cannot block FCM.
+exports.pushNotificationCreated = functions.firestore
   .document('notifications/{notificationId}')
   .onCreate(async (snap) => {
     const notification = snap.data() || {};
-    if (notification.type !== 'media_uploaded' || !notification.userEmail) return;
+    if (!notification.userEmail) {
+      console.warn('Skipping notification push because userEmail is missing.');
+      return;
+    }
 
     await sendNotificationToUsers(
       [notification.userEmail],
-      notification.title || 'Media Batch Uploaded',
-      notification.message || 'New media was added to a trip.',
+      notification.title || 'PuraTrip notification',
+      notification.message || '',
       {
         tripId: notification.tripId,
         type: notification.type,
@@ -773,6 +764,12 @@ exports.sendAdminBroadcastEmail = functions
     const failures = results.filter((result) => !result.sent).map((result) => ({ email: result.email, error: result.error }));
     const failed = failures.length;
 
+    // Broadcast updates also reach users by push, independently of SMTP results.
+    await sendNotificationToUsers(emails, subject, plainBody.slice(0, 300), {
+      type: 'admin_broadcast',
+      url: '/',
+    });
+
     await writeOperationalEvent({ source: 'function', severity: failed > 0 ? 'warning' : 'info', eventType: 'broadcast_delivery_result', message: `${sent} broadcast email(s) sent; ${failed} failed`, email: callerEmail, metadata: { sent, failed, total: emails.length, testMode } });
 
     await admin.firestore().collection('adminBroadcasts').add({
@@ -822,70 +819,6 @@ exports.updateTripTotals = functions.firestore
     await tripRef.update({
       totalAmount,
       expenseCount
-    });
-  });
-
-// Send notification when expense is added
-exports.notifyExpenseAdded = functions.firestore
-  .document('trips/{tripId}/expenses/{expenseId}')
-  .onCreate(async (snap, context) => {
-    const tripId = context.params.tripId;
-    const expenseData = snap.data();
-
-    // Get trip details
-    const tripDoc = await admin.firestore().doc(`trips/${tripId}`).get();
-    const tripData = tripDoc.data();
-
-    if (!tripData) {
-      return;
-    }
-
-    // Notify only users involved in this expense: payer and split participants.
-    const involvedUsers = uniqueEmails([expenseData.paidBy, ...(expenseData.splitWith || [])]);
-    const notifyUsers = involvedUsers.filter(email => email !== expenseData.paidBy);
-
-    const labels = await getUserLabels(involvedUsers);
-    const title = 'New Expense Added';
-    const body = `${labels[expenseData.paidBy] || expenseData.paidBy} added a ${formatRupeeAmount(expenseData.amount)} expense: ${expenseData.description}`;
-
-    await sendNotificationToUsers(notifyUsers, title, body, {
-      type: 'expense_added',
-      tripId: tripId,
-      expenseId: snap.id
-    });
-  });
-
-// Send notification when expense is updated
-exports.notifyExpenseUpdated = functions.firestore
-  .document('trips/{tripId}/expenses/{expenseId}')
-  .onUpdate(async (change, context) => {
-    const tripId = context.params.tripId;
-    const newData = change.after.data();
-    const oldData = change.before.data();
-
-    // Only notify if amount or description changed
-    if (newData.amount === oldData.amount && newData.description === oldData.description) {
-      return;
-    }
-
-    // Get trip details
-    const tripDoc = await admin.firestore().doc(`trips/${tripId}`).get();
-    const tripData = tripDoc.data();
-
-    if (!tripData) return;
-
-    // Notify only users involved in this expense: payer and split participants.
-    const involvedUsers = uniqueEmails([newData.paidBy, ...(newData.splitWith || [])]);
-    const notifyUsers = involvedUsers.filter(email => email !== newData.paidBy);
-
-    const labels = await getUserLabels(involvedUsers);
-    const title = 'Expense Updated';
-    const body = `${labels[newData.paidBy] || newData.paidBy} updated expense: ${newData.description} (${formatRupeeAmount(newData.amount)})`;
-
-    await sendNotificationToUsers(notifyUsers, title, body, {
-      type: 'expense_updated',
-      tripId: tripId,
-      expenseId: change.after.id
     });
   });
 
@@ -946,118 +879,6 @@ exports.updatePhotoCountOnDelete = functions.firestore
     }
   });
 
-// Send notification when trip name is changed
-exports.notifyTripNameChanged = functions.firestore
-  .document('trips/{tripId}')
-  .onUpdate(async (change, context) => {
-    const tripId = context.params.tripId;
-    const newData = change.after.data();
-    const oldData = change.before.data();
-
-    // Only notify if name changed
-    if (newData.name === oldData.name) return;
-
-    const notifyUsers = newData.users;
-
-    const title = 'Trip Name Changed';
-    const body = `Trip "${oldData.name}" is now called "${newData.name}"`;
-
-    await sendNotificationToUsers(notifyUsers, title, body, {
-      type: 'trip_name_changed',
-      tripId: tripId
-    });
-  });
-
-// Send notification when user is added to trip
-exports.notifyUserAddedToTrip = functions.firestore
-  .document('trips/{tripId}')
-  .onUpdate(async (change, context) => {
-    const tripId = context.params.tripId;
-    const newData = change.after.data();
-    const oldData = change.before.data();
-
-    // Check if users array changed
-    const oldUsers = oldData.users || [];
-    const newUsers = newData.users || [];
-
-    if (oldUsers.length >= newUsers.length) return; // Only notify on additions
-
-    // Find newly added users
-    const addedUsers = newUsers.filter(email => !oldUsers.includes(email));
-
-    if (addedUsers.length === 0) return;
-
-    // Notify existing users about new member
-    const existingUsers = oldUsers;
-    const labels = await getUserLabels(addedUsers);
-    const addedUserLabels = addedUsers.map(email => labels[email] || email).join(', ');
-    const title = 'New Member Joined';
-    const body = `${addedUserLabels} joined ${newData.name}`;
-
-    await sendNotificationToUsers(existingUsers, title, body, {
-      type: 'user_joined',
-      tripId: tripId,
-      addedUsers: JSON.stringify(addedUsers)
-    });
-
-    // Notify new users that they were added
-    const addedTitle = 'Added to Trip';
-    const addedBody = `You were added to trip "${newData.name}"`;
-
-    await sendNotificationToUsers(addedUsers, addedTitle, addedBody, {
-      type: 'added_to_trip',
-      tripId: tripId
-    });
-  });
-
-// Send notification when payment is made (debt settled)
-exports.notifyPaymentMade = functions.firestore
-  .document('trips/{tripId}/payments/{paymentId}')
-  .onCreate(async (snap, context) => {
-    const tripId = context.params.tripId;
-    const paymentData = snap.data();
-
-    // Get trip details
-    const tripDoc = await admin.firestore().doc(`trips/${tripId}`).get();
-    const tripData = tripDoc.data();
-
-    if (!tripData) return;
-
-    // Notify only users involved in this payment.
-    const notifyUsers = uniqueEmails([paymentData.fromUser, paymentData.toUser]);
-    const labels = await getUserLabels(notifyUsers);
-    const title = 'Debt Settled';
-    const body = `${labels[paymentData.fromUser] || paymentData.fromUser} paid ${labels[paymentData.toUser] || paymentData.toUser} ${formatRupeeAmount(paymentData.amount)}`;
-
-    await sendNotificationToUsers(notifyUsers, title, body, {
-      type: 'debt_settled',
-      tripId: tripId,
-      paymentId: snap.id,
-      amount: paymentData.amount.toString()
-    });
-  });
-
-// Send notification when trip plan is updated
-exports.notifyTripPlanChanged = functions.firestore
-  .document('trips/{tripId}')
-  .onUpdate(async (change, context) => {
-    const tripId = context.params.tripId;
-    const newData = change.after.data();
-    const oldData = change.before.data();
-
-    // Only notify if planner content changed
-    if (newData.planner === oldData.planner) return;
-
-    const notifyUsers = newData.users;
-    const title = 'Trip Plan Updated';
-    const body = `The plan for ${newData.name} has been updated`;
-
-    await sendNotificationToUsers(notifyUsers, title, body, {
-      type: 'trip_plan_changed',
-      tripId: tripId
-    });
-  });
-
 // Deliver scheduled itinerary reminders. Each due item is cleared after dispatch
 // so later scheduler runs do not send it again.
 exports.sendItineraryReminders = onSchedule({
@@ -1097,13 +918,6 @@ exports.sendItineraryReminders = onSchedule({
       const recipients = item.owner && members.includes(item.owner) ? [item.owner] : members;
       const title = `Upcoming: ${String(item.title || 'Trip activity').slice(0, 90)}`;
       const body = `${trip.name || 'Your trip'} · ${item.date || ''} at ${item.startTime || ''}${item.location ? ` · ${item.location}` : ''}`;
-
-      await sendNotificationToUsers(recipients, title, body, {
-        type: 'itinerary_reminder',
-        tripId: tripRef.id,
-        itineraryId: itemDoc.id,
-        url: `/trip/${tripRef.id}?section=itinerary`,
-      });
 
       const notificationBatch = admin.firestore().batch();
       recipients.forEach((userEmail) => {
