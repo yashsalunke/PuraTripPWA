@@ -1,11 +1,11 @@
 // src/components/ProtectedRoute.tsx
 import React, { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { Box, Typography } from '@mui/material';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import { ensureUserProfileDocument } from '../utils/profile';
 import PrivacyConsent from './PrivacyConsent';
+import PageLoadingSkeleton from './PageLoadingSkeleton';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -44,19 +44,7 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
   };
 
   if (loading) {
-    return (
-      <Box
-        sx={{
-          height: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          bgcolor: 'background.default'
-        }}
-      >
-        <Typography>Loading...</Typography>
-      </Box>
-    );
+    return <PageLoadingSkeleton />;
   }
 
   if (!user) {
@@ -65,19 +53,7 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
 
   // Show loading while checking consent status
   if (hasConsented === null) {
-    return (
-      <Box
-        sx={{
-          height: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          bgcolor: 'background.default'
-        }}
-      >
-        <Typography>Loading...</Typography>
-      </Box>
-    );
+    return <PageLoadingSkeleton />;
   }
 
   if (hasConsented === false) {

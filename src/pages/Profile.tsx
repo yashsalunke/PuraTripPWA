@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Avatar,
   Box,
   Button,
@@ -8,13 +11,13 @@ import {
   CardContent,
   CircularProgress,
   Container,
-  Divider,
   Stack,
   TextField,
   Typography,
   FormControlLabel,
   Switch,
 } from '@mui/material';
+import PageLoadingSkeleton from '../components/PageLoadingSkeleton';
 import {
   ArrowBack as ArrowBackIcon,
   CheckCircle as CheckCircleIcon,
@@ -22,6 +25,9 @@ import {
   Logout as LogoutIcon,
   PhoneIphone as PhoneIcon,
   AccountBalance as AccountBalanceIcon,
+  ExpandMore as ExpandMoreIcon,
+  NotificationsActive as NotificationsIcon,
+  Security as SecurityIcon,
   Save as SaveIcon,
 } from '@mui/icons-material';
 import { PhoneAuthProvider, RecaptchaVerifier, onAuthStateChanged, signOut, updatePhoneNumber, updateProfile, type User } from 'firebase/auth';
@@ -51,6 +57,7 @@ const Profile: React.FC = () => {
   const [accountNumber, setAccountNumber] = useState('');
   const [ifscCode, setIfscCode] = useState('');
   const [notificationPreferences, setNotificationPreferences] = useState({ chat: true, expenses: true, payments: true, media: true, planner: true });
+  const [autoPaymentReminders, setAutoPaymentReminders] = useState(true);
   const [accountActionBusy, setAccountActionBusy] = useState(false);
   const [photoURL, setPhotoURL] = useState('');
   const [otp, setOtp] = useState('');
@@ -79,6 +86,7 @@ const Profile: React.FC = () => {
       setAccountNumber(String(data.accountNumber || ''));
       setIfscCode(String(data.ifscCode || ''));
       setNotificationPreferences({ chat: data.notificationPreferences?.chat !== false, expenses: data.notificationPreferences?.expenses !== false, payments: data.notificationPreferences?.payments !== false, media: data.notificationPreferences?.media !== false, planner: data.notificationPreferences?.planner !== false });
+      setAutoPaymentReminders(data.autoPaymentReminders !== false);
       setPhotoURL(data.photoURL || currentUser.photoURL || '');
 
       setLoading(false);
@@ -250,6 +258,7 @@ const Profile: React.FC = () => {
         accountNumber: accountNumber.trim(),
         ifscCode: ifscCode.trim().toUpperCase(),
         notificationPreferences,
+        autoPaymentReminders,
         updatedAt: serverTimestamp(),
       }, { merge: true });
       setMessage('Profile saved.');
@@ -324,9 +333,7 @@ const Profile: React.FC = () => {
 
   if (loading) {
     return (
-      <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
-        <CircularProgress />
-      </Box>
+      <PageLoadingSkeleton />
     );
   }
 
@@ -347,137 +354,44 @@ const Profile: React.FC = () => {
               Profile
             </Typography>
 
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3} alignItems={{ xs: 'flex-start', sm: 'center' }} sx={{ mb: 3 }}>
-              <Avatar src={photoURL} sx={{ width: 96, height: 96, bgcolor: 'secondary.main', fontSize: 36 }}>
-                {(name || user?.email || 'U')[0].toUpperCase()}
-              </Avatar>
-              <Stack spacing={1}>
-                <Button component="label" variant="outlined" startIcon={<CloudUploadIcon />} disabled={saving}>
-                  Upload Photo
-                  <input hidden accept="image/*" type="file" onChange={handlePhotoChange} />
-                </Button>
-                <Typography variant="body2" color="text.secondary">
-                  JPG, PNG, or WebP works best.
-                </Typography>
-              </Stack>
-            </Stack>
-
-            <Stack spacing={2.5}>
+            <Stack spacing={1.5}>
               {error && <Alert severity="error">{error}</Alert>}
               {message && <Alert severity="success">{message}</Alert>}
 
-              <TextField
-                label="Name"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                fullWidth
-                required
-              />
-              <TextField label="Email" value={user?.email || ''} fullWidth disabled />
-
-              <Divider />
-
-              <Box>
-                <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <PhoneIcon color="primary" />
-                  Verified Mobile Number
-                </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                  Mobile numbers must be verified by OTP before they can be used to find and add trip members.
-                </Typography>
-
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-                  <TextField
-                    label="Mobile number"
-                    value={mobileNumber}
-                    onChange={(event) => {
-                      setMobileNumber(event.target.value);
-                      setVerificationId('');
-                      setOtp('');
-                    }}
-                    fullWidth
-                    inputProps={{ inputMode: 'tel' }}
-                    helperText={verifiedMobileNumber ? `Linked: ${verifiedMobileNumber}` : 'Example: +919876543210'}
-                  />
-                  <Button variant="outlined" onClick={handleSendCode} disabled={sendingCode || saving} sx={{ minWidth: 132, height: 56 }}>
-                    {sendingCode ? <CircularProgress size={20} /> : 'Send OTP'}
-                  </Button>
-                </Stack>
-              </Box>
-
-              <Divider />
-
-              <Box>
-                <Typography variant="h6" sx={{ mb: 0.5 }}>Notification preferences</Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Choose which trip activity appears in your in-app, push, and email notifications.</Typography>
-                <Stack direction={{ xs: 'column', sm: 'row' }} flexWrap="wrap">
-                  {(['chat', 'expenses', 'payments', 'media', 'planner'] as const).map((key) => <FormControlLabel key={key} control={<Switch checked={notificationPreferences[key]} onChange={(event) => setNotificationPreferences((current) => ({ ...current, [key]: event.target.checked }))} />} label={key[0].toUpperCase() + key.slice(1)} />)}
-                </Stack>
-              </Box>
-
-              {verificationId && (
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-                  <TextField
-                    label="Verification code"
-                    value={otp}
-                    onChange={(event) => setOtp(event.target.value)}
-                    fullWidth
-                    inputProps={{ inputMode: 'numeric' }}
-                  />
-                  <Button variant="contained" onClick={handleVerifyCode} disabled={verifyingCode} sx={{ minWidth: 132, height: 56 }}>
-                    {verifyingCode ? <CircularProgress size={20} color="inherit" /> : 'Verify'}
-                  </Button>
-                </Stack>
-              )}
-
-              {verifiedMobileNumber && (
-                <Alert icon={<CheckCircleIcon fontSize="inherit" />} severity="success">
-                  Your mobile number is verified and linked.
-                </Alert>
-              )}
-
-              <Divider />
-
-              <Box>
-                <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <AccountBalanceIcon color="primary" /> Settlement Payment Details
-                </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                  Add the details trip members can use when paying you. These are shared with people in your trips.
-                </Typography>
-                <Stack spacing={1.5}>
-                  <TextField label="UPI ID" value={upiId} onChange={(event) => setUpiId(event.target.value)} placeholder="name@upi" fullWidth />
-                  <TextField label="Account holder name" value={accountHolderName} onChange={(event) => setAccountHolderName(event.target.value)} fullWidth />
-                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-                    <TextField label="Bank name" value={bankName} onChange={(event) => setBankName(event.target.value)} fullWidth />
-                    <TextField label="IFSC code" value={ifscCode} onChange={(event) => setIfscCode(event.target.value.toUpperCase())} fullWidth />
+              <Accordion defaultExpanded disableGutters>
+                <AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="h6">Personal details</Typography></AccordionSummary>
+                <AccordionDetails>
+                  <Stack spacing={2.5}>
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3} alignItems={{ xs: 'flex-start', sm: 'center' }}>
+                      <Avatar src={photoURL} sx={{ width: 96, height: 96, bgcolor: 'secondary.main', fontSize: 36 }}>{(name || user?.email || 'U')[0].toUpperCase()}</Avatar>
+                      <Stack spacing={1}><Button component="label" variant="outlined" startIcon={<CloudUploadIcon />} disabled={saving}>Upload Photo<input hidden accept="image/*" type="file" onChange={handlePhotoChange} /></Button><Typography variant="body2" color="text.secondary">JPG, PNG, or WebP works best.</Typography></Stack>
+                    </Stack>
+                    <TextField label="Name" value={name} onChange={(event) => setName(event.target.value)} fullWidth required />
+                    <TextField label="Email" value={user?.email || ''} fullWidth disabled />
+                    <Box><Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><PhoneIcon color="primary" />Verified mobile number</Typography><Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Verify by OTP so trip members can find and add you by mobile number.</Typography><Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}><TextField label="Mobile number" value={mobileNumber} onChange={(event) => { setMobileNumber(event.target.value); setVerificationId(''); setOtp(''); }} fullWidth inputProps={{ inputMode: 'tel' }} helperText={verifiedMobileNumber ? `Linked: ${verifiedMobileNumber}` : 'Example: +919876543210'} /><Button variant="outlined" onClick={handleSendCode} disabled={sendingCode || saving} sx={{ minWidth: 132, height: 56 }}>{sendingCode ? <CircularProgress size={20} /> : 'Send OTP'}</Button></Stack></Box>
+                    {verificationId && <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}><TextField label="Verification code" value={otp} onChange={(event) => setOtp(event.target.value)} fullWidth inputProps={{ inputMode: 'numeric' }} /><Button variant="contained" onClick={handleVerifyCode} disabled={verifyingCode} sx={{ minWidth: 132, height: 56 }}>{verifyingCode ? <CircularProgress size={20} color="inherit" /> : 'Verify'}</Button></Stack>}
+                    {verifiedMobileNumber && <Alert icon={<CheckCircleIcon fontSize="inherit" />} severity="success">Your mobile number is verified and linked.</Alert>}
                   </Stack>
-                  <TextField label="Account number" value={accountNumber} onChange={(event) => setAccountNumber(event.target.value)} fullWidth inputProps={{ inputMode: 'numeric' }} />
-                </Stack>
-              </Box>
+                </AccordionDetails>
+              </Accordion>
 
-              <Button variant="contained" size="large" startIcon={<SaveIcon />} onClick={handleSaveProfile} disabled={saving}>
-                {saving ? 'Saving...' : 'Save Profile'}
-              </Button>
+              <Accordion disableGutters>
+                <AccordionSummary expandIcon={<ExpandMoreIcon />}><Stack direction="row" alignItems="center" gap={1}><NotificationsIcon color="primary" /><Typography variant="h6">Notifications</Typography></Stack></AccordionSummary>
+                <AccordionDetails><Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Choose which trip activity appears in your in-app, push, and email notifications.</Typography><Stack direction={{ xs: 'column', sm: 'row' }} flexWrap="wrap">{(['chat', 'expenses', 'payments', 'media', 'planner'] as const).map((key) => <FormControlLabel key={key} control={<Switch checked={notificationPreferences[key]} onChange={(event) => setNotificationPreferences((current) => ({ ...current, [key]: event.target.checked }))} />} label={key[0].toUpperCase() + key.slice(1)} />)}</Stack><FormControlLabel control={<Switch checked={autoPaymentReminders} onChange={(event) => setAutoPaymentReminders(event.target.checked)} />} label="Automatic payment reminders" /><Typography variant="caption" display="block" color="text.secondary">When enabled, PuraTrip can send up to three reminders for an unpaid settlement.</Typography></AccordionDetails>
+              </Accordion>
 
-              <Divider />
+              <Accordion disableGutters>
+                <AccordionSummary expandIcon={<ExpandMoreIcon />}><Stack direction="row" alignItems="center" gap={1}><AccountBalanceIcon color="primary" /><Typography variant="h6">Settlement payment details</Typography></Stack></AccordionSummary>
+                <AccordionDetails><Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>These details are shared with people in your trips when they need to pay you.</Typography><Stack spacing={1.5}><TextField label="UPI ID" value={upiId} onChange={(event) => setUpiId(event.target.value)} placeholder="name@upi" fullWidth /><TextField label="Account holder name" value={accountHolderName} onChange={(event) => setAccountHolderName(event.target.value)} fullWidth /><Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}><TextField label="Bank name" value={bankName} onChange={(event) => setBankName(event.target.value)} fullWidth /><TextField label="IFSC code" value={ifscCode} onChange={(event) => setIfscCode(event.target.value.toUpperCase())} fullWidth /></Stack><TextField label="Account number" value={accountNumber} onChange={(event) => setAccountNumber(event.target.value)} fullWidth inputProps={{ inputMode: 'numeric' }} /></Stack></AccordionDetails>
+              </Accordion>
 
-              <Box>
-                <Typography variant="h6" sx={{ mb: 0.5 }}>
-                  Account Actions
-                </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                  Sign out from this device when you are done using PuraTrip.
-                </Typography>
-                <Button variant="outlined" color="error" startIcon={<LogoutIcon />} onClick={handleSignOut}>
-                  Sign Out
-                </Button>
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 1.5 }}>
-                  <Button variant="outlined" onClick={() => void handleExportData()} disabled={accountActionBusy}>Export My Data</Button>
-                  <Button variant="outlined" onClick={() => void handleRevokeSessions()} disabled={accountActionBusy}>Revoke Other Sessions</Button>
-                  <Button variant="text" color="error" onClick={() => void handleDeleteAccount()} disabled={accountActionBusy}>Delete Account</Button>
-                </Stack>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>Device management currently shows this browser session; revoking sessions signs out other active sessions.</Typography>
+              <Accordion disableGutters>
+                <AccordionSummary expandIcon={<ExpandMoreIcon />}><Stack direction="row" alignItems="center" gap={1}><SecurityIcon color="primary" /><Typography variant="h6">Account and privacy</Typography></Stack></AccordionSummary>
+                <AccordionDetails><Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Manage your data and active sessions.</Typography><Button variant="outlined" color="error" startIcon={<LogoutIcon />} onClick={handleSignOut}>Sign Out</Button><Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 1.5 }}><Button variant="outlined" onClick={() => void handleExportData()} disabled={accountActionBusy}>Export My Data</Button><Button variant="outlined" onClick={() => void handleRevokeSessions()} disabled={accountActionBusy}>Revoke Other Sessions</Button><Button variant="text" color="error" onClick={() => void handleDeleteAccount()} disabled={accountActionBusy}>Delete Account</Button></Stack><Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>Revoking sessions signs out other active sessions.</Typography></AccordionDetails>
+              </Accordion>
+
+              <Box sx={{ position: 'sticky', bottom: 0, zIndex: 2, bgcolor: 'background.paper', borderTop: 1, borderColor: 'divider', mx: { xs: -3, md: -4 }, mb: { xs: -3, md: -4 }, px: { xs: 3, md: 4 }, py: 1.5, pb: 'calc(12px + env(safe-area-inset-bottom, 0px))' }}>
+                <Button variant="contained" size="large" fullWidth startIcon={<SaveIcon />} onClick={handleSaveProfile} disabled={saving}>{saving ? 'Saving...' : 'Save Profile'}</Button>
               </Box>
             </Stack>
           </CardContent>

@@ -48,7 +48,7 @@ import {
   BarChart as AnalyticsIcon,
 } from '@mui/icons-material';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { collection, doc, getDocs, limit, orderBy, query, Timestamp, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, getDocs, limit, orderBy, query, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
@@ -232,6 +232,11 @@ const Admin: React.FC = () => {
   const [broadcastSending, setBroadcastSending] = useState(false);
   const [broadcastMessage, setBroadcastMessage] = useState('');
   const [broadcastError, setBroadcastError] = useState('');
+  const [announcementOpen, setAnnouncementOpen] = useState(false);
+  const [announcementTitle, setAnnouncementTitle] = useState('');
+  const [announcementBody, setAnnouncementBody] = useState('');
+  const [announcementSending, setAnnouncementSending] = useState(false);
+  const [announcementMessage, setAnnouncementMessage] = useState('');
   const [mediaThumbnailRebuildRunning, setMediaThumbnailRebuildRunning] = useState(false);
   const [mediaThumbnailQueue, setMediaThumbnailQueue] = useState<MediaThumbnailQueueItem[]>([]);
   const [mediaThumbnailRebuildMessage, setMediaThumbnailRebuildMessage] = useState('');
@@ -386,6 +391,35 @@ const Admin: React.FC = () => {
     } finally {
       setBroadcastSending(false);
     }
+  };
+
+  const handleCreateAnnouncement = async (adminTest = false) => {
+    const title = announcementTitle.trim();
+    const body = announcementBody.trim();
+    if (!title || !body) { setAnnouncementMessage('Title and message are required.'); return; }
+    setAnnouncementSending(true); setAnnouncementMessage('');
+    try {
+      const announcementRef = await addDoc(collection(db, 'announcements'), {
+        title, body, publishedAt: Timestamp.now(), createdAt: Timestamp.now(), createdBy: user?.email || '', audience: adminTest ? 'admins' : 'all',
+      });
+      if (!adminTest) {
+        const logs = await getDocs(collection(db, 'announcementLogs'));
+        for (const log of logs.docs) await deleteDoc(log.ref);
+      }
+      const recipientRows = adminTest ? (await getDocs(collection(db, 'admin'))).docs.map((row) => row.data()) : users;
+      const emails = Array.from(new Set(recipientRows.map((row) => String(row.email || '').trim().toLowerCase()).filter(Boolean)));
+      for (let start = 0; start < emails.length; start += 400) {
+        const batch = writeBatch(db);
+        emails.slice(start, start + 400).forEach((email) => batch.set(doc(collection(db, 'notifications')), {
+          userEmail: email, tripId: '', type: 'announcement', title, message: body, read: false,
+          announcementId: announcementRef.id, createdAt: Timestamp.now(),
+        }));
+        await batch.commit();
+      }
+      setAnnouncementMessage(`${adminTest ? 'Admin test sent to' : 'Published and notified'} ${emails.length} user(s).`);
+      setAnnouncementTitle(''); setAnnouncementBody('');
+    } catch (err) { setAnnouncementMessage((err as Error).message || 'Could not publish announcement.'); }
+    finally { setAnnouncementSending(false); }
   };
 
   const scanMediaThumbnailQueue = async () => {
@@ -626,6 +660,9 @@ const Admin: React.FC = () => {
             </Typography>
           </Box>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ width: { xs: '100%', md: 'auto' } }}>
+            <Button variant="contained" color="secondary" startIcon={<SendIcon />} onClick={() => setAnnouncementOpen(true)}>
+              New announcement
+            </Button>
             <Button variant="contained" startIcon={<SendIcon />} onClick={() => setBroadcastOpen(true)}>
               Broadcast latest release notes
             </Button>
@@ -964,6 +1001,19 @@ const Admin: React.FC = () => {
             {broadcastSending ? 'Sending...' : broadcastTestMode ? 'Send Test' : 'Broadcast to all users'}
           </Button>
         </DialogActions>
+      </Dialog>
+
+      <Dialog open={announcementOpen} onClose={() => !announcementSending && setAnnouncementOpen(false)} fullWidth maxWidth="sm">
+        <DialogTitle>Publish announcement</DialogTitle>
+        <DialogContent dividers>
+          <Stack spacing={2}>
+            {announcementMessage && <Alert severity={announcementMessage.startsWith('Published') ? 'success' : 'error'}>{announcementMessage}</Alert>}
+            <TextField label="Title" value={announcementTitle} onChange={(event) => setAnnouncementTitle(event.target.value)} fullWidth />
+            <TextField label="Announcement" value={announcementBody} onChange={(event) => setAnnouncementBody(event.target.value)} fullWidth multiline minRows={7} helperText="Line breaks are preserved in the in-app announcement." />
+            <Typography variant="caption" color="text.secondary">Publishing replaces the active announcement, clears previous announcement logs, and sends in-app, email, and push notifications.</Typography>
+          </Stack>
+        </DialogContent>
+        <DialogActions><Button onClick={() => setAnnouncementOpen(false)} disabled={announcementSending}>Close</Button><Button variant="outlined" onClick={() => void handleCreateAnnouncement(true)} disabled={announcementSending}>Send admin test</Button><Button variant="contained" onClick={() => void handleCreateAnnouncement()} disabled={announcementSending}>{announcementSending ? 'Publishing...' : 'Publish'}</Button></DialogActions>
       </Dialog>
 
       <Dialog open={Boolean(selectedUser)} onClose={() => setSelectedUser(null)} fullWidth maxWidth="lg">

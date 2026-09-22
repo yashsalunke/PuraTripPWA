@@ -1,5 +1,6 @@
 import React from 'react';
-import { Dialog, DialogTitle, DialogContent, DialogActions, Button, TextField } from '@mui/material';
+import { Button, TextField } from '@mui/material';
+import ResponsiveFormDialog from './ResponsiveFormDialog';
 
 interface EditTripNameDialogProps {
   open: boolean;
@@ -19,9 +20,13 @@ const EditTripNameDialog: React.FC<EditTripNameDialogProps> = ({
   onSave,
 }) => {
   return (
-    <Dialog open={open} onClose={onClose}>
-      <DialogTitle>Edit Trip Name</DialogTitle>
-      <DialogContent>
+    <ResponsiveFormDialog
+      open={open}
+      onClose={onClose}
+      title="Edit trip name"
+      maxWidth="xs"
+      actions={<><Button onClick={onClose}>Cancel</Button><Button variant="contained" onClick={onSave} disabled={!newTripName.trim()}>Save</Button></>}
+    >
         <TextField
           autoFocus
           margin="dense"
@@ -32,18 +37,13 @@ const EditTripNameDialog: React.FC<EditTripNameDialogProps> = ({
           onChange={(e) => setNewTripName(e.target.value)}
           error={!!editTripNameError}
           helperText={editTripNameError}
-          onKeyPress={(e) => {
+          onKeyDown={(e) => {
             if (e.key === 'Enter') {
               onSave();
             }
           }}
         />
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button onClick={onSave} disabled={!newTripName.trim()}>Save</Button>
-      </DialogActions>
-    </Dialog>
+    </ResponsiveFormDialog>
   );
 };
 

@@ -94,7 +94,7 @@ const PwaInstallPrompt: React.FC = () => {
   if (!mode) return null;
 
   return (
-    <Box sx={{ position: 'fixed', left: 12, right: 12, bottom: 12, zIndex: 1700 }}>
+    <Box sx={{ position: 'fixed', left: 12, right: 12, bottom: 'var(--app-fixed-bottom)', zIndex: 1700 }}>
       <Alert
         severity="info"
         variant="filled"

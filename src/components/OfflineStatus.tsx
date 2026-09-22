@@ -17,7 +17,7 @@ const OfflineStatus: React.FC = () => {
   if (online) return null;
 
   return (
-    <Box sx={{ position: 'fixed', left: 12, right: 12, bottom: 12, zIndex: 1600 }}>
+    <Box sx={{ position: 'fixed', left: 12, right: 12, bottom: 'var(--app-fixed-bottom)', zIndex: 1600 }}>
       <Alert severity="warning" variant="filled">
         Offline mode. Cached trip data remains available and changes will sync when connected.
       </Alert>

@@ -1,13 +1,23 @@
 ﻿export const CURRENT_RELEASE = {
-  id: '2026-09-10-simplified-trip-navigation',
+  id: '2026-09-22-payment-reminders',
   title: "What's New",
-  subtitle: 'Make group choices and keep essential trip details ready offline',
+  subtitle: 'Stay on top of shared trip payments with timely reminders',
   highlights: [
-    'Move around trips faster with six clear main sections.',
-    'Find related planning, files, updates, and trip information together.',
-    'Search the current trip beside its notification bell, or all joined trips from the main navigation.',
+    'Send a reminder directly from an unpaid settlement.',
+    'Receive automatic reminders while a balance remains unpaid.',
+    'Turn automatic payment reminders on or off from your Profile settings.',
   ],
   sections: [
+    {
+      title: 'Payment Reminders',
+      items: [
+        'Send a reminder directly from an unpaid settlement.',
+        'Automatic reminders begin after one day and repeat every few days, with a limit to avoid repeated messages.',
+        'Reminders stop when the balance is settled.',
+        'Turn automatic payment reminders on or off from your Profile settings.',
+        'Open the related trip directly from the reminder notification.',
+      ],
+    },
     {
       title: 'Simpler Trip Navigation',
       items: [

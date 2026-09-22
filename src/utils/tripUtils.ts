@@ -58,6 +58,44 @@ export const calculateBalances = (expenses: Expense[], payments: Payment[], trip
   return balances;
 };
 
+/** Build display-ready whole-rupee shares while keeping equal/percentage totals exact. */
+export const calculateExpenseShares = (expense: Expense, trip: Trip): Array<{ email: string; amount: number; percentage?: number }> => {
+  const participants = (expense.splitWith?.length ? expense.splitWith : trip.users)
+    .filter((email, index, users) => email && users.indexOf(email) === index);
+  if (participants.length === 0) return [];
+
+  if (expense.splitMode === 'amount' && expense.splitValues) {
+    return participants.map((email) => ({ email, amount: Math.round(Number(expense.splitValues?.[email] || 0)) }));
+  }
+
+  const total = Math.round(Number(expense.amount) || 0);
+  const exactShares = participants.map((email) => expense.splitMode === 'percentage' && expense.splitValues
+    ? total * Number(expense.splitValues[email] || 0) / 100
+    : total / participants.length);
+  const roundedShares = exactShares.map((share) => Math.floor(Math.max(0, share)));
+  let remainder = total - roundedShares.reduce((sum, share) => sum + share, 0);
+  const priority = exactShares
+    .map((share, index) => ({ index, fraction: share - Math.floor(share) }))
+    .sort((first, second) => second.fraction - first.fraction || first.index - second.index);
+
+  for (let index = 0; remainder > 0 && priority.length > 0; index += 1, remainder -= 1) {
+    roundedShares[priority[index % priority.length].index] += 1;
+  }
+  for (let index = priority.length - 1; remainder < 0 && priority.length > 0; index = index > 0 ? index - 1 : priority.length - 1) {
+    const shareIndex = priority[index].index;
+    if (roundedShares[shareIndex] > 0) {
+      roundedShares[shareIndex] -= 1;
+      remainder += 1;
+    }
+  }
+
+  return participants.map((email, index) => ({
+    email,
+    amount: roundedShares[index],
+    ...(expense.splitMode === 'percentage' ? { percentage: Number(expense.splitValues?.[email] || 0) } : {}),
+  }));
+};
+
 export const calculateSettlementSuggestions = (expenses: Expense[], payments: Payment[], trip: Trip): Array<{ from: string; to: string; amount: number }> => {
   const exactBalances = calculateBalances(expenses, payments, trip);
   const balances = Object.fromEntries(Object.entries(exactBalances).map(([email, balance]) => [email, Math.round(balance)]));

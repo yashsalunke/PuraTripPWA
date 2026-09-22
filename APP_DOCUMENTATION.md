@@ -92,9 +92,14 @@ Dashboard behavior:
 - Trips without usable created-date data sort last.
 - The dashboard waits for trip data, profile data, and settled-trip filtering before rendering the trip list.
 - Users can pin trips to the top of their own dashboard.
+- Trip cards prioritize the trip name, member count, and the signed-in user's balance once, without repeating the same amount in a second status panel.
+- Pin, unpin, settle, and reopen actions are available from each card's overflow menu, with visible success or failure feedback. The rest of the card opens the trip and remains keyboard accessible.
 - Trips that are settled for the current user and have no finance activity involving that user for 30 days move to the collapsed Older Settled Trips section.
 - Manual settled/reopen markers are stored per user under `users/{uid}.settledTrips`.
 - New expenses/payments involving that user make the trip appear as a current trip again.
+- Signed-in Home uses a fixed, safe-area-aware Create trip floating action button. Support, Privacy Policy, and Terms of Service remain available from the global Help & legal footer on signed-out and signed-in routes; these routes are outside `ProtectedRoute`.
+- Home also provides an Add expense FAB. It first asks for a trip from the signed-in user's member trips, then opens the existing expense form scoped to that trip; participant choices come from that trip only. Saving an expense opens the trip's Finances section.
+- Each dashboard trip row also shows a compact snapshot of total spend, expense count, and media count.
 
 Trip creation writes a new document to `trips` with:
 
@@ -123,19 +128,37 @@ Main sections:
 - Updates: Chat, Timeline
 - Trip Info: People, Locations, Emergency Pack
 
-Mobile uses a compact horizontal selector. Desktop shows six main Material UI tabs. Merged sections expose a second compact row for their tools. Existing section URL slugs remain available for direct links.
+Mobile uses a compact horizontal selector. Desktop shows six main Material UI tabs. Both screen sizes use the same canonical order and labels: Dashboard, Finances, Plan, Files, Updates, and Trip Info. Merged sections expose a second compact row for their tools. On mobile, the active section header is shown at the upper-left of the selector; visible left/right arrow controls indicate additional off-screen sections and scroll the row when tapped. The selected group and child tool automatically scroll into view, scroll edges remain discoverable, and the selector compacts after scrolling. Existing section URL slugs remain available for direct links.
+
+The small-screen trip header keeps Back, Search, Notifications, and Trip actions visible. Share and Analytics remain directly visible on larger screens and move into Trip actions on phones. Header, navigation, download, upload, install, offline, selection, and finance progress controls use shared safe-area offsets for notched devices and installed-PWA display modes.
+
+On phones and small tablets, each task-heavy section provides a fixed contextual action: Add Expense in Finances, plus Upload Media, Add Activity, Write Message, or Upload Document in their matching sections. Add Payment is placed contextually in the expanded How to Settle Up and Payment History sections instead of floating. Duplicate header and empty-state actions are hidden at these sizes while remaining available on desktop. Floating actions sit above safe-area and bottom UI, disappear during conflicting dialogs or selection workflows, respect folder permissions, and each section reserves enough bottom space to keep its final item visible.
 
 Search is available beside the notification bell in the trip navigation and is scoped to the current trip there. The main app navigation retains account-wide search across every joined trip. Both use the signed-in user's member-trip cache, then load searchable content on demand. Results cover trips, planner, finances, media, documents, chat, itinerary, decisions, emergency-pack entries, and checklist items; selecting a result opens its matching trip section.
 
 ## 8. Finances
 
-Expenses support add, edit, delete, category, payer, and split participants.
+Expenses support add, edit, delete, category, payer, split participants, description/date/person/category filters, filtered totals, and whole-rupee validation.
 
-Payments support add, edit, delete, sender, receiver, amount, and method.
+Payments support add, edit, delete, sender, receiver, amount, and method. The action stays disabled until all fields are valid.
+
+On phones, Add Expense and Add Payment use a full-screen form layout with a sticky title and action footer. Expense entry is grouped into Details, Payer, and Split sections with participant Select all/Clear controls and visible split totals. Payment entry excludes the selected sender from recipient options, offers common payment-method suggestions with custom entry, and clearly identifies settlement-prefilled payments. Tablets and desktop retain centered dialogs.
+
+Current Balances hides zero-value rows. How to Settle Up displays compact suggestions for the whole group, highlights rows involving the signed-in user, and confirms payer, receiver, and amount before opening the payment form. Clicking an expense shows every participant's whole-rupee share for equal, percentage, and custom splits. Full finance data can be downloaded as CSV or PDF.
+
+The finance page follows a settlement-first hierarchy: the signed-in member's summary and Settle Up action appear first, followed by all group settlement suggestions, non-zero balances with the signed-in member first, and then payment and expense history. The all-settled state remains visible when no transfer is required.
+
+On large screens, settlements, balances, and payment history occupy the left half while expenses occupy the right half. Smaller screens preserve the single-column settlement-first order. Every finance section remains independently collapsible on all screen sizes; desktop sections start expanded while compact screens retain their focused defaults.
+
+Finance section headers show their counts and use distinct icons and accent borders for settlements, balances, payments, and expenses. CSV and PDF downloads are grouped under one Export menu aligned with the Trip Finances heading.
+
+Expense and payment history use compact three-column rows with the amount and overflow actions aligned at the top-right. Descriptions are limited to two lines, payer/method and date are secondary, rows involving the signed-in member use “You” and a subtle highlight, and keyboard activation still opens details. Expense details retain the complete per-person share breakdown.
+
+On compact screens, expense filters open from a count-aware Filter button into a bottom sheet with draft values, Clear all, and Apply actions. Applied filters appear as individually removable chips while the filtered count and total stay visible above results. Desktop keeps the filters inline.
 
 Validation rules:
 
-- Amount must be positive.
+- Amount must be a positive whole-rupee value.
 - Expense requires description, payer, and at least one split participant.
 - Payment sender and receiver cannot be the same.
 
@@ -289,6 +312,8 @@ Chat messages are stored in `trips/{tripId}/messages`. Poll messages support sin
 Timeline combines finance, payment, trip-name, media, and document activity into one chronological view. Trip renames retain the actor and old/new names. Multiple media or document uploads by the same user are grouped into expandable count rows.
 
 The Trip Dashboard summarizes upcoming itinerary activities, outstanding settlements, open and confirmed decisions, checklist progress, emergency-pack readiness, recent transaction activity, spending highlights, members, media, documents, expenses, and payments. Every operational card links to its full trip section. Account-wide Search is available in the main navigation bar.
+Its snapshot uses compact statistic tiles and its Planner, Locations, and Chat shortcuts are compact action rows; the trip name is left to the surrounding trip header to avoid repetition.
+On mobile, lower-priority snapshot statistics can be expanded when needed, and the dashboard provides an Add expense action that opens the existing expense dialog.
 
 Analytics at `/trip/:tripId/analytics` visualizes total expenses, each participant's contributions, owed amounts, and owes amounts.
 

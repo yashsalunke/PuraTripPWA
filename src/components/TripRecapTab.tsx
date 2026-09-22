@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Avatar, Box, Button, Card, CardContent, Chip, LinearProgress, Stack, Typography } from '@mui/material';
+import { Alert, Avatar, Box, Button, Card, CardContent, Chip, Collapse, LinearProgress, Stack, Typography } from '@mui/material';
 import {
   AutoAwesome as RecapIcon,
   AttachMoney as MoneyIcon,
@@ -14,6 +14,7 @@ import {
   People as PeopleIcon,
   PhotoLibrary as MediaIcon,
   Timeline as TimelineIcon,
+  Add as AddIcon,
 } from '@mui/icons-material';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase/config';
@@ -44,18 +45,20 @@ interface TripRecapTabProps {
   settlements?: Array<{ amount: number }>;
   activities?: Array<{ id: string }>;
   onNavigate?: (section: DashboardSection) => void;
+  onAddExpense?: () => void;
 }
 
 const currency = (amount: number) => `₹${Math.round(amount).toLocaleString('en-IN')}`;
 const emergencyCategories = ['contact', 'insurance', 'booking', 'address', 'document'];
 
-const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, photos, documents, getUserName, settlements = [], activities = [], onNavigate }) => {
+const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, photos, documents, getUserName, settlements = [], activities = [], onNavigate, onAddExpense }) => {
   const [itinerary, setItinerary] = useState<ItinerarySummary[]>([]);
   const [decisions, setDecisions] = useState<DecisionSummary[]>([]);
   const [checklist, setChecklist] = useState<ChecklistSummary[]>([]);
   const [emergencyItems, setEmergencyItems] = useState<EmergencySummary[]>([]);
   const [overviewError, setOverviewError] = useState('');
   const [clock, setClock] = useState(() => Date.now());
+  const [statsOpen, setStatsOpen] = useState(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 60_000);
@@ -123,17 +126,19 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
     <Box sx={{ mb: { xs: 2, md: 3 } }}>
       <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>Trip overview</Typography>
       <Typography variant="h5" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><RecapIcon color="primary" />Trip Dashboard</Typography>
+      {onAddExpense && <Button size="small" variant="contained" startIcon={<AddIcon />} onClick={onAddExpense} sx={{ display: { xs: 'none', sm: 'inline-flex' }, mt: 1 }}>Add expense</Button>}
     </Box>
 
     {overviewError && <Alert severity="warning" sx={{ mb: 2 }}>{overviewError}</Alert>}
 
     <Stack spacing={2.25}>
-      <Card><CardContent sx={{ p: { xs: 2.25, md: 3 } }}><Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" gap={1}><Box><Typography variant="h5" sx={{ wordBreak: 'break-word' }}>{trip.name}</Typography><Typography color="text.secondary" sx={{ mt: 0.5 }}>{trip.isActive === false ? 'Trip completed' : 'Trip is active'} · {expenses.length + payments.length + photos.length + activeDocuments.length + itinerary.length + checklist.length} shared items</Typography></Box><Chip color={trip.isActive === false ? 'default' : 'success'} label={trip.isActive === false ? 'Completed' : 'Active'} /></Stack><Stack direction="row" flexWrap="wrap" gap={1} sx={{ mt: 2 }}>{stats.map((stat) => <Chip key={stat.label} icon={stat.icon} label={`${stat.label}: ${stat.value}`} variant="outlined" clickable={Boolean(onNavigate)} onClick={() => openSection(stat.section)} />)}</Stack><Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2, mb: 0.75, fontWeight: 700 }}>Quick access</Typography><Stack direction="row" flexWrap="wrap" gap={1}>{quickLinks.map((item) => <Chip key={item.section} icon={item.icon} label={item.label} clickable onClick={() => openSection(item.section)} />)}</Stack></CardContent></Card>
-
+      <Typography variant="h6">Next up</Typography>
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 2fr) minmax(280px, 1fr)' }, gap: 2 }}>
         <Card variant="outlined"><CardContent><Stack direction="row" alignItems="center" gap={1}><Avatar sx={{ bgcolor: 'primary.main' }}><ItineraryIcon /></Avatar><Box><Typography variant="h6">Next activities</Typography><Typography variant="body2" color="text.secondary">Your upcoming trip schedule</Typography></Box></Stack><Stack spacing={1} sx={{ mt: 2 }}>{upcomingItinerary.length === 0 ? <Typography color="text.secondary">No upcoming activities. Add the next stop to your itinerary.</Typography> : upcomingItinerary.map((item) => <Box key={item.id} sx={{ p: 1.25, bgcolor: 'action.hover', borderRadius: 1.5 }}><Typography sx={{ fontWeight: 800 }}>{item.title || 'Trip activity'}</Typography><Typography variant="body2" color="text.secondary">{new Date(item.when).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{item.location ? ` · ${item.location}` : ''}</Typography></Box>)}</Stack>{sectionButton('itinerary', 'itinerary')}</CardContent></Card>
         <Card variant="outlined"><CardContent><Stack direction="row" alignItems="center" gap={1}><Avatar sx={{ bgcolor: 'secondary.main' }}><MoneyIcon /></Avatar><Box><Typography variant="h6">Settlements</Typography><Typography variant="body2" color="text.secondary">{settlements.length} payment{settlements.length === 1 ? '' : 's'} remaining</Typography></Box></Stack><Typography variant="h4" sx={{ mt: 2 }}>{currency(settlements.reduce((sum, item) => sum + Number(item.amount || 0), 0))}</Typography><Typography variant="body2" color="text.secondary">Total suggested settlement amount</Typography>{sectionButton('finances', 'finances')}</CardContent></Card>
       </Box>
+
+      <Card><CardContent sx={{ p: { xs: 2, md: 2.5 } }}><Stack direction="row" justifyContent="space-between" gap={1} alignItems="center"><Typography variant="h6">Trip overview</Typography><Chip size="small" color={trip.isActive === false ? 'default' : 'success'} label={trip.isActive === false ? 'Completed' : 'Active'} /></Stack><Box role="button" tabIndex={0} onClick={() => setStatsOpen((open) => !open)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setStatsOpen((open) => !open); } }} sx={{ display: { xs: 'flex', sm: 'none' }, mt: 1.25, color: 'primary.main', cursor: 'pointer', fontWeight: 700, fontSize: '0.8rem' }}>{statsOpen ? 'Hide trip statistics' : 'Show trip statistics'}</Box><Collapse in={statsOpen || true} sx={{ display: { xs: statsOpen ? 'block' : 'none', sm: 'block' } }}><Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(5, minmax(0, 1fr))' }, gap: 1, mt: 1.5 }}>{stats.map((stat) => <Box key={stat.label} sx={{ p: 1, borderRadius: 1.5, bgcolor: 'action.hover', cursor: onNavigate ? 'pointer' : 'default' }} onClick={() => openSection(stat.section)}><Box sx={{ color: 'primary.main', display: 'flex' }}>{stat.icon}</Box><Typography variant="subtitle1" sx={{ fontWeight: 800, mt: 0.25 }}>{stat.value}</Typography><Typography variant="caption" color="text.secondary">{stat.label}</Typography></Box>)}</Box></Collapse><Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2, mb: 0.75, fontWeight: 700 }}>Quick access</Typography><Stack direction={{ xs: 'column', sm: 'row' }} spacing={0.75} sx={{ flexWrap: 'wrap' }}>{quickLinks.map((item) => <Button key={item.section} variant="outlined" size="small" startIcon={item.icon} onClick={() => openSection(item.section)} sx={{ justifyContent: { xs: 'flex-start', sm: 'center' }, alignSelf: { xs: 'stretch', sm: 'flex-start' }, width: { xs: '100%', sm: 'auto' }, px: 1.25 }}>{item.label}<Box component="span" sx={{ ml: { xs: 'auto', sm: 0.75 }, color: 'text.secondary' }}>Open</Box></Button>)}</Stack></CardContent></Card>
 
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' }, gap: 2 }}>
         <Card variant="outlined"><CardContent><DecisionIcon color="primary" /><Typography variant="h6" sx={{ mt: 1 }}>Group decisions</Typography><Typography color="text.secondary">{openDecisions} open vote{openDecisions === 1 ? '' : 's'} · {confirmedDecisions} confirmed</Typography>{sectionButton('decisions', 'decisions')}</CardContent></Card>
@@ -147,7 +152,6 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
         <Card><CardContent><Stack direction="row" spacing={1.5} alignItems="center"><Avatar sx={{ bgcolor: 'secondary.main' }}><PeopleIcon /></Avatar><Box><Typography variant="h6">Top contributor</Typography><Typography color="text.secondary">{topContributor ? `${getUserName(topContributor[0])} — ${currency(topContributor[1])}` : 'No contributors yet'}</Typography></Box></Stack></CardContent></Card>
       </Box>
 
-      <Card><CardContent><Typography variant="h6">Trip snapshot</Typography><Typography color="text.secondary" sx={{ mt: 1 }}>{trip.users.map(getUserName).join(', ') || 'No members'} shared {photos.length} media items, {activeDocuments.length} documents, {expenses.length} expenses, {payments.length} payments, {itinerary.length} activities, and {decisions.length} decisions.</Typography>{trip.planner ? sectionButton('planner', 'planner') : <Button size="small" sx={{ mt: 1.25 }} onClick={() => openSection('planner')}>Add trip plan</Button>}</CardContent></Card>
     </Stack>
   </Box>;
 };

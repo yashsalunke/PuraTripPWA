@@ -92,7 +92,7 @@ const UploadProgressPanel: React.FC = () => {
   const displayedUploads = expanded ? visibleUploads.slice(0, 12) : [];
 
   return (
-    <Box sx={{ position: 'fixed', right: 16, bottom: 80, width: { xs: 'calc(100vw - 32px)', sm: 360 }, zIndex: 1400, contain: 'layout paint' }}>
+    <Box sx={{ position: 'fixed', right: 16, bottom: 'var(--app-fixed-bottom-raised)', width: { xs: 'calc(100vw - 32px)', sm: 360 }, zIndex: 1400, contain: 'layout paint' }}>
       <Paper sx={{ px: 1, py: 0.5, display: 'flex', alignItems: 'center', gap: 0.5 }}>
         <Typography variant="caption" sx={{ flex: 1, fontWeight: 700, pl: 1 }}>
           {visibleUploads.length} upload{visibleUploads.length === 1 ? '' : 's'} in progress

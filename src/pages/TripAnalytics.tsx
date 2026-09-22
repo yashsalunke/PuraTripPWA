@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Avatar, Box, Button, Card, CardContent, CircularProgress, Container, Stack, Typography } from '@mui/material';
+import { Avatar, Box, Button, Card, CardContent, Container, Stack, Typography } from '@mui/material';
 import { ArrowBack as BackIcon, BarChart as ChartIcon } from '@mui/icons-material';
 import { collection, doc, getDoc, getDocs, orderBy, query } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { calculateBalances, calculateSettlementSuggestions } from '../utils/tripUtils';
+import PageLoadingSkeleton from '../components/PageLoadingSkeleton';
 
 interface Trip {
   id: string;
@@ -28,7 +29,7 @@ interface Payment {
   amount: number;
 }
 
-const currency = (amount: number) => `Rs ${Math.round(amount)}`;
+const currency = (amount: number) => `₹${Math.round(amount).toLocaleString('en-IN')}`;
 
 const Bar = ({ value, max, color = 'primary.main' }: { value: number; max: number; color?: string }) => (
   <Box sx={{ height: 10, bgcolor: 'action.hover', borderRadius: 1, overflow: 'hidden', minWidth: 96 }}>
@@ -118,9 +119,7 @@ const TripAnalytics: React.FC = () => {
 
   if (loading || !trip || !analytics) {
     return (
-      <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
-        <CircularProgress />
-      </Box>
+      <PageLoadingSkeleton />
     );
   }
 

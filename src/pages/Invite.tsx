@@ -8,6 +8,7 @@ import { createNotification } from '../utils/notificationManager';
 import { db, auth } from '../firebase/config';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { formatAuthUserNameEmail } from '../utils/userDisplay';
+import PageLoadingSkeleton from '../components/PageLoadingSkeleton';
 
 
 interface Trip {
@@ -88,9 +89,7 @@ const Invite: React.FC = () => {
 
   if (loading) {
     return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
-        <CircularProgress size={60} />
-      </Box>
+      <PageLoadingSkeleton />
     );
   }
 

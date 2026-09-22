@@ -7,6 +7,8 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { buildMediaView, dedupeMedia, type MediaDateFilter, type MediaGroup, type MediaItem as Photo, type MediaSort, type MediaTypeFilter } from '../features/media/mediaView';
 import type { DownloadProgress } from '../utils/zipDownload';
+import MobilePrimaryAction from './MobilePrimaryAction';
+import ResponsiveFormDialog from './ResponsiveFormDialog';
 
 interface MediaTabProps {
   tripId: string;
@@ -65,6 +67,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
   const imageListCols = isSmallScreen ? 2 : isMediumScreen ? 3 : 4;
 
   const thumbnailBackfillIdsRef = useRef<Set<string>>(new Set());
+  const uploadInputRef = useRef<HTMLInputElement>(null);
   const [thumbnailFailures, setThumbnailFailures] = useState<Set<string>>(new Set());
   const [thumbnailRepairStatus, setThumbnailRepairStatus] = useState({ running: false, completed: 0, total: 0 });
   const [previewMedia, setPreviewMedia] = useState<Photo | null>(null);
@@ -87,6 +90,8 @@ const MediaTab: React.FC<MediaTabProps> = ({
   const [maxSizeMb, setMaxSizeMb] = useState('');
   const [showUploadHistory, setShowUploadHistory] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
+  const [mediaToolsOpen, setMediaToolsOpen] = useState(false);
+  const [filterToolsOpen, setFilterToolsOpen] = useState(false);
   const [uploadHistoryTick, setUploadHistoryTick] = useState(0);
   const [downloadDialogOpen, setDownloadDialogOpen] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState<DownloadProgress | null>(null);
@@ -450,6 +455,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
   const uploadInput = (
     <input
       style={{ display: 'none' }}
+      ref={uploadInputRef}
       id="media-file-input"
       type="file"
       accept="image/*,video/*,.heic,.heif"
@@ -469,8 +475,9 @@ const MediaTab: React.FC<MediaTabProps> = ({
 
   if (photos.length === 0) {
     return (
-      <Fade in={true}>
-        <Paper elevation={2} sx={{ p: 6, textAlign: 'center', borderRadius: 4, bgcolor: 'background.paper', border: '2px dashed', borderColor: 'divider' }}>
+      <Box sx={{ pb: { xs: 12, md: 0 } }}>
+        <Fade in={true}>
+          <Paper elevation={2} sx={{ p: 6, textAlign: 'center', borderRadius: 4, bgcolor: 'background.paper', border: '2px dashed', borderColor: 'divider' }}>
           {uploadInput}
           <PermMediaIcon sx={{ fontSize: 64, color: 'text.secondary', mb: 3 }} />
           <Typography variant="h5" color="text.secondary" sx={{ mb: 2 }}>
@@ -479,7 +486,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
           <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
             Capture a memory to share with your trip mates!
           </Typography>
-          <label htmlFor="media-file-input">
+          <Box component="label" htmlFor="media-file-input" sx={{ display: { xs: 'none', md: 'inline-flex' } }}>
             <Button
               component="span"
               variant="contained"
@@ -487,14 +494,16 @@ const MediaTab: React.FC<MediaTabProps> = ({
             >
               Upload Media
             </Button>
-          </label>
-        </Paper>
-      </Fade>
+          </Box>
+          </Paper>
+        </Fade>
+        <MobilePrimaryAction label="Upload Media" icon={<CloudUploadIcon sx={{ mr: 1 }} />} onClick={() => uploadInputRef.current?.click()} />
+      </Box>
     );
   }
 
   return (
-    <Box>
+    <Box sx={{ pb: { xs: 12, md: 0 } }}>
       <Box sx={{ mb: { xs: 2, md: 3 }, display: 'flex', alignItems: { xs: 'stretch', sm: 'center' }, justifyContent: 'space-between', flexDirection: { xs: 'column', sm: 'row' }, flexWrap: 'wrap', gap: { xs: 1.5, md: 2 } }}>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'flex-start', sm: 'center' }}>
           <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', fontWeight: 600 }}>
@@ -509,7 +518,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'auto auto auto' }, alignItems: 'center', justifyContent: { xs: 'stretch', sm: 'flex-end' }, gap: 1, width: { xs: '100%', sm: 'auto' } }}>
           {uploadInput}
 
-          <label htmlFor="media-file-input" style={{ display: 'inline-flex', width: '100%' }}>
+          <Box component="label" htmlFor="media-file-input" sx={{ display: { xs: 'none', md: 'inline-flex' }, width: '100%' }}>
             <Button
               component="span"
               variant="contained"
@@ -519,7 +528,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
             >
               Upload
             </Button>
-          </label>
+          </Box>
 
           {!selectionMode && visibleMediaCount > 0 && (
             <Button variant="outlined" startIcon={<DownloadIcon />} size="small" onClick={() => { setDownloadDialogOpen(true); void startSelectedDownload(photos.filter((photo) => getVisibleIds().includes(photo.id))); }}>
@@ -577,7 +586,37 @@ const MediaTab: React.FC<MediaTabProps> = ({
         </Box>
       </Box>
 
-      <Box sx={{ mb: { xs: 2, md: 3 }, display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr auto' }, alignItems: 'center', gap: { xs: 1.5, md: 2 } }}>
+      <Button size="small" variant={mediaToolsOpen || sortBy || groupBy ? 'contained' : 'outlined'} startIcon={<SortIcon />} onClick={() => setMediaToolsOpen(true)} sx={{ display: { xs: 'inline-flex', lg: 'none' }, width: 'fit-content', mb: 1.5 }}>
+        Sort & group{sortBy || groupBy ? ' • Active' : ''}
+      </Button>
+      <Dialog open={mediaToolsOpen} onClose={() => setMediaToolsOpen(false)} fullWidth maxWidth="sm" sx={{ display: { xs: 'block', lg: 'none' }, '& .MuiDialog-container': { alignItems: 'flex-end' }, '& .MuiDialog-paper': { m: 0, borderRadius: '18px 18px 0 0', width: '100%' } }}>
+        <DialogTitle>Sort and group media</DialogTitle>
+        <DialogContent>
+          <Stack spacing={1.5} sx={{ pt: 1 }}>
+            <Typography variant="subtitle2">Sort by</Typography>
+            <Stack direction="row" flexWrap="wrap" gap={1}>{[['date', 'Date', <SortIcon key="date" />], ['size', 'Size', <SortByAlphaIcon key="size" />], ['uploadedBy', 'Uploader', <SortByAlphaIcon key="uploader" />]].map(([value, label, icon]) => <Button key={String(value)} size="small" variant={sortBy === value ? 'contained' : 'outlined'} startIcon={icon} onClick={() => onSort(value as 'date' | 'size' | 'uploadedBy')}>{label} {sortBy === value && (sortOrder === 'asc' ? '↑' : '↓')}</Button>)}</Stack>
+            <Typography variant="subtitle2">Group by</Typography>
+            <Stack direction="row" flexWrap="wrap" gap={1}><Button size="small" variant={groupBy === 'date' ? 'contained' : 'outlined'} startIcon={<GroupIcon />} onClick={() => onGroup('date')}>Date</Button><Button size="small" variant={groupBy === 'uploadedBy' ? 'contained' : 'outlined'} startIcon={<GroupIcon />} onClick={() => onGroup('uploadedBy')}>Uploader</Button>{(sortBy || groupBy) && <Button size="small" variant="text" startIcon={<ClearIcon />} onClick={onClearSortAndGroup}>Clear</Button>}</Stack>
+          </Stack>
+        </DialogContent>
+        <DialogActions><Button onClick={() => setMediaToolsOpen(false)}>Done</Button></DialogActions>
+      </Dialog>
+      <Dialog open={filterToolsOpen} onClose={() => setFilterToolsOpen(false)} fullWidth maxWidth="sm" sx={{ display: { xs: 'block', lg: 'none' }, '& .MuiDialog-container': { alignItems: 'flex-end' }, '& .MuiDialog-paper': { m: 0, borderRadius: '18px 18px 0 0', width: '100%' } }}>
+        <DialogTitle>Filter media</DialogTitle>
+        <DialogContent>
+          <Stack spacing={1.25} sx={{ pt: 1 }}>
+            <TextField size="small" label="Search media" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} fullWidth />
+            <Stack direction="row" flexWrap="wrap" gap={1}><Button size="small" variant={typeFilter === 'all' ? 'contained' : 'outlined'} onClick={() => setTypeFilter('all')}>All</Button><Button size="small" variant={typeFilter === 'photo' ? 'contained' : 'outlined'} onClick={() => setTypeFilter('photo')}>Photos</Button><Button size="small" variant={typeFilter === 'video' ? 'contained' : 'outlined'} onClick={() => setTypeFilter('video')}>Videos</Button><Button size="small" variant={favoritesOnly ? 'contained' : 'outlined'} onClick={() => setFavoritesOnly((current) => !current)}>Favorites</Button></Stack>
+            <FormControl size="small" fullWidth><InputLabel id="mobile-media-uploader-filter-label">Uploader</InputLabel><Select labelId="mobile-media-uploader-filter-label" label="Uploader" value={uploaderFilter} onChange={(event) => setUploaderFilter(String(event.target.value))}><MenuItem value="all">All uploaders</MenuItem>{uploaderOptions.map((uploader) => <MenuItem key={uploader} value={uploader}>{getUserName(uploader)}</MenuItem>)}</Select></FormControl>
+            <Typography variant="subtitle2">Date</Typography>
+            <Stack direction="row" flexWrap="wrap" gap={1}>{([['all', 'Any date'], ['today', 'Today'], ['7days', '7 days'], ['30days', '30 days']] as Array<[typeof dateFilter, string]>).map(([value, label]) => <Button key={value} size="small" variant={dateFilter === value ? 'contained' : 'outlined'} onClick={() => setDateFilter(value)}>{label}</Button>)}</Stack>
+            <Stack direction="row" spacing={1}><TextField size="small" type="date" label="From" value={fromDate} onChange={(event) => setFromDate(event.target.value)} InputLabelProps={{ shrink: true }} fullWidth /><TextField size="small" type="date" label="To" value={toDate} onChange={(event) => setToDate(event.target.value)} InputLabelProps={{ shrink: true }} fullWidth /></Stack>
+            <Stack direction="row" spacing={1}><TextField size="small" type="number" label="Min MB" value={minSizeMb} onChange={(event) => setMinSizeMb(event.target.value)} inputProps={{ min: 0, step: 0.1 }} fullWidth /><TextField size="small" type="number" label="Max MB" value={maxSizeMb} onChange={(event) => setMaxSizeMb(event.target.value)} inputProps={{ min: 0, step: 0.1 }} fullWidth /></Stack>
+          </Stack>
+        </DialogContent>
+        <DialogActions><Button onClick={() => setFilterToolsOpen(false)}>Done</Button></DialogActions>
+      </Dialog>
+      <Box sx={{ mb: { xs: 2, md: 3 }, display: { xs: 'none', lg: 'grid' }, gridTemplateColumns: '1fr auto', alignItems: 'center', gap: { xs: 1.5, md: 2 } }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
           <Typography variant="body2" sx={{ width: { xs: '100%', sm: 'auto' }, mr: { sm: 1 }, fontWeight: 700 }}>Sort by</Typography>
           <Button
@@ -646,15 +685,18 @@ const MediaTab: React.FC<MediaTabProps> = ({
         size="small"
         variant={showFilters || hasActiveFilters ? 'contained' : 'outlined'}
         startIcon={<FilterListIcon />}
-        onClick={() => setShowFilters((current) => !current)}
         aria-expanded={showFilters}
         aria-controls="media-filters-panel"
-        sx={{ mb: 1.5 }}
+        onClick={() => {
+          if (window.matchMedia('(min-width: 900px)').matches) setShowFilters((current) => !current);
+           else setFilterToolsOpen(true);
+        }}
+        sx={{ display: { xs: 'inline-flex', lg: 'none' }, width: 'fit-content', mt: 0, ml: 1.5, mb: 1.5 }}
       >
         {showFilters ? 'Hide filters' : 'Show filters'}{hasActiveFilters ? ' • Active' : ''}
       </Button>
       <Collapse in={showFilters} unmountOnExit>
-      <Box id="media-filters-panel" sx={{ mb: { xs: 2, md: 3 }, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+      <Box id="media-filters-panel" sx={{ mb: { xs: 2, md: 3 }, display: { xs: 'none', sm: 'flex' }, alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         <TextField
           size="small"
           label="Search media"
@@ -707,6 +749,9 @@ const MediaTab: React.FC<MediaTabProps> = ({
             Clear filters
           </Button>
         )}
+        <Button size="small" variant="contained" onClick={() => setShowFilters(false)} sx={{ display: { xs: 'inline-flex', sm: 'none' }, ml: 'auto' }}>
+          Done
+        </Button>
       </Box>
       </Collapse>
 
@@ -751,7 +796,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
       )}
 
       {selectionMode && (
-        <Paper elevation={8} sx={{ display: { xs: 'flex', sm: 'none' }, position: 'fixed', left: 12, right: 12, bottom: 'calc(12px + env(safe-area-inset-bottom))', zIndex: 1200, p: 1, gap: 0.75, alignItems: 'center', borderRadius: 2 }}>
+        <Paper elevation={8} sx={{ display: { xs: 'flex', sm: 'none' }, position: 'fixed', left: 12, right: 12, bottom: 'var(--app-fixed-bottom)', zIndex: 1200, p: 1, gap: 0.75, alignItems: 'center', borderRadius: 2 }}>
           <Typography variant="body2" sx={{ flex: 1, fontWeight: 700, minWidth: 0 }} noWrap>{selectedPhotos.size} selected</Typography>
           <Button size="small" onClick={handleSelectAllMedia}>{allTargetSelected ? 'None' : 'All'}</Button>
           <IconButton size="small" aria-label="Download selected media" disabled={selectedPhotos.size === 0} onClick={openDownloadDialog}><DownloadIcon /></IconButton>
@@ -1074,9 +1119,20 @@ const MediaTab: React.FC<MediaTabProps> = ({
         </Box>
       )}
 
-      <Dialog open={Boolean(metadataMedia)} onClose={() => setMetadataMedia(null)} fullWidth maxWidth="sm">
-        <DialogTitle>Edit media details</DialogTitle>
-        <DialogContent>
+      <MobilePrimaryAction
+        label="Upload Media"
+        icon={<CloudUploadIcon sx={{ mr: 1 }} />}
+        onClick={() => uploadInputRef.current?.click()}
+        hidden={selectionMode || Boolean(metadataMedia || previewMedia || downloadDialogOpen || downloadHistoryOpen || downloadQueueOpen)}
+      />
+
+      <ResponsiveFormDialog
+        open={Boolean(metadataMedia)}
+        onClose={() => setMetadataMedia(null)}
+        title="Edit media details"
+        actions={<><Button onClick={() => setMetadataMedia(null)}>Cancel</Button><Button onClick={() => void saveMetadata()} variant="contained">Save details</Button></>}
+      >
+        <Stack spacing={1.5}>
           <TextField fullWidth margin="dense" label="Caption" value={metadataCaption} onChange={(event) => setMetadataCaption(event.target.value)} />
           <TextField fullWidth margin="dense" label="Tags" helperText="Separate tags with commas" value={metadataTags} onChange={(event) => setMetadataTags(event.target.value)} />
           <TextField fullWidth margin="dense" label="Album" value={metadataAlbum} onChange={(event) => setMetadataAlbum(event.target.value)} />
@@ -1084,14 +1140,10 @@ const MediaTab: React.FC<MediaTabProps> = ({
           <Button sx={{ mt: 1 }} variant={metadataFavorite ? 'contained' : 'outlined'} onClick={() => setMetadataFavorite((current) => !current)} aria-pressed={metadataFavorite}>
             {metadataFavorite ? '★ Favorite' : '☆ Add to favorites'}
           </Button>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setMetadataMedia(null)}>Cancel</Button>
-          <Button onClick={() => void saveMetadata()} variant="contained">Save details</Button>
-        </DialogActions>
-      </Dialog>
+        </Stack>
+      </ResponsiveFormDialog>
 
-      <Dialog open={downloadDialogOpen} onClose={() => { if (!downloadProgress) setDownloadDialogOpen(false); }} fullWidth maxWidth="xs" fullScreen={false} BackdropProps={{ invisible: Boolean(downloadProgress) }} PaperProps={{ sx: downloadProgress ? { position: 'fixed', bottom: 16, left: '50%', transform: 'translateX(-50%)', width: 'min(440px, calc(100vw - 24px))', m: 0, borderRadius: 3, boxShadow: 8 } : undefined }}>
+      <Dialog open={downloadDialogOpen} onClose={() => { if (!downloadProgress) setDownloadDialogOpen(false); }} fullWidth maxWidth="xs" fullScreen={false} BackdropProps={{ invisible: Boolean(downloadProgress) }} PaperProps={{ sx: downloadProgress ? { position: 'fixed', bottom: 'var(--app-fixed-bottom)', left: '50%', transform: 'translateX(-50%)', width: 'min(440px, calc(100vw - 24px))', m: 0, borderRadius: 3, boxShadow: 8 } : undefined }}>
         <DialogTitle sx={downloadProgress ? { p: 1.5, px: 2, fontSize: '1rem' } : undefined}>
           {downloadProgress ? <Stack direction="row" alignItems="center" spacing={1.5} sx={{ width: '100%' }}><Button sx={{ flex: 1, justifyContent: 'flex-start', color: 'inherit', fontSize: '0.95rem' }} onClick={() => setDownloadExpanded((value) => !value)} endIcon={<ExpandMoreIcon sx={{ transform: downloadExpanded ? 'rotate(180deg)' : 'none' }} />}>{downloadProgress.stage === 'packing' ? 'Preparing ZIP' : `Downloading ${downloadProgress.percent}%`}</Button>{downloadControls && <><IconButton size="medium" aria-label={downloadPaused ? 'Resume download' : 'Pause download'} onClick={() => { if (downloadPaused) { downloadControls.resume(); setDownloadPaused(false); } else { downloadControls.pause(); setDownloadPaused(true); } }}>{downloadPaused ? <PlayArrowIcon /> : <PauseIcon />}</IconButton><IconButton size="medium" color="error" aria-label="Cancel download" onClick={() => downloadControls.cancel()}><CancelIcon /></IconButton></>}</Stack> : selectedMediaForDownload.length === 1 ? 'Download media' : 'Download selected media'}
         </DialogTitle>

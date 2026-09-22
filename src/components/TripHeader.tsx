@@ -45,9 +45,9 @@ const TripHeader: React.FC<TripHeaderProps> = ({
           zIndex: 1100,
         }}
       >
-        <Toolbar sx={{ px: { xs: 1.5, md: 4 }, minHeight: { xs: 60, md: 72 }, gap: { xs: 1, md: 1.5 } }}>
+        <Toolbar sx={{ px: { xs: 1, sm: 1.5, md: 4 }, pt: 'env(safe-area-inset-top, 0px)', minHeight: 'var(--app-header-offset)', gap: { xs: 0.5, md: 1.5 } }}>
           <Tooltip title="Back to trips">
-            <IconButton edge="start" color="inherit" onClick={() => navigate('/')} size="small" sx={{ width: { xs: 40, md: 44 }, height: { xs: 40, md: 44 } }}>
+            <IconButton edge="start" color="inherit" aria-label="Back to trips" onClick={() => navigate('/')} size="small" sx={{ width: 44, height: 44 }}>
               <ArrowBackIcon />
             </IconButton>
           </Tooltip>
@@ -60,27 +60,27 @@ const TripHeader: React.FC<TripHeaderProps> = ({
             </Typography>
           </Box>
 
-          <Stack direction="row" spacing={0.5} alignItems="center">
+          <Stack direction="row" spacing={{ xs: 0, sm: 0.5 }} alignItems="center">
             <Tooltip title="Search this trip">
-              <IconButton color="inherit" aria-label="Search this trip" onClick={() => setSearchOpen(true)} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
+              <IconButton color="inherit" aria-label="Search this trip" onClick={() => setSearchOpen(true)} size="small" sx={{ width: 44, height: 44 }}>
                 <SearchIcon />
               </IconButton>
             </Tooltip>
             <NotificationCenter tripIdFilter={tripId} />
             <Tooltip title="Share trip">
-              <IconButton color="inherit" aria-label="Share trip" onClick={onShare} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
+              <IconButton color="inherit" aria-label="Share trip" onClick={onShare} size="small" sx={{ display: { xs: 'none', sm: 'inline-flex' }, width: 44, height: 44 }}>
                 <ShareIcon />
               </IconButton>
             </Tooltip>
             {onOpenAnalytics && (
               <Tooltip title="Display analytics">
-                <IconButton color="inherit" onClick={onOpenAnalytics} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
+                <IconButton color="inherit" aria-label="Display analytics" onClick={onOpenAnalytics} size="small" sx={{ display: { xs: 'none', sm: 'inline-flex' }, width: 44, height: 44 }}>
                   <AnalyticsIcon />
                 </IconButton>
               </Tooltip>
             )}
             <Tooltip title="Trip actions">
-              <IconButton color="inherit" onClick={onMenuOpen} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
+              <IconButton color="inherit" aria-label="Trip actions" onClick={onMenuOpen} size="small" sx={{ width: 44, height: 44 }}>
                 <MoreVertIcon />
               </IconButton>
             </Tooltip>
@@ -91,6 +91,16 @@ const TripHeader: React.FC<TripHeaderProps> = ({
       <SiteSearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} tripIdFilter={tripId} />
 
       <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={onMenuClose}>
+        <MenuItem sx={{ display: { xs: 'flex', sm: 'none' } }} onClick={() => { onMenuClose(); onShare(); }}>
+          <ShareIcon fontSize="small" sx={{ mr: 1 }} />
+          Share Trip
+        </MenuItem>
+        {onOpenAnalytics && (
+          <MenuItem sx={{ display: { xs: 'flex', sm: 'none' } }} onClick={() => { onMenuClose(); onOpenAnalytics(); }}>
+            <AnalyticsIcon fontSize="small" sx={{ mr: 1 }} />
+            Display Analytics
+          </MenuItem>
+        )}
         <MenuItem onClick={onEditTripName}>
           <EditIcon fontSize="small" sx={{ mr: 1 }} />
           Edit Trip Name

@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent,
-  DialogTitle, FormControl, IconButton, InputLabel, MenuItem, Select, Stack, TextField,
+  Alert, Box, Button, Card, CardContent, Chip, FormControl, IconButton, InputLabel, MenuItem, Select, Stack, TextField,
   Tooltip, Typography,
 } from '@mui/material';
 import {
@@ -21,6 +20,8 @@ import {
   addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp, updateDoc, writeBatch,
 } from 'firebase/firestore';
 import { auth, db } from '../firebase/config';
+import MobilePrimaryAction from './MobilePrimaryAction';
+import ResponsiveFormDialog from './ResponsiveFormDialog';
 
 type ItineraryStatus = 'planned' | 'confirmed' | 'done' | 'cancelled';
 type ReminderMinutes = 0 | 15 | 60 | 1440;
@@ -271,19 +272,19 @@ const ItineraryTab: React.FC<ItineraryTabProps> = ({ tripId, tripName, users }) 
   const reminderLabel = (minutes: ReminderMinutes) => ({ 0: 'No reminder', 15: '15 minutes before', 60: '1 hour before', 1440: '1 day before' }[minutes]);
 
   return (
-    <Box>
+    <Box sx={{ pb: { xs: 12, md: 0 } }}>
       <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={1.5} sx={{ mb: 2 }}>
         <Box>
           <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>Day by day</Typography>
           <Typography variant="h5" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><ItineraryIcon color="primary" /> Trip Itinerary</Typography>
         </Box>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={openAdd}>Add activity</Button>
+        <Button variant="contained" startIcon={<AddIcon />} onClick={openAdd} sx={{ display: { xs: 'none', md: 'inline-flex' } }}>Add activity</Button>
       </Stack>
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {items.length > 1 && <Alert severity="info" sx={{ mb: 2 }}>Drag activities within a day to reorder. On mobile, use the arrow buttons.</Alert>}
 
-      {days.length === 0 && <Card><CardContent><Typography variant="h6">No activities yet</Typography><Typography color="text.secondary" sx={{ mt: 0.5 }}>Build the trip one day at a time with schedules, owners, places and reminders.</Typography><Button sx={{ mt: 2 }} variant="outlined" startIcon={<AddIcon />} onClick={openAdd}>Add first activity</Button></CardContent></Card>}
+      {days.length === 0 && <Card><CardContent><Typography variant="h6">No activities yet</Typography><Typography color="text.secondary" sx={{ mt: 0.5 }}>Build the trip one day at a time with schedules, owners, places and reminders.</Typography><Button sx={{ mt: 2, display: { xs: 'none', md: 'inline-flex' } }} variant="outlined" startIcon={<AddIcon />} onClick={openAdd}>Add first activity</Button></CardContent></Card>}
 
       <Stack spacing={2}>
         {days.map(([date, dayItems]) => <Card key={date} variant="outlined">
@@ -333,10 +334,16 @@ const ItineraryTab: React.FC<ItineraryTabProps> = ({ tripId, tripName, users }) 
         </Card>)}
       </Stack>
 
-      <Dialog open={dialogOpen} onClose={() => !saving && setDialogOpen(false)} fullWidth maxWidth="sm">
-        <DialogTitle>{editing ? 'Edit activity' : 'Add itinerary activity'}</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
+      <MobilePrimaryAction label="Add Activity" icon={<AddIcon sx={{ mr: 1 }} />} onClick={openAdd} hidden={dialogOpen} />
+
+      <ResponsiveFormDialog
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+        title={editing ? 'Edit activity' : 'Add itinerary activity'}
+        submitting={saving}
+        actions={<><Button onClick={() => setDialogOpen(false)} disabled={saving}>Cancel</Button><Button variant="contained" onClick={() => void saveActivity()} disabled={saving}>{saving ? 'Saving…' : 'Save activity'}</Button></>}
+      >
+          <Stack spacing={2}>
             <TextField required autoFocus label="Activity" value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} inputProps={{ maxLength: 120 }} />
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
               <TextField required fullWidth label="Date" type="date" value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value }))} InputLabelProps={{ shrink: true }} />
@@ -351,9 +358,7 @@ const ItineraryTab: React.FC<ItineraryTabProps> = ({ tripId, tripName, users }) 
             <FormControl fullWidth><InputLabel>Reminder</InputLabel><Select value={form.reminderMinutes} label="Reminder" onChange={(event) => setForm((current) => ({ ...current, reminderMinutes: Number(event.target.value) as ReminderMinutes }))}><MenuItem value={0}>No reminder</MenuItem><MenuItem value={15}>15 minutes before</MenuItem><MenuItem value={60}>1 hour before</MenuItem><MenuItem value={1440}>1 day before</MenuItem></Select></FormControl>
             <TextField multiline minRows={3} label="Notes" value={form.notes} onChange={(event) => setForm((current) => ({ ...current, notes: event.target.value }))} inputProps={{ maxLength: 2000 }} />
           </Stack>
-        </DialogContent>
-        <DialogActions><Button onClick={() => setDialogOpen(false)} disabled={saving}>Cancel</Button><Button variant="contained" onClick={() => void saveActivity()} disabled={saving}>{saving ? 'Saving…' : 'Save activity'}</Button></DialogActions>
-      </Dialog>
+      </ResponsiveFormDialog>
     </Box>
   );
 };

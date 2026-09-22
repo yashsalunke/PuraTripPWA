@@ -30,6 +30,7 @@ export interface AppNotification {
   relatedExpenseId?: string;
   relatedPaymentId?: string;
   relatedPhotoId?: string;
+  announcementId?: string;
 }
 
 export type NotificationType =
@@ -52,12 +53,13 @@ export type NotificationType =
   | 'debt_settled'
   | 'chat_message'
   | 'chat_mention'
-  | 'itinerary_reminder';
+  | 'itinerary_reminder'
+  | 'payment_reminder';
 
 const preferenceForType = (type: NotificationType): 'chat' | 'expenses' | 'payments' | 'media' | 'planner' | null => {
   if (type.startsWith('chat_')) return 'chat';
   if (type.startsWith('expense_')) return 'expenses';
-  if (type.startsWith('payment_') || type === 'user_settled' || type === 'debt_settled') return 'payments';
+  if (type.startsWith('payment_') || type === 'payment_reminder' || type === 'user_settled' || type === 'debt_settled') return 'payments';
   if (type === 'media_uploaded' || type === 'photo_added') return 'media';
   if (type === 'planner_updated' || type === 'trip_plan_changed' || type === 'itinerary_reminder') return 'planner';
   return null;

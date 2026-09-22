@@ -1,5 +1,4 @@
 import { Box, Button, Stack, Typography } from '@mui/material';
-import { Gavel as TermsIcon, HelpOutline as HelpIcon, PrivacyTip as PrivacyIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 
 function Footer() {
@@ -13,37 +12,40 @@ function Footer() {
         borderTop: 1,
         borderColor: 'divider',
         px: { xs: 1.5, sm: 3 },
-        py: { xs: 2, sm: 2.5 },
+        py: { xs: 1, sm: 1.25 },
       }}
     >
       <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        spacing={{ xs: 1, sm: 1.5 }}
+        direction="row"
+        spacing={{ xs: 0.25, sm: 0.75 }}
         justifyContent="center"
         alignItems="center"
-        sx={{ mb: 1 }}
+        sx={{ mb: 0.25, flexWrap: 'wrap' }}
       >
+        <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5, fontWeight: 700 }}>
+          Help & legal
+        </Typography>
         <Button
-          startIcon={<HelpIcon />}
+          size="small"
           color="inherit"
           onClick={() => navigate('/support')}
-          sx={{ color: 'text.secondary', minWidth: { xs: '100%', sm: 128 } }}
+          sx={{ color: 'text.secondary', minWidth: 0, px: { xs: 0.6, sm: 0.9 }, py: 0.25, fontSize: '0.75rem', textTransform: 'none' }}
         >
           Support
         </Button>
         <Button
-          startIcon={<PrivacyIcon />}
+          size="small"
           color="inherit"
           onClick={() => navigate('/privacy-policy')}
-          sx={{ color: 'text.secondary', minWidth: { xs: '100%', sm: 128 } }}
+          sx={{ color: 'text.secondary', minWidth: 0, px: { xs: 0.6, sm: 0.9 }, py: 0.25, fontSize: '0.75rem', textTransform: 'none' }}
         >
           Privacy Policy
         </Button>
         <Button
-          startIcon={<TermsIcon />}
+          size="small"
           color="inherit"
           onClick={() => navigate('/terms-of-service')}
-          sx={{ color: 'text.secondary', minWidth: { xs: '100%', sm: 128 } }}
+          sx={{ color: 'text.secondary', minWidth: 0, px: { xs: 0.6, sm: 0.9 }, py: 0.25, fontSize: '0.75rem', textTransform: 'none' }}
         >
           Terms of Service
         </Button>

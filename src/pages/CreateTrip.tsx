@@ -1,12 +1,13 @@
 // src/pages/CreateTrip.tsx
 import React, { useState, useEffect } from 'react';
-import { Container, Typography, TextField, Button, Box, Chip, Card, CardContent, Avatar, Stack } from '@mui/material';
+import { Container, Typography, TextField, Button, Box, Chip, Card, CardContent, Avatar, Stack, Autocomplete, createFilterOptions } from '@mui/material';
 import { Add as AddIcon, Delete as DeleteIcon, GroupAdd as GroupAddIcon, TripOrigin as TripIcon, ArrowBack as ArrowBackIcon } from '@mui/icons-material';
 import { collection, addDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
 import { findUserByPhoneNumber, looksLikePhoneNumber } from '../utils/profile';
+import { formatUserNameEmail } from '../utils/userDisplay';
 
 interface User {
   email: string;
@@ -18,7 +19,8 @@ interface User {
 const CreateTrip: React.FC = () => {
   const [tripName, setTripName] = useState('');
   const [userEmails, setUserEmails] = useState<string[]>([]);
-  const [newContact, setNewContact] = useState('');
+  const [newContacts, setNewContacts] = useState<string[]>([]);
+  const [contactInput, setContactInput] = useState('');
   const [users, setUsers] = useState<Record<string, User>>({});
   const [tripNameError, setTripNameError] = useState('');
   const [emailError, setEmailError] = useState('');
@@ -57,37 +59,42 @@ const CreateTrip: React.FC = () => {
   const handleAddContact = async () => {
     setEmailError('');
 
-    const contact = newContact.trim();
+    const contacts = [...newContacts, ...(contactInput.trim() ? [contactInput.trim()] : [])].filter((value, index, list) => value && list.indexOf(value) === index);
 
-    if (!contact) {
+    if (!contacts.length) {
       setEmailError('Email address or mobile number is required');
       return;
     }
 
-    let emailToAdd = contact;
+    const resolvedEmails: string[] = [];
+    for (const contact of contacts) {
+      let emailToAdd = contact;
 
-    if (looksLikePhoneNumber(contact) && !validateEmail(contact)) {
-      const linkedUser = await findUserByPhoneNumber(contact);
+      if (looksLikePhoneNumber(contact) && !validateEmail(contact)) {
+        const linkedUser = await findUserByPhoneNumber(contact);
 
-      if (!linkedUser?.email) {
-        setEmailError('This number is not linked to any account.');
+        if (!linkedUser?.email) {
+          setEmailError(`This number is not linked to any account: ${contact}`);
+          return;
+        }
+
+        emailToAdd = linkedUser.email;
+      } else if (!validateEmail(contact)) {
+        setEmailError(`Please enter a valid email address or linked mobile number: ${contact}`);
         return;
       }
-
-      emailToAdd = linkedUser.email;
-    } else if (!validateEmail(contact)) {
-      setEmailError('Please enter a valid email address or linked mobile number');
-      return;
+      if ([auth.currentUser?.email, ...userEmails, ...resolvedEmails].filter(Boolean).some((email) => email?.toLowerCase() === emailToAdd.toLowerCase())) {
+        setEmailError(`${emailToAdd} is already added.`);
+        return;
+      }
+      resolvedEmails.push(emailToAdd);
     }
-
-    if (userEmails.includes(emailToAdd)) {
-      setEmailError('This user is already added');
-      return;
-    }
-
-    setUserEmails([...userEmails, emailToAdd]);
-    setNewContact('');
+    setUserEmails([...userEmails, ...resolvedEmails]);
+    setNewContacts([]);
+    setContactInput('');
   };
+
+  const availableUsers = Object.keys(users).filter((email) => email.toLowerCase() !== auth.currentUser?.email?.toLowerCase() && !userEmails.some((added) => added.toLowerCase() === email.toLowerCase())).sort((first, second) => getUserName(first).localeCompare(getUserName(second)));
 
   const handleRemoveEmail = (email: string) => {
     setUserEmails(userEmails.filter(e => e !== email));
@@ -176,22 +183,25 @@ const CreateTrip: React.FC = () => {
               </Box>
 
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }}>
-                <TextField
+                <Autocomplete
+                  multiple
+                  freeSolo
                   fullWidth
-                  label="Email address or mobile number"
-                  value={newContact}
-                  onChange={(e) => {
-                    setNewContact(e.target.value);
+                  options={availableUsers}
+                  value={newContacts}
+                  inputValue={contactInput}
+                  getOptionLabel={(email) => getUserName(email)}
+                  filterOptions={createFilterOptions<string>({ stringify: (email) => formatUserNameEmail(email, getUserName) })}
+                  onInputChange={(_event, value) => {
+                    setContactInput(value);
                     if (emailError) setEmailError('');
                   }}
-                  error={!!emailError}
-                  helperText={emailError || 'Mobile numbers must belong to a verified PuraTrip account.'}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      handleAddContact();
-                    }
+                  onChange={(_event, value) => setNewContacts(value.filter((item): item is string => typeof item === 'string'))}
+                  renderOption={(props, email) => {
+                    const { key, ...optionProps } = props;
+                    return <li key={key} {...optionProps}><Box sx={{ minWidth: 0 }}><Typography variant="body2" sx={{ fontWeight: 600 }}>{getUserName(email)}</Typography>{getUserName(email) !== email && <Typography variant="caption" color="text.secondary">{email}</Typography>}</Box></li>;
                   }}
+                  renderInput={(params) => <TextField {...params} label="Names, emails or mobile numbers" error={!!emailError} helperText={emailError || 'Select multiple users or enter multiple contacts.'} />}
                 />
                 <Button variant="outlined" onClick={handleAddContact} startIcon={<AddIcon />} sx={{ minWidth: 112, height: 56 }}>
                   Add

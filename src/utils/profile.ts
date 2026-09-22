@@ -18,6 +18,7 @@ export interface AppUserProfile {
     media?: boolean;
     planner?: boolean;
   };
+  autoPaymentReminders?: boolean;
   [key: string]: unknown;
 }
 

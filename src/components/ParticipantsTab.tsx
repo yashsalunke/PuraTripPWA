@@ -38,7 +38,8 @@ const ParticipantsTab: React.FC<ParticipantsTabProps> = ({
   onRemoveParticipant,
   onLeaveTrip,
 }) => {
-  const [contact, setContact] = useState('');
+  const [contacts, setContacts] = useState<string[]>([]);
+  const [contactInput, setContactInput] = useState('');
   const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -55,17 +56,23 @@ const ParticipantsTab: React.FC<ParticipantsTabProps> = ({
     setError('');
     setMessage('');
 
-    if (!contact.trim()) {
+    const contactsToAdd = [...contacts, ...(contactInput.trim() ? [contactInput.trim()] : [])].filter((value, index, list) => value && list.indexOf(value) === index);
+    if (!contactsToAdd.length) {
       setError('Enter an email address or mobile number.');
       return;
     }
 
     try {
       setAdding(true);
-      const addedEmail = await onAddParticipant(contact.trim());
-      if (addedEmail) {
-        setMessage(`${getUserName(addedEmail)} was added to this trip.`);
-        setContact('');
+      const addedEmails: string[] = [];
+      for (const contact of contactsToAdd) {
+        const addedEmail = await onAddParticipant(contact);
+        if (addedEmail) addedEmails.push(addedEmail);
+      }
+      if (addedEmails.length) {
+        setMessage(`${addedEmails.length} participant${addedEmails.length === 1 ? '' : 's'} added to this trip.`);
+        setContacts([]);
+        setContactInput('');
       }
     } catch (err) {
       setError((err as Error).message || 'Could not add this participant.');
@@ -108,17 +115,18 @@ const ParticipantsTab: React.FC<ParticipantsTabProps> = ({
                   autoHighlight
                   disabled={adding}
                   options={availableUsers}
-                  value={null}
-                  inputValue={contact}
+                  multiple
+                  value={contacts}
+                  inputValue={contactInput}
                   filterOptions={createFilterOptions<string>({
                     stringify: (email) => formatUserNameEmail(email, getUserName),
                   })}
                   onInputChange={(_event, value) => {
-                    setContact(value);
+                    setContactInput(value);
                     if (error) setError('');
                     if (message) setMessage('');
                   }}
-                  onChange={(_event, value) => setContact(value || '')}
+                  onChange={(_event, value) => setContacts(value.filter((item): item is string => typeof item === 'string'))}
                   renderOption={(props, email) => {
                     const { key, ...optionProps } = props;
                     const name = getUserName(email);

@@ -1,6 +1,17 @@
 # PuraTrip Release Notes
 
-## Latest improvements — September 10, 2026
+## Latest improvements — September 22, 2026
+
+### Payment Reminders
+
+- Send a reminder directly from an unpaid settlement.
+- Receive automatic reminders when a balance remains unpaid.
+- Automatic reminders start after one day and repeat every few days, with a limit to avoid repeated messages.
+- Reminders stop when the balance is settled.
+- Turn automatic payment reminders on or off from your Profile settings.
+- Open the related trip directly from the reminder notification.
+
+## Earlier improvements — September 10, 2026
 
 ### Simpler Trip Navigation
 

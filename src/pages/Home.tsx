@@ -1,17 +1,17 @@
 // src/pages/Home.tsx
 import React, { useEffect, useState } from 'react';
-import { Container, Typography, Card, CardContent, Box, Chip, Button, Stack, Avatar, Alert, Collapse, IconButton, Tooltip, CircularProgress } from '@mui/material';
-import { Photo as PhotoIcon, Receipt as ReceiptIcon, AttachMoney as MoneyIcon, Add as AddIcon, FlightTakeoff as TripIcon, PhoneIphone as PhoneIcon, Groups as GroupsIcon, Chat as ChatIcon, Folder as FolderIcon, PushPin as PinIcon, PushPinOutlined as PinOutlinedIcon, ExpandMore as ExpandMoreIcon, CheckCircle as CheckCircleIcon, CheckCircleOutline as CheckCircleOutlineIcon } from '@mui/icons-material';
+import { Container, Typography, Card, CardContent, Box, Button, Stack, Avatar, Alert, Collapse, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Snackbar, Fab, Skeleton, FormControl, InputLabel, Select } from '@mui/material';
+import { Photo as PhotoIcon, AttachMoney as MoneyIcon, Add as AddIcon, FlightTakeoff as TripIcon, PhoneIphone as PhoneIcon, Groups as GroupsIcon, Chat as ChatIcon, Folder as FolderIcon, PushPin as PinIcon, PushPinOutlined as PinOutlinedIcon, ExpandMore as ExpandMoreIcon, CheckCircle as CheckCircleIcon, CheckCircleOutline as CheckCircleOutlineIcon, MoreVert as MoreVertIcon } from '@mui/icons-material';
 import { alpha } from '@mui/material/styles';
 import { collection, query, where, onSnapshot, doc, getDoc, getDocs, setDoc, serverTimestamp, updateDoc, deleteField } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import Header from '../components/Header';
-import TripPaymentsSummary from '../components/TripPaymentsSummary';
 import PageBottomAd from '../components/PageBottomAd';
 import { AD_SLOTS } from '../config/ads';
 import { calculateBalances } from '../utils/tripUtils';
+import ResponsiveFormDialog from '../components/ResponsiveFormDialog';
 
 interface Trip {
   id: string;
@@ -54,6 +54,10 @@ interface UserSettledTrip {
   settledAt?: { toMillis?: () => number; seconds?: number } | null;
 }
 
+interface TripCardSummary {
+  balance: number;
+}
+
 const AUTO_SETTLED_INACTIVE_MS = 30 * 24 * 60 * 60 * 1000;
 const DASHBOARD_TRIPS_CACHE_PREFIX = 'puratrip:dashboardTrips:';
 const Home: React.FC = () => {
@@ -64,6 +68,14 @@ const Home: React.FC = () => {
   const [settledTripIds, setSettledTripIds] = useState<Set<string>>(new Set());
   const [userSettledTrips, setUserSettledTrips] = useState<Record<string, UserSettledTrip>>({});
   const [settlingTripIds, setSettlingTripIds] = useState<Set<string>>(new Set());
+  const [tripCardSummaries, setTripCardSummaries] = useState<Record<string, TripCardSummary>>({});
+  const [tripMenuAnchor, setTripMenuAnchor] = useState<HTMLElement | null>(null);
+  const [tripMenuTrip, setTripMenuTrip] = useState<Trip | null>(null);
+  const [feedback, setFeedback] = useState('');
+  const [tripsError, setTripsError] = useState('');
+  const [tripLoadAttempt, setTripLoadAttempt] = useState(0);
+  const [expenseTripId, setExpenseTripId] = useState('');
+  const [expensePickerOpen, setExpensePickerOpen] = useState(false);
   const [settledOpen, setSettledOpen] = useState(false);
   const [tripsLoaded, setTripsLoaded] = useState(false);
   const [profileLoaded, setProfileLoaded] = useState(false);
@@ -123,30 +135,18 @@ const Home: React.FC = () => {
 
     setTripsLoaded(false);
     setSettlementLoaded(false);
+    setTripsError('');
 
     const cachedTrips = readCachedTrips(user.email);
-    if (cachedTrips.length > 0) {
-      setTrips(cachedTrips);
-    }
-
-    const q = query(
-      collection(db, 'trips'),
-      where('users', 'array-contains', user.email),
-      where('isActive', '==', true)
-    );
-
+    if (cachedTrips.length > 0) setTrips(cachedTrips);
+    const q = query(collection(db, 'trips'), where('users', 'array-contains', user.email), where('isActive', '==', true));
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
       const tripsData: Trip[] = [];
-      querySnapshot.forEach((doc) => {
-        tripsData.push({ id: doc.id, ...doc.data() } as Trip);
-      });
-      setTrips(tripsData);
-      writeCachedTrips(user.email || '', tripsData);
-      setTripsLoaded(true);
-    });
-
+      querySnapshot.forEach((doc) => tripsData.push({ id: doc.id, ...doc.data() } as Trip));
+      setTrips(tripsData); writeCachedTrips(user.email || '', tripsData); setTripsLoaded(true);
+    }, () => { setTripsError('Trips could not be loaded. Check your connection and try again.'); setTripsLoaded(true); });
     return () => unsubscribe();
-  }, [user]);
+  }, [user, tripLoadAttempt]);
 
   useEffect(() => {
     if (!user) {
@@ -179,6 +179,7 @@ const Home: React.FC = () => {
 
     if (!trips.length) {
       setSettledTripIds(new Set());
+      setTripCardSummaries({});
       setSettlementLoaded(true);
       return;
     }
@@ -207,20 +208,23 @@ const Home: React.FC = () => {
           ), 0);
           const hasNewUserTransaction = Boolean(settledAt && latestUserActivityAt > settledAt);
           const balances = calculateBalances(expenses, payments, { users: trip.users || [] });
-          const isUserBalanced = Math.abs(balances[userEmail] || 0) <= 0.01;
+          const balance = balances[userEmail] || 0;
+          const isUserBalanced = Math.abs(balance) <= 0.01;
           const isInactiveForUser = latestUserActivityAt > 0 && Date.now() - latestUserActivityAt >= AUTO_SETTLED_INACTIVE_MS;
           const isManualSettled = Boolean(settledAt && !hasNewUserTransaction);
           const isAutoSettled = isUserBalanced && isInactiveForUser;
-
-          return [trip.id, isManualSettled || isAutoSettled] as const;
+          return [trip.id, { isSettled: isManualSettled || isAutoSettled, balance }] as const;
         } catch (error) {
           console.error('Failed to load trip settlement status', trip.id, error);
-          return [trip.id, false] as const;
+          return [trip.id, { isSettled: false, balance: 0 }] as const;
         }
       }));
 
       if (!cancelled) {
-        setSettledTripIds(new Set(entries.filter(([, isSettled]) => isSettled).map(([tripId]) => tripId)));
+        setSettledTripIds(new Set(entries.filter(([, summary]) => summary.isSettled).map(([tripId]) => tripId)));
+        setTripCardSummaries(Object.fromEntries(entries.map(([tripId, summary]) => [tripId, {
+          balance: summary.balance,
+        }])));
         setSettlementLoaded(true);
       }
     };
@@ -278,6 +282,8 @@ const Home: React.FC = () => {
 
   const currentTrips = sortTrips(trips.filter((trip) => !settledTripIds.has(trip.id) || pinnedTripIds.includes(trip.id)));
   const settledTrips = sortTrips(trips.filter((trip) => settledTripIds.has(trip.id) && !pinnedTripIds.includes(trip.id)));
+  const overallBalance = currentTrips.reduce((sum, trip) => sum + (tripCardSummaries[trip.id]?.balance || 0), 0);
+  const roundedOverallBalance = Math.round(overallBalance);
   const dashboardReady = tripsLoaded && profileLoaded && settlementLoaded;
 
   const togglePinnedTrip = async (tripId: string) => {
@@ -289,9 +295,11 @@ const Home: React.FC = () => {
 
     try {
       await setDoc(doc(db, 'users', user.uid), { pinnedTripIds: nextPinned }, { merge: true });
+      setFeedback(nextPinned.includes(tripId) ? 'Trip pinned to the top.' : 'Trip unpinned.');
     } catch (error) {
       console.error('Failed to update pinned trips', error);
       setPinnedTripIds(pinnedTripIds);
+      setFeedback('Could not update the pinned trip.');
     }
   };
 
@@ -338,6 +346,7 @@ const Home: React.FC = () => {
           [`settledTrips.${trip.id}`]: deleteField(),
         });
       }
+      setFeedback(nextSettled ? 'Trip moved to Older Settled Trips.' : 'Trip reopened.');
     } catch (error) {
       console.error('Failed to update trip settlement', error);
       setSettledTripIds((current) => {
@@ -350,6 +359,7 @@ const Home: React.FC = () => {
         return next;
       });
       setUserSettledTrips(previousSettledTrips);
+      setFeedback('Could not update the trip status.');
     } finally {
       setSettlingTripIds((current) => {
         const next = new Set(current);
@@ -359,18 +369,55 @@ const Home: React.FC = () => {
     }
   };
 
-  const renderTripCard = (trip: Trip, userEmail: string) => {
+  const openTripMenu = (event: React.MouseEvent<HTMLElement>, trip: Trip) => {
+    event.stopPropagation();
+    setTripMenuAnchor(event.currentTarget);
+    setTripMenuTrip(trip);
+  };
+
+  const closeTripMenu = () => {
+    setTripMenuAnchor(null);
+    setTripMenuTrip(null);
+  };
+
+  const runTripMenuAction = (event: React.MouseEvent, action: () => void) => {
+    event.stopPropagation();
+    closeTripMenu();
+    action();
+  };
+
+  const formatBalance = (balance: number) => `₹${Math.round(Math.abs(balance)).toLocaleString('en-IN')}`;
+
+  const renderTripCard = (trip: Trip) => {
     const isPinned = pinnedTripIds.includes(trip.id);
     const isSettled = settledTripIds.has(trip.id);
     const isSettling = settlingTripIds.has(trip.id);
+    const summary = tripCardSummaries[trip.id];
+    const balance = summary?.balance || 0;
+    const roundedBalance = Math.round(balance);
+    const hasOutstandingBalance = Math.abs(roundedBalance) > 0;
+    const balanceLabel = roundedBalance > 0 ? 'You are owed' : roundedBalance < 0 ? 'You owe' : 'Your balance';
+    const balanceValue = hasOutstandingBalance ? formatBalance(roundedBalance) : 'Settled up';
 
     return (
       <Card
         key={trip.id}
         onClick={() => navigate(`/trip/${trip.id}`)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            navigate(`/trip/${trip.id}`);
+          }
+        }}
+        role="link"
+        tabIndex={0}
         sx={{
           cursor: 'pointer',
           height: '100%',
+          borderRadius: { xs: 2.5, sm: 3 },
+          borderColor: 'divider',
+          boxShadow: 'none',
+          bgcolor: 'background.paper',
           transition: 'transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease',
           '&:hover': {
             transform: 'translateY(-3px)',
@@ -379,62 +426,68 @@ const Home: React.FC = () => {
           },
         }}
       >
-        <CardContent sx={{ p: { xs: 2.25, md: 3 } }}>
-          <Stack direction="row" spacing={2} alignItems="flex-start" sx={{ mb: 2 }}>
-            <Avatar sx={{ bgcolor: 'primary.main', width: 48, height: 48 }}>
+        <CardContent sx={{ p: { xs: 1.25, sm: 1.75, md: 2 }, '&:last-child': { pb: { xs: 1.25, sm: 1.75, md: 2 } } }}>
+          <Stack direction="row" spacing={{ xs: 1.25, sm: 1.75 }} alignItems="flex-start">
+            <Avatar variant="rounded" sx={{ bgcolor: 'primary.main', width: { xs: 64, sm: 82 }, height: { xs: 64, sm: 82 }, flexShrink: 0, borderRadius: { xs: 2, sm: 2.5 } }}>
               <TripIcon />
             </Avatar>
             <Box sx={{ minWidth: 0, flex: 1 }}>
               <Stack direction="row" spacing={1} alignItems="flex-start">
-                <Typography variant="h6" sx={{ wordBreak: 'break-word', flex: 1 }}>
+                <Typography variant="h6" sx={{ wordBreak: 'break-word', flex: 1, fontSize: { xs: '1.05rem', sm: '1.25rem' }, lineHeight: 1.25 }}>
                   {trip.name}
                 </Typography>
-                <Stack direction="row" spacing={0.5}>
-                  <Tooltip title={isSettled ? 'Reopen trip' : 'Mark settled'}>
-                    <span>
-                      <IconButton
-                        size="small"
-                        color={isSettled ? 'success' : 'default'}
-                        disabled={isSettling}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          toggleTripSettled(trip);
-                        }}
-                      >
-                        {isSettled ? <CheckCircleIcon fontSize="small" /> : <CheckCircleOutlineIcon fontSize="small" />}
-                      </IconButton>
-                    </span>
-                  </Tooltip>
-                  <Tooltip title={isPinned ? 'Unpin trip' : 'Pin trip'}>
-                    <IconButton
-                      size="small"
-                      color={isPinned ? 'primary' : 'default'}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        togglePinnedTrip(trip.id);
-                      }}
-                    >
-                      {isPinned ? <PinIcon fontSize="small" /> : <PinOutlinedIcon fontSize="small" />}
-                    </IconButton>
-                  </Tooltip>
-                </Stack>
+                <IconButton
+                  size="small"
+                  aria-label={`More actions for ${trip.name}`}
+                  aria-haspopup="menu"
+                  aria-expanded={tripMenuTrip?.id === trip.id ? 'true' : undefined}
+                  onClick={(event) => openTripMenu(event, trip)}
+                  onKeyDown={(event) => event.stopPropagation()}
+                  sx={{ mt: -0.5, mr: -0.75 }}
+                >
+                  <MoreVertIcon />
+                </IconButton>
               </Stack>
               <Typography variant="body2" color="text.secondary">
-                {trip.users.length} trip members
+                {trip.users.length} member{trip.users.length === 1 ? '' : 's'}{isPinned ? ' · Pinned' : ''}
               </Typography>
             </Box>
           </Stack>
 
-          <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mb: 2 }}>
-            <Chip icon={<PhotoIcon />} label={`${trip.photoCount || 0} media`} size="small" variant="outlined" />
-            <Chip icon={<ReceiptIcon />} label={`${trip.expenseCount || 0} expenses`} size="small" variant="outlined" />
-            <Chip icon={<MoneyIcon />} label={`Rs ${trip.totalAmount || 0}`} size="small" color="primary" />
-            {isSettled && <Chip label="Settled" size="small" color="success" variant="outlined" />}
-          </Stack>
-
-          <Box sx={{ pt: 2, borderTop: 1, borderColor: 'divider' }}>
-            <TripPaymentsSummary tripId={trip.id} userEmail={userEmail} />
+          <Box sx={{ mt: { xs: 1.25, sm: 1.5 }, ml: { xs: 0, sm: 10.5 } }}>
+            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+              {balanceLabel}
+            </Typography>
+            <Typography
+              variant="h6"
+              sx={{
+                mt: 0.15,
+                color: roundedBalance > 0 ? 'success.main' : roundedBalance < 0 ? 'error.main' : 'text.primary',
+                fontWeight: 800,
+              }}
+            >
+              {balanceValue}
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              ₹{Math.round(trip.totalAmount || 0).toLocaleString('en-IN')} spent · {trip.expenseCount || 0} expense{trip.expenseCount === 1 ? '' : 's'} · {trip.photoCount || 0} media item{trip.photoCount === 1 ? '' : 's'}
+            </Typography>
           </Box>
+
+          <Menu
+            anchorEl={tripMenuAnchor}
+            open={tripMenuTrip?.id === trip.id}
+            onClose={closeTripMenu}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <MenuItem onClick={(event) => runTripMenuAction(event, () => togglePinnedTrip(trip.id))}>
+              <ListItemIcon>{isPinned ? <PinIcon fontSize="small" /> : <PinOutlinedIcon fontSize="small" />}</ListItemIcon>
+              <ListItemText>{isPinned ? 'Unpin trip' : 'Pin trip'}</ListItemText>
+            </MenuItem>
+            <MenuItem disabled={isSettling} onClick={(event) => runTripMenuAction(event, () => toggleTripSettled(trip))}>
+              <ListItemIcon>{isSettled ? <CheckCircleIcon fontSize="small" /> : <CheckCircleOutlineIcon fontSize="small" />}</ListItemIcon>
+              <ListItemText>{isSettled ? 'Reopen trip' : 'Mark settled'}</ListItemText>
+            </MenuItem>
+          </Menu>
         </CardContent>
       </Card>
     );
@@ -471,9 +524,6 @@ const Home: React.FC = () => {
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mt: 3 }}>
                 <Button variant="contained" size="large" onClick={() => navigate('/login')}>
                   Get Started
-                </Button>
-                <Button variant="outlined" size="large" onClick={() => navigate('/support')}>
-                  Support
                 </Button>
               </Stack>
             </Box>
@@ -525,6 +575,12 @@ const Home: React.FC = () => {
           </Alert>
         )}
 
+        {tripsError && (
+          <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => setTripLoadAttempt((attempt) => attempt + 1)}>Retry</Button>} sx={{ mb: { xs: 2, md: 3 } }}>
+            {tripsError}
+          </Alert>
+        )}
+
         <Box
           sx={{
             mb: { xs: 2.5, md: 4 },
@@ -535,7 +591,7 @@ const Home: React.FC = () => {
             gap: 2,
           }}
         >
-          <Box>
+          <Box sx={{ flex: 1 }}>
             <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
               Dashboard
             </Typography>
@@ -546,24 +602,27 @@ const Home: React.FC = () => {
               Plan together, track money clearly, and keep every trip memory in one place.
             </Typography>
           </Box>
-          <Button variant="contained" size="large" startIcon={<AddIcon />} onClick={() => navigate('/create-trip')} sx={{ width: { xs: '100%', sm: 'auto' } }}>
-            Create Trip
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/create-trip')} sx={{ alignSelf: { xs: 'stretch', md: 'center' }, minHeight: 44 }}>
+            Create trip
           </Button>
         </Box>
 
         {!dashboardReady ? (
-          <Card>
-            <CardContent sx={{ p: { xs: 3, md: 5 }, textAlign: 'center' }}>
-              <CircularProgress size={34} />
-              <Typography color="text.secondary" sx={{ mt: 2 }}>
-                Loading trips...
-              </Typography>
-            </CardContent>
-          </Card>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))', xl: 'repeat(3, minmax(0, 1fr))' }, gap: { xs: 1.25, md: 2 } }} aria-label="Loading trips" role="status">
+            {[1, 2, 3].map((item) => <Card key={item}><CardContent sx={{ p: { xs: 1.5, sm: 2 } }}><Stack direction="row" spacing={1.5}><Skeleton variant="rounded" width={64} height={64} /><Box sx={{ flex: 1 }}><Skeleton width="70%" height={28} /><Skeleton width="42%" /><Skeleton width="55%" /></Box></Stack><Skeleton sx={{ mt: 1.5 }} width="45%" height={30} /><Skeleton width="85%" /></CardContent></Card>)}
+          </Box>
         ) : trips.length > 0 ? (
           <Stack spacing={2.5}>
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))', xl: 'repeat(3, minmax(0, 1fr))' }, gap: { xs: 2, md: 3 } }}>
-              {currentTrips.map((trip) => renderTripCard(trip, user.email || ''))}
+            <Card sx={{ maxWidth: 900, width: '100%', bgcolor: 'transparent', boxShadow: 'none', border: 0 }}>
+              <CardContent sx={{ px: 0, py: { xs: 1, sm: 1.5 }, '&:last-child': { pb: { xs: 1, sm: 1.5 } } }}>
+                <Typography variant="h5" sx={{ fontSize: { xs: '1.35rem', sm: '1.65rem' }, fontWeight: 700 }}>
+                  Overall, you {roundedOverallBalance > 0 ? 'are owed' : roundedOverallBalance < 0 ? 'owe' : 'are settled up'}{' '}
+                  {Math.abs(roundedOverallBalance) > 0 && <Box component="span" sx={{ color: roundedOverallBalance > 0 ? 'success.main' : 'error.main' }}>₹{Math.abs(roundedOverallBalance).toLocaleString('en-IN')}</Box>}
+                </Typography>
+              </CardContent>
+            </Card>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))', xl: 'repeat(3, minmax(0, 1fr))' }, gap: { xs: 1.25, md: 2 }, width: '100%' }}>
+              {currentTrips.map((trip) => renderTripCard(trip))}
             </Box>
 
             {settledTrips.length > 0 && (
@@ -598,8 +657,8 @@ const Home: React.FC = () => {
                     </IconButton>
                   </Box>
                   <Collapse in={settledOpen} timeout="auto" unmountOnExit>
-                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))', xl: 'repeat(3, minmax(0, 1fr))' }, gap: { xs: 2, md: 3 }, mt: 2 }}>
-                      {settledTrips.map((trip) => renderTripCard(trip, user.email || ''))}
+                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))', xl: 'repeat(3, minmax(0, 1fr))' }, gap: { xs: 1.25, md: 2 }, width: '100%', mt: 2 }}>
+                      {settledTrips.map((trip) => renderTripCard(trip))}
                     </Box>
                   </Collapse>
                 </CardContent>
@@ -616,14 +675,41 @@ const Home: React.FC = () => {
               <Typography color="text.secondary" sx={{ mt: 1, mb: 3 }}>
                 Create a trip or join one from an invite link to start planning with your group.
               </Typography>
-              <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/create-trip')}>
-                Create Your First Trip
-              </Button>
             </CardContent>
           </Card>
         )}
         <PageBottomAd adSlot={AD_SLOTS.homeBottom} />
       </Container>
+      <Fab color="primary" variant="extended" aria-label="Add an expense" onClick={() => { setExpenseTripId(currentTrips[0]?.id || trips[0]?.id || ''); setExpensePickerOpen(true); }} sx={{ position: 'fixed', right: { xs: 16, sm: 28 }, bottom: 'var(--app-fixed-bottom)', zIndex: (theme) => theme.zIndex.speedDial, boxShadow: 4, minHeight: 56, px: 2.5, borderRadius: 999, fontSize: '0.95rem', fontWeight: 700 }}><MoneyIcon sx={{ mr: 1 }} />Add expense</Fab>
+      <ResponsiveFormDialog
+        open={expensePickerOpen}
+        onClose={() => setExpensePickerOpen(false)}
+        title="Add an expense"
+        maxWidth="xs"
+        actions={<><Button onClick={() => setExpensePickerOpen(false)}>Cancel</Button><Button variant="contained" startIcon={<MoneyIcon />} disabled={!expenseTripId} onClick={() => { setExpensePickerOpen(false); navigate(`/trip/${expenseTripId}?addExpense=1`); }}>Enter expense details</Button></>}
+      >
+        <Stack spacing={2}>
+          <Box>
+            <Typography sx={{ fontWeight: 800 }}>Record a shared trip cost</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              Choose the trip first. On the next screen you’ll enter the amount, payer, category, and how the cost should be split.
+            </Typography>
+          </Box>
+          <FormControl fullWidth>
+            <InputLabel id="home-expense-trip-label">Trip</InputLabel>
+            <Select labelId="home-expense-trip-label" label="Trip" value={expenseTripId} onChange={(event) => setExpenseTripId(String(event.target.value))}>
+              {trips.map((trip) => <MenuItem key={trip.id} value={trip.id}>{trip.name}</MenuItem>)}
+            </Select>
+          </FormControl>
+        </Stack>
+      </ResponsiveFormDialog>
+      <Snackbar
+        open={Boolean(feedback)}
+        autoHideDuration={3200}
+        onClose={() => setFeedback('')}
+        message={feedback}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      />
     </Box>
   );
 };

@@ -5,6 +5,16 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  --app-header-height: 60px;
+  --app-header-offset: calc(var(--app-header-height) + env(safe-area-inset-top, 0px));
+  --app-fixed-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  --app-fixed-bottom-raised: calc(80px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 900px) {
+  :root {
+    --app-header-height: 72px;
+  }
 }
 
 * {
@@ -21,6 +31,39 @@ body,
 
 body {
   overflow-x: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (pointer: coarse) {
+  .MuiButton-root,
+  .MuiIconButton-root,
+  .MuiTab-root {
+    min-height: 44px;
+  }
+
+  .MuiIconButton-root {
+    min-width: 44px;
+  }
+
+  .MuiButton-root,
+  .MuiIconButton-root {
+    transition: transform 120ms ease, background-color 120ms ease;
+  }
+
+  .MuiButton-root:active,
+  .MuiIconButton-root:active {
+    transform: scale(0.97);
+  }
 }
 
 a {

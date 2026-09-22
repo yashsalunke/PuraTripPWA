@@ -128,14 +128,14 @@ const TripTimelineTab: React.FC<TripTimelineTabProps> = ({ expenses, payments, a
     ...expenses.map((expense) => ({
       id: `expense-${expense.id}`,
       title: expense.description,
-      subtitle: `${getUserName(expense.paidBy)} paid Rs ${Math.round(expense.amount)}`,
+      subtitle: `${getUserName(expense.paidBy)} paid ₹${Math.round(expense.amount).toLocaleString('en-IN')}`,
       date: expense.timestamp,
       icon: <ExpenseIcon />,
       color: 'primary.main' as const,
     })),
     ...payments.map((payment) => ({
       id: `payment-${payment.id}`,
-      title: `Rs ${Math.round(payment.amount)} payment`,
+      title: `₹${Math.round(payment.amount).toLocaleString('en-IN')} payment`,
       subtitle: `${getUserName(payment.fromUser)} paid ${getUserName(payment.toUser)}`,
       date: payment.timestamp,
       icon: <PaymentIcon />,

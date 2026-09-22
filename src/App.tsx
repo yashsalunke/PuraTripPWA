@@ -1,7 +1,7 @@
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
 import { lazy, Suspense, useEffect } from 'react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
-import { useMediaQuery, Box, CircularProgress } from '@mui/material';
+import { useMediaQuery, Box } from '@mui/material';
 import CssBaseline from '@mui/material/CssBaseline';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
@@ -9,9 +9,12 @@ import ProtectedRoute from './components/ProtectedRoute';
 import NotificationService from './components/NotificationService';
 import OfflineStatus from './components/OfflineStatus';
 import PwaInstallPrompt from './components/PwaInstallPrompt';
+import PwaUpdatePrompt from './components/PwaUpdatePrompt';
 import WhatsNewDialog from './components/WhatsNewDialog';
+import AnnouncementService from './components/AnnouncementService';
 import Footer from './components/Footer';
 import UploadProgressPanel from './components/UploadProgressPanel';
+import PageLoadingSkeleton from './components/PageLoadingSkeleton';
 import { DataCacheProvider } from './contexts/DataCacheContext';
 import { updateSeo } from './utils/seo';
 import { auth } from './firebase/config';
@@ -34,11 +37,7 @@ const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
 const TermsOfService = lazy(() => import('./pages/TermsOfService'));
 
 // Loading fallback component
-const LoadingFallback = () => (
-  <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
-    <CircularProgress />
-  </Box>
-);
+const LoadingFallback = () => <PageLoadingSkeleton />;
 
 const getTheme = (mode: 'light' | 'dark') => {
   const isDark = mode === 'dark';
@@ -260,8 +259,10 @@ function App() {
       <OperationalErrorTracker />
       <NotificationService />
       <OfflineStatus />
-      <PwaInstallPrompt />
+          <PwaInstallPrompt />
+          <PwaUpdatePrompt />
       <WhatsNewDialog />
+      <AnnouncementService />
       <ToastContainer
         position="top-right"
         autoClose={5000}

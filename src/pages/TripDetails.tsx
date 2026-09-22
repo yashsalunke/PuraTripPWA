@@ -1,13 +1,14 @@
 // src/pages/TripDetails.tsx
 import React, { lazy, Suspense, useEffect, useState, useRef } from 'react';
-import { Typography, Box, Menu, MenuItem, LinearProgress, Paper } from '@mui/material';
-import { Edit as EditIcon, Delete as DeleteIcon } from '@mui/icons-material';
+import { Typography, Box, Menu, MenuItem, LinearProgress, Paper, Fab } from '@mui/material';
+import { Edit as EditIcon, Delete as DeleteIcon, AttachMoney as MoneyIcon } from '@mui/icons-material';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit, startAfter, type QueryDocumentSnapshot } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { useDataCache } from '../contexts/DataCacheContext';
 import PageBottomAd from '../components/PageBottomAd';
+import PageLoadingSkeleton from '../components/PageLoadingSkeleton';
 import { AD_SLOTS } from '../config/ads';
 
 // New component imports
@@ -84,6 +85,7 @@ const TripDetails: React.FC = () => {
   const [paymentToUser, setPaymentToUser] = useState('');
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
+  const [paymentPrefilledFromSettlement, setPaymentPrefilledFromSettlement] = useState(false);
   const [paymentMenuAnchor, setPaymentMenuAnchor] = useState<null | HTMLElement>(null);
   const [paymentMenuPayment, setPaymentMenuPayment] = useState<Payment | null>(null);
   const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
@@ -136,6 +138,47 @@ const TripDetails: React.FC = () => {
       setTripSection(0, true);
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    if (searchParams.get('addExpense') === '1' && trip) {
+      openAddExpenseDialog();
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('addExpense');
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [searchParams, trip]);
+
+  useEffect(() => {
+    const expenseId = searchParams.get('expense');
+    const paymentId = searchParams.get('payment');
+    if (expenseId && expenses.length) {
+      const expense = expenses.find((item) => item.id === expenseId);
+      if (expense) {
+        setTripSection(TRIP_SECTIONS.find((section) => section.slug === 'finances')?.value || 1, true);
+        setEditingExpense(expense);
+        setExpenseDesc(expense.description);
+        setExpenseAmount(expense.amount.toString());
+        setExpenseCategory(expense.category || 'Food');
+        setExpensePaidBy(expense.paidBy);
+        setExpenseSplitWith(expense.splitWith || trip?.users || []);
+        setExpenseSplitMode(expense.splitMode || 'equal');
+        setExpenseSplitValues(expense.splitValues || {});
+        setAddExpenseOpen(true);
+      }
+    }
+    if (paymentId && payments.length) {
+      const payment = payments.find((item) => item.id === paymentId);
+      if (payment) {
+        setTripSection(TRIP_SECTIONS.find((section) => section.slug === 'finances')?.value || 1, true);
+        setEditingPayment(payment);
+        setPaymentFromUser(payment.fromUser);
+        setPaymentToUser(payment.toUser);
+        setPaymentAmount(payment.amount.toString());
+        setPaymentMethod(payment.method || '');
+        setAddPaymentOpen(true);
+      }
+    }
+  }, [expenses, payments, searchParams, trip?.users]);
 
   // Create a filtered users object containing only trip participants
   const tripUsers = trip?.users ? trip.users.reduce((acc, email) => {
@@ -690,6 +733,7 @@ const TripDetails: React.FC = () => {
   };
 
   const handleEditPayment = (payment: Payment) => {
+    setPaymentPrefilledFromSettlement(false);
     setEditingPayment(payment);
     setPaymentFromUser(payment.fromUser);
     setPaymentToUser(payment.toUser);
@@ -721,7 +765,8 @@ const TripDetails: React.FC = () => {
         recipients,
         'payment_deleted',
         'Payment Deleted',
-        `${getUserLabel(actor)} deleted a payment of ${formatRupeeAmount(payment.amount)}`
+        `${getUserLabel(actor)} deleted a payment of ${formatRupeeAmount(payment.amount)}`,
+        { relatedPaymentId: payment.id }
       );
     } catch (error) {
       console.error('Error deleting payment:', error);
@@ -945,8 +990,8 @@ const TripDetails: React.FC = () => {
       hasErrors = true;
     } else {
       const amount = parseFloat(expenseAmount);
-      if (isNaN(amount) || amount <= 0) {
-        setExpenseAmountError('Please enter a valid positive amount');
+      if (isNaN(amount) || amount <= 0 || !Number.isInteger(amount)) {
+        setExpenseAmountError('Enter a positive whole-rupee amount');
         hasErrors = true;
       }
     }
@@ -965,7 +1010,7 @@ const TripDetails: React.FC = () => {
       const values = expenseSplitWith.map((email) => Number(expenseSplitValues[email] || 0));
       const total = values.reduce((sum, value) => sum + value, 0);
       const target = expenseSplitMode === 'percentage' ? 100 : Math.round(parseFloat(expenseAmount || '0'));
-      if (values.some((value) => value < 0) || Math.abs(total - target) > 0.01) {
+      if (values.some((value) => value < 0 || (expenseSplitMode === 'amount' && !Number.isInteger(value))) || Math.abs(total - target) > 0.01) {
         setExpenseSplitWithError(expenseSplitMode === 'percentage'
           ? 'Percentages for selected people must total exactly 100%.'
           : 'Custom amounts for selected people must total the expense amount.');
@@ -1010,8 +1055,8 @@ const TripDetails: React.FC = () => {
       hasErrors = true;
     } else {
       const amount = parseFloat(paymentAmount);
-      if (isNaN(amount) || amount <= 0) {
-        setPaymentAmountError('Please enter a valid positive amount');
+      if (isNaN(amount) || amount <= 0 || !Number.isInteger(amount)) {
+        setPaymentAmountError('Enter a positive whole-rupee amount');
         hasErrors = true;
       }
     }
@@ -1057,11 +1102,12 @@ const TripDetails: React.FC = () => {
           recipients,
           'expense_updated',
           'Expense Updated',
-          `${getUserLabel(user.email || '')} updated expense: ${expenseDesc} (${formatRupeeAmount(amount)})`
+          `${getUserLabel(user.email || '')} updated expense: ${expenseDesc} (${formatRupeeAmount(amount)})`,
+          { relatedExpenseId: editingExpense.id }
         );
       } else {
         // Add new
-        await addDoc(collection(db, 'trips', tripId, 'expenses'), {
+        const expenseRef = await addDoc(collection(db, 'trips', tripId, 'expenses'), {
           description: expenseDesc,
           amount,
           paidBy: expensePaidBy,
@@ -1077,7 +1123,8 @@ const TripDetails: React.FC = () => {
           recipients,
           'expense_added',
           'New Expense Added',
-          `${getUserLabel(expensePaidBy)} added expense: ${expenseDesc} (${formatRupeeAmount(amount)})`
+          `${getUserLabel(expensePaidBy)} added expense: ${expenseDesc} (${formatRupeeAmount(amount)})`,
+          { relatedExpenseId: expenseRef.id }
         );
       }
 
@@ -1092,6 +1139,7 @@ const TripDetails: React.FC = () => {
       setExpenseSplitMode('equal');
       setExpenseSplitValues({});
       setEditingExpense(null);
+      setTripSection(TRIP_SECTIONS.find((section) => section.slug === 'finances')?.value || 1);
     } catch (error) {
       console.error('Error saving expense:', error);
       toast.error((error as Error).message || 'Could not save expense. Please try again.');
@@ -1112,6 +1160,22 @@ const TripDetails: React.FC = () => {
     setExpenseSplitWith(expense.splitWith || trip?.users || []);
     setExpenseSplitMode(expense.splitMode || 'equal');
     setExpenseSplitValues(expense.splitValues || {});
+    setAddExpenseOpen(true);
+  };
+
+  const openAddExpenseDialog = () => {
+    setExpensePaidBy(auth.currentUser?.email || '');
+    setExpenseSplitWith(trip?.users || []);
+    setExpenseSplitMode('equal');
+    setExpenseSplitValues({});
+    setEditingExpense(null);
+    setExpenseDesc('');
+    setExpenseAmount('');
+    setExpenseCategory('Food');
+    setExpenseDescError('');
+    setExpenseAmountError('');
+    setExpensePaidByError('');
+    setExpenseSplitWithError('');
     setAddExpenseOpen(true);
   };
 
@@ -1138,7 +1202,8 @@ const TripDetails: React.FC = () => {
         recipients,
         'expense_deleted',
         'Expense Deleted',
-        `${getUserLabel(actor)} deleted expense: ${expense.description} (${formatRupeeAmount(expense.amount)})`
+          `${getUserLabel(actor)} deleted expense: ${expense.description} (${formatRupeeAmount(expense.amount)})`,
+          { relatedExpenseId: expense.id }
       );
     } catch (error) {
       console.error('Error deleting expense:', error);
@@ -1184,10 +1249,11 @@ const TripDetails: React.FC = () => {
           recipients,
           'payment_updated',
           'Payment Updated',
-          `${getUserLabel(user.email || '')} updated a payment: ${formatRupeeAmount(amount)}`
+          `${getUserLabel(user.email || '')} updated a payment: ${formatRupeeAmount(amount)}`,
+          { relatedPaymentId: editingPayment.id }
         );
       } else {
-        await addDoc(collection(db, 'trips', tripId, 'payments'), {
+        const paymentRef = await addDoc(collection(db, 'trips', tripId, 'payments'), {
           fromUser: paymentFromUser,
           toUser: paymentToUser,
           amount,
@@ -1199,7 +1265,8 @@ const TripDetails: React.FC = () => {
           recipients,
           'payment_added',
           'Payment Added',
-          `${getUserLabel(paymentFromUser)} paid ${getUserLabel(paymentToUser)} ${formatRupeeAmount(amount)}`
+          `${getUserLabel(paymentFromUser)} paid ${getUserLabel(paymentToUser)} ${formatRupeeAmount(amount)}`,
+          { relatedPaymentId: paymentRef.id }
         );
       }
 
@@ -1207,6 +1274,7 @@ const TripDetails: React.FC = () => {
       setPaymentToUser('');
       setPaymentAmount('');
       setPaymentMethod('');
+      setPaymentPrefilledFromSettlement(false);
       setEditingPayment(null);
     } catch (error) {
       console.error('Error saving payment:', error);
@@ -1219,11 +1287,7 @@ const TripDetails: React.FC = () => {
   };
 
   if (!trip) {
-    return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
-        <Typography>Loading...</Typography>
-      </Box>
-    );
+    return <PageLoadingSkeleton />;
   }
 
   return (
@@ -1262,6 +1326,11 @@ const TripDetails: React.FC = () => {
       <Box sx={{ px: { xs: 1.25, sm: 2, md: 4 }, py: { xs: 1.25, md: 3 }, maxWidth: 1440, mx: 'auto' }}>
         <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
           <TripSectionNavigation value={tabValue} onChange={setTripSection} />
+          {tabValue === 0 && (
+            <Fab color="primary" variant="extended" aria-label="Add an expense" onClick={openAddExpenseDialog} sx={{ display: { xs: 'flex', sm: 'none' }, position: 'fixed', right: 16, bottom: 'calc(76px + env(safe-area-inset-bottom))', zIndex: (theme) => theme.zIndex.speedDial, minHeight: 60, px: 3, boxShadow: 4 }}>
+              <MoneyIcon sx={{ mr: 1 }} /> Add expense
+            </Fab>
+          )}
 
         <Suspense fallback={<Box sx={{ display: 'grid', placeItems: 'center', minHeight: 240 }}><Typography>Loading section...</Typography></Box>}>
         {tabValue === 1 && (
@@ -1276,13 +1345,20 @@ const TripDetails: React.FC = () => {
             onExpenseMenuOpen={(e, expense) => { setExpenseMenuAnchor(e.currentTarget); setExpenseMenuExpense(expense); }}
             onPaymentMenuOpen={(e, payment) => { handlePaymentMenuOpen(e, payment); }}
             onSettlementClick={(from, to, amount) => {
+              setPaymentPrefilledFromSettlement(true);
               setPaymentFromUser(from);
               setPaymentToUser(to);
               setPaymentAmount(amount.toString());
+              setPaymentMethod('');
+              setPaymentFromError('');
+              setPaymentToError('');
+              setPaymentAmountError('');
+              setPaymentMethodError('');
               setAddPaymentOpen(true);
             }}
-            onOpenAddExpense={() => { setExpensePaidBy(auth.currentUser?.email || ''); setExpenseSplitWith(trip.users); setExpenseSplitMode('equal'); setExpenseSplitValues({}); setEditingExpense(null); setExpenseDesc(''); setExpenseAmount(''); setExpenseCategory('Food'); setExpenseDescError(''); setExpenseAmountError(''); setExpensePaidByError(''); setExpenseSplitWithError(''); setAddExpenseOpen(true); }}
-            onOpenAddPayment={() => { setPaymentFromUser(''); setPaymentToUser(''); setPaymentAmount(''); setPaymentMethod(''); setPaymentFromError(''); setPaymentToError(''); setPaymentAmountError(''); setPaymentMethodError(''); setAddPaymentOpen(true); }}
+            onOpenAddExpense={openAddExpenseDialog}
+            onOpenAddPayment={() => { setPaymentPrefilledFromSettlement(false); setEditingPayment(null); setPaymentFromUser(''); setPaymentToUser(''); setPaymentAmount(''); setPaymentMethod(''); setPaymentFromError(''); setPaymentToError(''); setPaymentAmountError(''); setPaymentMethodError(''); setAddPaymentOpen(true); }}
+            actionsHidden={addExpenseOpen || addPaymentOpen || Boolean(financeProgressLabel)}
           />
         )}
 
@@ -1392,6 +1468,7 @@ const TripDetails: React.FC = () => {
               const target = TRIP_SECTIONS.find((item) => item.slug === section);
               if (target) setTripSection(target.value);
             }}
+            onAddExpense={openAddExpenseDialog}
           />
         )}
 
@@ -1451,8 +1528,9 @@ const TripDetails: React.FC = () => {
 
       <AddPaymentDialog
         open={addPaymentOpen}
-        onClose={() => { setAddPaymentOpen(false); setPaymentFromUser(''); setPaymentToUser(''); setPaymentAmount(''); setPaymentMethod(''); setPaymentFromError(''); setPaymentToError(''); setPaymentAmountError(''); setPaymentMethodError('') }}
+        onClose={() => { setAddPaymentOpen(false); setPaymentPrefilledFromSettlement(false); setEditingPayment(null); setPaymentFromUser(''); setPaymentToUser(''); setPaymentAmount(''); setPaymentMethod(''); setPaymentFromError(''); setPaymentToError(''); setPaymentAmountError(''); setPaymentMethodError('') }}
         editingPayment={editingPayment}
+        settlementPrefill={paymentPrefilledFromSettlement}
         paymentFromUser={paymentFromUser}
         setPaymentFromUser={setPaymentFromUser}
         paymentToUser={paymentToUser}
@@ -1479,7 +1557,7 @@ const TripDetails: React.FC = () => {
           sx={{
             position: 'fixed',
             right: { xs: 16, sm: 24 },
-            bottom: { xs: 84, sm: 24 },
+            bottom: { xs: 'var(--app-fixed-bottom-raised)', sm: 24 },
             width: { xs: 'calc(100% - 32px)', sm: 360 },
             p: 2,
             zIndex: 1500,

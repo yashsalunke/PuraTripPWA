@@ -21,6 +21,7 @@ import { toast } from 'react-toastify';
 import { auth, db, googleApiKey, googleAppId } from '../firebase/config';
 import { UploadManager, isSupportedDocumentFile } from '../services/UploadManager';
 import { ACCESS_OPTIONS, DOCUMENT_ACCEPT, DRIVE_FOLDER_MIME, GOOGLE_EXPORTS, formatFileSize, getDeletedTime, getDocumentIcon, getExtension, getItemTime, getPreviewType, isDeleted, isFolder, isOwnedBy, type DocumentAccessLevel, type DriveFile, type GooglePickerApi, type GooglePickerDocument, type GooglePickerView, type PickedDriveItem, type TripDocument } from '../features/documents/documentModel';
+import MobilePrimaryAction from './MobilePrimaryAction';
 
 interface DocumentsTabProps {
   tripId: string;
@@ -45,6 +46,7 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
   const [accessSaving, setAccessSaving] = React.useState(false);
   const [recycleBinOpen, setRecycleBinOpen] = React.useState(false);
   const [restoringIds, setRestoringIds] = React.useState<Set<string>>(new Set());
+  const uploadInputRef = React.useRef<HTMLInputElement>(null);
   const currentUserEmail = auth.currentUser?.email || null;
 
   const activeDocuments = React.useMemo(
@@ -172,6 +174,7 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
   const uploadInput = (
     <input
       style={{ display: 'none' }}
+      ref={uploadInputRef}
       id="document-file-input"
       type="file"
       accept={DOCUMENT_ACCEPT}
@@ -789,7 +792,7 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
   const hasItems = visibleFolders.length > 0 || visibleDocuments.length > 0;
 
   return (
-    <Box>
+    <Box sx={{ pb: { xs: 12, md: 0 } }}>
       <Box sx={{ mb: { xs: 2, md: 3 }, display: 'flex', alignItems: { xs: 'stretch', sm: 'center' }, justifyContent: 'space-between', flexDirection: { xs: 'column', sm: 'row' }, gap: 1.5 }}>
         <Stack spacing={1}>
           <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
@@ -816,11 +819,11 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
           <Button variant="outlined" startIcon={<CreateFolderIcon />} size="small" onClick={createFolder} disabled={!canWriteCurrentFolder}>
             Folder
           </Button>
-          <label htmlFor="document-file-input" style={{ display: 'inline-flex' }}>
+          <Box component="label" htmlFor="document-file-input" sx={{ display: { xs: 'none', md: 'inline-flex' } }}>
             <Button component="span" variant="contained" startIcon={<CloudUploadIcon />} size="small" disabled={!canWriteCurrentFolder}>
               Upload
             </Button>
-          </label>
+          </Box>
           <Button variant="outlined" startIcon={<RestoreIcon />} size="small" onClick={() => setRecycleBinOpen(true)}>
             Recycle Bin {restorableDeletedItems.length ? `(${restorableDeletedItems.length})` : ''}
           </Button>
@@ -873,11 +876,11 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
             <Typography variant="h5" color="text.secondary" sx={{ mb: 3 }}>
               No documents yet
             </Typography>
-            <label htmlFor="document-file-input">
+            <Box component="label" htmlFor="document-file-input" sx={{ display: { xs: 'none', md: 'inline-flex' } }}>
               <Button component="span" variant="contained" startIcon={<CloudUploadIcon />}>
                 Upload Documents
               </Button>
-            </label>
+            </Box>
           </Paper>
         </Fade>
       ) : (
@@ -958,6 +961,14 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
           })}
         </List>
       )}
+
+      <MobilePrimaryAction
+        label="Upload Document"
+        icon={<CloudUploadIcon sx={{ mr: 1 }} />}
+        onClick={() => uploadInputRef.current?.click()}
+        hidden={driveImporting || Boolean(accessItem || recycleBinOpen || previewDocument)}
+        disabled={!canWriteCurrentFolder}
+      />
 
       <Dialog open={Boolean(accessItem)} onClose={closeAccessDialog} fullWidth maxWidth="sm">
         <DialogTitle>

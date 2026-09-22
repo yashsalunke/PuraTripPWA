@@ -7,6 +7,7 @@ import { collection, addDoc, onSnapshot, query, orderBy, Timestamp, doc, runTran
 import { db, auth } from '../firebase/config';
 import { createNotification } from '../utils/notificationManager';
 import { formatUserNameEmail } from '../utils/userDisplay';
+import MobilePrimaryAction from './MobilePrimaryAction';
 
 interface Message {
   id: string;
@@ -117,6 +118,11 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
     setNewMessage(newText);
     setShowMentions(false);
     setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
+  const focusMessageInput = () => {
+    inputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    inputRef.current?.focus({ preventScroll: true });
   };
 
   const mentionExistsInMessage = (message: string, email: string) => {
@@ -404,7 +410,7 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
   };
 
   return (
-    <Box>
+    <Box sx={{ pb: { xs: 12, md: 0 } }}>
       <Box sx={{ mb: { xs: 2, md: 3 } }}>
         <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
           Conversation
@@ -568,6 +574,7 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
           </Box>
         </CardContent>
       </Card>
+      <MobilePrimaryAction label="Write Message" icon={<ChatIcon sx={{ mr: 1 }} />} onClick={focusMessageInput} hidden={pollOpen} />
     </Box>
   );
 };

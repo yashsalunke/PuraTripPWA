@@ -10,7 +10,7 @@ The app is built as one working checkout with separate Firebase Hosting targets 
 - View a public home page before login.
 - Add members by email or verified mobile number.
 - Sign in with Google or phone OTP for linked accounts.
-- Track expenses, payments, balances, and settlement suggestions.
+- Track expenses, payments, balances, group-wide settlement suggestions, advanced expense filters, and downloadable CSV/PDF finance reports.
 - Sort dashboard trips by created date, pin priority trips, collapse settled/inactive trips per user, and avoid showing unsorted trips while loading.
 - Upload photos and videos with generated thumbnails.
 - Preview media inside the app.

@@ -437,7 +437,7 @@ exports.sendMediaBatchPush = functions.https.onCall(async (data, context) => {
 function notificationPreferenceForType(type) {
   if (String(type || '').startsWith('chat_')) return 'chat';
   if (String(type || '').startsWith('expense_')) return 'expenses';
-  if (String(type || '').startsWith('payment_') || type === 'user_settled' || type === 'debt_settled') return 'payments';
+  if (String(type || '').startsWith('payment_') || type === 'payment_reminder' || type === 'user_settled' || type === 'debt_settled') return 'payments';
   if (type === 'media_uploaded' || type === 'photo_added') return 'media';
   if (type === 'planner_updated' || type === 'trip_plan_changed' || type === 'itinerary_reminder') return 'planner';
   return null;
@@ -553,6 +553,36 @@ async function sendNotificationToUsers(userEmails, title, body, data = {}) {
     console.warn('No active FCM tokens found for notification', { type: data.type || null, recipients: userEmails });
     await writeOperationalEvent({ source: 'notification', severity: 'warning', eventType: 'fcm_no_active_tokens', message: 'No active FCM tokens were available', tripId: data.tripId, metadata: { notificationType: data.type || 'unknown', recipientCount: userEmails.length } });
   }
+}
+
+function calculateTripBalances(expenses, payments, members) {
+  const balances = Object.fromEntries(uniqueEmails(members).map((email) => [email, 0]));
+  expenses.forEach((expense) => {
+    const amount = Number(expense.amount) || 0;
+    const splitUsers = Array.isArray(expense.splitWith) && expense.splitWith.length
+      ? [...new Set(expense.splitWith.filter(Boolean))]
+      : uniqueEmails(members);
+    if (!amount || !splitUsers.length) return;
+    if (balances[expense.paidBy] === undefined) balances[expense.paidBy] = 0;
+    balances[expense.paidBy] += amount;
+    splitUsers.forEach((email) => {
+      if (balances[email] === undefined) balances[email] = 0;
+      balances[email] -= amount / splitUsers.length;
+    });
+  });
+  payments.forEach((payment) => {
+    const amount = Number(payment.amount) || 0;
+    if (balances[payment.fromUser] === undefined) balances[payment.fromUser] = 0;
+    if (balances[payment.toUser] === undefined) balances[payment.toUser] = 0;
+    balances[payment.fromUser] += amount;
+    balances[payment.toUser] -= amount;
+  });
+  return balances;
+}
+
+function formatInr(amount) {
+  const rounded = Math.round((Number(amount) || 0) * 100) / 100;
+  return Number.isInteger(rounded) ? rounded.toLocaleString('en-IN') : rounded.toFixed(2);
 }
 
 async function sendBroadcastEmail(userEmail, subject, htmlBody) {
@@ -947,6 +977,106 @@ exports.sendItineraryReminders = onSchedule({
         tripId: tripRef.id,
         metadata: { itineraryId: itemDoc.id },
       });
+    }
+  }
+});
+
+exports.sendPaymentReminder = functions.https.onCall(async (data, context) => {
+  if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
+  const tripId = String(data?.tripId || '').trim();
+  const debtor = String(data?.debtor || '').trim();
+  const amount = Number(data?.amount) || 0;
+  const sender = String(context.auth.token.email || '').trim();
+  const tripRef = admin.firestore().doc(`trips/${tripId}`);
+  const tripSnapshot = await tripRef.get();
+  const trip = tripSnapshot.data() || {};
+  if (!tripSnapshot.exists || !uniqueEmails(trip.users || []).includes(sender) || !uniqueEmails(trip.users || []).includes(debtor)) {
+    throw new functions.https.HttpsError('permission-denied', 'You must be a member of this trip');
+  }
+  if (!amount || amount < 1 || debtor === sender) throw new functions.https.HttpsError('invalid-argument', 'A valid unpaid settlement is required');
+  const notificationRef = admin.firestore().collection('notifications').doc();
+  await notificationRef.set({
+    userEmail: debtor,
+    tripId,
+    type: 'payment_reminder',
+    title: `Payment reminder: ₹${formatInr(amount)}`,
+    message: `${sender} is reminding you about ₹${formatInr(amount)} owed in ${trip.name || 'your trip'}. Open the trip to settle up.`,
+    read: false,
+    relatedUser: sender,
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
+  return { sent: true };
+});
+
+// Send polite, bounded settlement reminders without requiring a browser to be open.
+// A trip gets one reminder after 24 hours, then every 3 days, capped at 3 reminders.
+exports.sendPaymentReminders = onSchedule({
+  schedule: 'every 1 hours',
+  region: 'us-central1',
+  timeZone: 'UTC',
+  maxInstances: 1,
+  retryCount: 0,
+}, async () => {
+  const now = Date.now();
+  const tripsSnapshot = await admin.firestore().collection('trips').limit(100).get();
+  for (const tripDoc of tripsSnapshot.docs) {
+    const trip = tripDoc.data() || {};
+    if (trip.isActive === false || trip.autoPaymentReminders === false) continue;
+    const members = uniqueEmails(trip.users || []);
+    if (members.length < 2) continue;
+    try {
+      const [expensesSnapshot, paymentsSnapshot] = await Promise.all([
+        tripDoc.ref.collection('expenses').get(),
+        tripDoc.ref.collection('payments').get(),
+      ]);
+      const expenses = expensesSnapshot.docs.map((doc) => doc.data() || {});
+      const payments = paymentsSnapshot.docs.map((doc) => doc.data() || {});
+      const balances = calculateTripBalances(expenses, payments, members);
+      const debtors = Object.entries(balances).filter(([, amount]) => amount < -1);
+      const creditors = Object.entries(balances).filter(([, amount]) => amount > 1);
+      const state = trip.paymentReminderState || {};
+      let changed = false;
+      for (const [debtor, debtorBalance] of debtors) {
+        const userSnapshot = await admin.firestore().collection('users').where('email', '==', debtor).limit(1).get();
+        const user = userSnapshot.docs[0]?.data() || {};
+        if (user.autoPaymentReminders === false || user.notificationPreferences?.payments === false) continue;
+        for (const [creditor, creditorBalance] of creditors) {
+          if (debtor === creditor) continue;
+          const key = `${debtor}__${creditor}`;
+          const previous = state[key] || {};
+          const count = Number(previous.count) || 0;
+          const nextDue = Number(previous.nextDueAt) || (now + 24 * 60 * 60 * 1000);
+          if (count >= 3 || now < nextDue) continue;
+          const amount = Math.min(Math.abs(debtorBalance), creditorBalance);
+          if (amount < 1) continue;
+          const notificationId = `payment-reminder-${tripDoc.id}-${key}-${count + 1}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+          const notificationRef = admin.firestore().collection('notifications').doc(notificationId);
+          const notification = {
+            userEmail: debtor,
+            tripId: tripDoc.id,
+            type: 'payment_reminder',
+            title: `Payment reminder: ₹${formatInr(amount)}`,
+            message: `You still owe ₹${formatInr(amount)} in ${trip.name || 'your trip'}. Open the trip to settle up.`,
+            read: false,
+            relatedUser: creditor,
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          };
+          await admin.firestore().runTransaction(async (transaction) => {
+            const existing = await transaction.get(notificationRef);
+            if (!existing.exists) transaction.create(notificationRef, notification);
+          });
+          state[key] = {
+            count: count + 1,
+            lastSentAt: now,
+            nextDueAt: now + 3 * 24 * 60 * 60 * 1000,
+          };
+          changed = true;
+        }
+      }
+      if (changed) await tripDoc.ref.update({ paymentReminderState: state });
+    } catch (error) {
+      console.error('Payment reminder scan failed', { tripId: tripDoc.id, error });
+      await writeOperationalEvent({ source: 'function', severity: 'error', eventType: 'payment_reminder_failed', message: error.message || 'Payment reminder scan failed', tripId: tripDoc.id });
     }
   }
 });
