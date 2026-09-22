@@ -45,7 +45,6 @@ The app uses lazy-loaded routes and trip sections. Firebase services are separat
 | `/terms-of-service` | `TermsOfService` | Public |
 | `/` | `Home` | Public app info when signed out; protected dashboard when signed in |
 | `/profile` | `Profile` | Protected |
-| `/admin` | `Admin` | Protected and admin-gated |
 | `/create-trip` | `CreateTrip` | Protected |
 | `/trip/:tripId` | `TripDetails` | Protected |
 | `/trip/:tripId/analytics` | `TripAnalytics` | Protected |
@@ -92,10 +91,9 @@ Responsibilities:
 - Maintain media counts.
 - Send push notifications.
 - Send notification emails.
-- Send formatted release-note broadcasts to admins or all users.
+- Send manual and automatic payment reminders for unpaid settlements.
 - Run migration/recompute callables.
 - Stream protected Storage files through `/download`.
-- Persist sanitized operational events and expose admin-only triage callables.
 
 ## Storage Architecture
 
@@ -121,8 +119,6 @@ trips/{tripId}/messages/{messageId}
 trips/{tripId}/locations/{userEmail}
 notifications/{notificationId}
 operationalEvents/{eventId}
-admin/{adminDocId}
-adminBroadcasts/{broadcastId}
 ```
 
 Important design choice: trip membership is stored as user email strings in `trips.users`. User profile documents are keyed by Firebase Auth UID.
@@ -168,7 +164,6 @@ npm.cmd run deploy:prod
 
 ## Scaling Notes
 
-- Admin dashboard currently reads broad datasets and should be paginated as usage grows.
 - Cloud Function recompute tasks scan all trips and should run during maintenance windows.
 - The `photos` collection stores both images and videos; future schema cleanup could rename it to `media`.
 - Firestore and Storage security depend on deployed rules, which should be reviewed separately.

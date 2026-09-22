@@ -52,7 +52,6 @@ npm.cmd run lint
 | Notifications | In-app notification appears for another member |
 | Push | Browser push appears if permissions and token are valid |
 | Email | Notification and formatted release-note broadcast emails send when SMTP is configured |
-| Admin | Non-admin blocked, admin can view dashboard |
 | PWA | Manifest and installability work |
 | Offline | Firestore cache keeps recent data available after network loss |
 | What's New | New release id shows popup once and stores dismissal |

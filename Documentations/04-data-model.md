@@ -14,8 +14,6 @@ trips/{tripId}/documents/{documentId}
 trips/{tripId}/messages/{messageId}
 trips/{tripId}/locations/{userEmail}
 notifications/{notificationId}
-admin/{adminDocId}
-adminBroadcasts/{broadcastId}
 ```
 
 ## users
@@ -35,6 +33,7 @@ Common fields:
 | `phoneLinked` | boolean | Whether phone number is verified |
 | `fcmToken` | string | Push notification token |
 | `notificationsEnabled` | boolean | User push preference |
+| `autoPaymentReminders` | boolean | Whether automatic payment reminders are enabled |
 | `pinnedTripIds` | string[] | User-specific dashboard pinned trip order |
 | `settledTrips` | object | User-specific settled trip markers keyed by trip id |
 | `lastSeenReleaseId` | string | Last release-note popup acknowledged by the user |
@@ -53,11 +52,11 @@ Trip documents are the root object for collaboration.
 | `expenseCount` | number | Expense count |
 | `totalAmount` | number | Total expense amount |
 | `isActive` | boolean | Dashboard visibility |
+| `autoPaymentReminders` | boolean | Whether automatic payment reminders are enabled for the trip |
+| `paymentReminderState` | object | Reminder history and next reminder time by settlement pair |
 | `planner` | string | Rich HTML planner content |
 | `createdAt` | timestamp | Trip creation time for dashboard sorting |
 | `createdAtMillis` | number | Millisecond copy of trip creation time for stable client sorting |
-| `createdAtBackfilled` | boolean | Whether an admin maintenance action filled a missing created date |
-| `createdAtBackfillSource` | string | Source label used when an admin backfilled the created date |
 
 Important note: membership is email-based in the trip document. Profile documents are UID-based, so user lookup often maps email to user profile data.
 
@@ -191,13 +190,6 @@ Stores each participant's latest shared location. Fields include coordinates and
 | `createdAt` | timestamp | Creation time |
 | `relatedData` | object | Optional event metadata |
 
-## admin
-
-Stores admin email allowlist entries. Both frontend and backend check this collection before admin-only actions.
-
-## adminBroadcasts
-
-Created after admin broadcast sends. Stores subject, plain message body, send counts, failures, mode, sender, and timestamp.
 
 ## Firebase Storage Paths
 

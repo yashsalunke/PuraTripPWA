@@ -43,7 +43,6 @@ Routes are lazy-loaded in `src/App.tsx`.
 | `/terms-of-service` | Public | Terms |
 | `/` | Public/protected | Public information when signed out; user trip dashboard when signed in |
 | `/profile` | Protected | Profile and phone linking |
-| `/admin` | Protected + admin check | Admin dashboard |
 | `/create-trip` | Protected | Create trip |
 | `/trip/:tripId` | Protected | Trip workspace |
 | `/trip/:tripId/analytics` | Protected | Trip finance analytics |
@@ -125,7 +124,7 @@ Cloud Functions use the Firebase Functions v1 compatibility API with Node.js 22 
 - Maintain aggregate trip totals.
 - Maintain media count.
 - Send push and email notifications.
-- Validate and send formatted release-note broadcasts; test mode targets admin collection emails.
+- Send manual and automatic payment reminders.
 - Run maintenance callables.
 - Proxy authenticated downloads for Storage files.
 

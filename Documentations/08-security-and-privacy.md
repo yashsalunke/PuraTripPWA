@@ -19,7 +19,6 @@ Trip access is based on email membership:
 trips/{tripId}.users includes currentUser.email
 ```
 
-Admin access is based on the Firestore `admin` collection. The frontend checks admin access for the admin page, and the backend checks admin access before privileged callable actions like broadcast email.
 
 ## Sensitive Data
 
@@ -34,7 +33,6 @@ Sensitive or personal data includes:
 - Expense/payment history.
 - Uploaded media and documents.
 - Notification content.
-- Email broadcast content.
 - Google Drive file metadata and imported document contents when a user imports a Drive folder.
 - Per-user dashboard preferences such as pinned trips, settled trip markers, and last seen release id.
 
@@ -51,7 +49,7 @@ SMTP configuration should use Firebase Secret Manager through `RUNTIME_CONFIG`.
 
 ## Download Protection
 
-The `downloadFile` function requires an ID token and checks trip membership or admin access before streaming Storage objects. This protects media/document downloads even when browser direct fetch is blocked by CORS.
+The `downloadFile` function requires an ID token and checks trip membership before streaming Storage objects. This protects media/document downloads even when browser direct fetch is blocked by CORS.
 
 ## Google Drive Access
 
@@ -73,6 +71,5 @@ Recommended rule checks:
 - User dashboard fields such as `pinnedTripIds`, `settledTrips`, and `lastSeenReleaseId` remain user-specific.
 - Only trip members can read trip documents and subcollections.
 - Only trip members can create expenses, payments, media, documents, chat, planner updates, and location records for that trip.
-- Only admins can read all users/trips or write `adminBroadcasts`.
 - Storage writes are restricted to authenticated trip members.
 - Storage reads are either restricted by rules or routed through `downloadFile`.

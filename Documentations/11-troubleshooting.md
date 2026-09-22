@@ -56,13 +56,12 @@ Check `notifyPhotoAdded` and `updatePhotoCountOnDelete` logs. If needed, run `re
 
 ## Video Thumbnails Missing
 
-Use admin action `Rebuild Video Thumbnails`.
 
 Check:
 
 - `downloadFile` is deployed.
 - Video has a valid `storagePath` or Storage URL.
-- User is admin or belongs to the trip.
+- User belongs to the trip.
 - Browser can fetch the proxy URL.
 
 ## Downloads Fail
@@ -73,7 +72,7 @@ Check:
 - Function `downloadFile` is deployed.
 - Request has Firebase ID token.
 - Storage file exists.
-- User belongs to trip or is admin.
+- User belongs to the trip.
 
 ## Document Preview Does Not Open
 
@@ -101,9 +100,8 @@ Check:
 - `RUNTIME_CONFIG` secret exists.
 - SMTP credentials are valid.
 - `from` address is accepted by the SMTP provider.
-- Cloud Function logs for `emailNotificationCreated` or `sendAdminBroadcastEmail`.
-- Confirm both Hosting and Functions were deployed after broadcast changes.
-- If raw MIME boundaries appear, verify the Functions sanitizer and redeploy the latest Functions version.
+- Cloud Function logs for notification delivery functions.
+- Confirm both Hosting and Functions were deployed after notification changes.
 - Spam/junk folder.
 
 ## Google Maps Does Not Load

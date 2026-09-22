@@ -72,36 +72,6 @@ firebase.cmd functions:secrets:set RUNTIME_CONFIG
 
 Use the JSON structure documented in [Backend and Integrations](./05-backend-and-integrations.md). Do not commit secret values.
 
-## Admin Operations
-
-Admin users are stored in Firestore collection:
-
-```text
-admin
-```
-
-Admin page actions:
-
-- Review users and trips.
-- Broadcast the current release notes to configured admins in test mode.
-- Broadcast the current release notes to all users in normal mode.
-- Rebuild video thumbnails.
-- Backfill missing trip created dates.
-
-Test mode requires no recipient entry; it reads unique emails from the `admin` collection and includes the signed-in admin. Use it before any all-user broadcast.
-
-## Rebuild Video Thumbnails
-
-Use `/admin` -> `Rebuild Video Thumbnails`.
-
-Preconditions:
-
-- User is in `admin` collection.
-- `downloadFile` function is deployed.
-- User has access to trip media or admin authorization passes.
-
-Expected result: videos with missing/outdated thumbnails get new thumbnail metadata.
-
 ## Recompute Counts
 
 Callable functions exist for:
@@ -111,18 +81,6 @@ Callable functions exist for:
 - `migrateTripActiveField`
 
 Use these only during maintenance because they scan all trips.
-
-## Backfill Trip Created Dates
-
-Use `/admin` -> `Backfill Trip Dates`.
-
-Expected behavior:
-
-- Scans all trips.
-- Skips trips that already have saved created-date fields.
-- Uses older trip date fields or the first dated trip activity when available.
-- Leaves trips unchanged when no usable date exists.
-- Shows progress in the admin page and browser console.
 
 ## Incident Checklist
 
@@ -140,7 +98,7 @@ If downloads fail:
 2. Confirm `/download` rewrite exists in `firebase.json`.
 3. Confirm request has a valid Firebase ID token.
 4. Confirm Storage object exists at `storagePath`.
-5. Confirm user belongs to the trip or is admin.
+5. Confirm user belongs to the trip.
 
 If document preview fails:
 

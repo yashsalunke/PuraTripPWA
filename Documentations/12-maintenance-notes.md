@@ -33,7 +33,6 @@
 - Firestore and Storage rules should be documented from deployed rules, not only inferred from app code.
 - Some aggregate data is denormalized and depends on Cloud Functions being deployed.
 - Email and push delivery require live environment verification.
-- Admin maintenance actions scan all trips and may need batching/pagination as data grows.
 - Document access is currently enforced in the app UI; Firestore and Storage rules should be reviewed before relying on it as a security boundary.
 - `photos` collection stores both photos and videos; a future rename to `media` would be clearer but requires migration.
 - Trip membership is email-based; auth identity is UID-based. This is workable but needs consistency checks when emails change.
@@ -51,9 +50,7 @@
 ## Future Improvements
 
 - Add automated unit tests for `tripUtils`.
-- Add integration tests for invite, finances, media upload, and admin guard.
 - Add structured Cloud Function logs with event IDs.
-- Add pagination for admin data loading.
 - Add explicit notification preferences UI.
 - Add export/reporting for trip finance summary.
 - Add data retention and deletion workflow for user privacy.

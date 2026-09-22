@@ -111,7 +111,6 @@ Media capabilities:
 - Bulk zip download.
 - Bulk delete.
 - Sorting and grouping.
-- Admin video thumbnail rebuild for missing or outdated video thumbnails.
 
 Videos use a generated thumbnail frame. The current video thumbnail version is `2`, which allows old videos to be detected and rebuilt.
 
@@ -210,14 +209,5 @@ Common notification events:
 - Planner changed
 - Itinerary reminder
 - Payment added or updated
+- Manual and automatic payment reminders for unpaid settlements
 - Debt settled
-
-## Admin
-
-Admin access is controlled by the Firestore `admin` collection, where allowed emails are stored. Admin users can:
-
-- View users and trips data.
-- View nested trip expenses, payments, media, and messages.
-- Broadcast the current release notes with formatted HTML email content; test mode targets configured admins automatically, while normal mode targets all users.
-- Rebuild missing/outdated video thumbnails.
-- Backfill created dates for older trips that are missing saved created-date fields.

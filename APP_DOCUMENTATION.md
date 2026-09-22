@@ -9,7 +9,6 @@ Primary users:
 - Trip organizers
 - Trip participants
 - Invited users
-- Admin users
 
 Main workflow:
 
@@ -57,7 +56,6 @@ Important files:
 | `/terms-of-service` | `TermsOfService` | Public legal page |
 | `/` | `Home` | Public app info when signed out; trip dashboard when signed in |
 | `/profile` | `Profile` | Protected profile and phone linking |
-| `/admin` | `Admin` | Admin allowlist protected |
 | `/create-trip` | `CreateTrip` | Protected trip creation |
 | `/trip/:tripId` | `TripDetails` | Protected trip workspace |
 | `/trip/:tripId/analytics` | `TripAnalytics` | Protected expense analytics |
@@ -374,12 +372,15 @@ Main events:
 
 - Expense added/updated/deleted.
 - Payment added/updated.
+- Manual and automatic payment reminders for unpaid settlements.
 - Debt settled.
 - Media/document uploaded.
 - User joined.
 - Trip name changed.
 - Planner changed.
 - Itinerary reminder.
+
+Payment reminders can be sent manually from an unpaid settlement. Automatic reminders begin after one day, repeat every few days with a limit, and stop when the balance is settled. Users can disable automatic payment reminders from Profile settings.
 
 Notification documents live in:
 
@@ -399,11 +400,12 @@ Functions:
 
 - `emailNotificationCreated`
 - `pushNotificationCreated`
-- `sendAdminBroadcastEmail`
 - `updateTripTotals`
 - `notifyPhotoAdded`
 - `updatePhotoCountOnDelete`
 - `sendItineraryReminders`
+- `sendPaymentReminders`
+- `sendPaymentReminder`
 - `detectDecisionConflict`
 - `detectEmergencyPackConflict`
 - `migrateTripActiveField`
@@ -431,37 +433,11 @@ Hosting rewrites:
 The function:
 
 1. Requires a Firebase ID token.
-2. Validates trip membership or admin status.
+2. Validates trip membership.
 3. Streams the Storage object.
 4. Forces attachment download.
 
 This is used to avoid Storage CORS issues and to protect downloads.
-
-## 18. Admin
-
-Admin access is controlled by the `admin` collection.
-
-Admin page supports:
-
-- User/trip data review.
-- Nested trip data review.
-- Broadcast the current `CURRENT_RELEASE` notes with formatted HTML email content.
-- Test mode automatically sends to all configured admin emails.
-- Video thumbnail rebuild for missing or stale thumbnails.
-- Trip created-date backfill for older trips missing saved created-date fields.
-- Operational Health filters frontend, upload, Function, and notification delivery events by status, source, and severity. Admins can resolve and reopen events.
-
-Broadcast logs are stored in:
-
-```text
-adminBroadcasts
-```
-
-Operational events are written through authenticated/admin-gated Functions and stored in:
-
-```text
-operationalEvents
-```
 
 ## 19. PWA
 
@@ -514,8 +490,6 @@ trips/{tripId}/documents/{documentId}
 trips/{tripId}/messages/{messageId}
 trips/{tripId}/locations/{userEmail}
 notifications/{notificationId}
-admin/{adminDocId}
-adminBroadcasts/{broadcastId}
 ```
 
 ## 22. Build and Deploy

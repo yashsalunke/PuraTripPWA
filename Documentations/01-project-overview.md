@@ -8,7 +8,6 @@ PuraTrip helps groups manage a trip from one shared workspace. It combines plann
 
 - Trip organizer: creates trips, invites participants, edits trip details, and coordinates the group.
 - Trip participant: joins trips, adds expenses/payments, uploads media/documents, chats, and views plans.
-- Admin user: reviews platform data, sends announcement emails, and runs maintenance actions.
 
 ## Core Value
 
@@ -34,7 +33,6 @@ The project reduces scattered communication across chats, spreadsheets, cloud dr
 | Analytics | Charts contribution, owed, owes, and expense totals |
 | Release notes | Shows a once-per-release What's New popup |
 | Notifications | Creates in-app notifications, push notifications, and optional email notifications |
-| Admin | Shows users/trips data, sends email broadcasts, rebuilds outdated video thumbnails |
 | PWA | Installable app shell with service worker and manifest |
 | Monetization | Conservative bottom-of-content AdSense banners |
 

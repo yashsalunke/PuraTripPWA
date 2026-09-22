@@ -1,6 +1,6 @@
 # PuraTrip Documentation Index
 
-PuraTrip is a React, TypeScript, Vite, and Firebase Progressive Web App for group trip planning, shared expenses, payments, media, documents, live locations, chat, notifications, and admin operations.
+PuraTrip is a React, TypeScript, Vite, and Firebase Progressive Web App for group trip planning, shared expenses, payments, media, documents, live locations, chat, and notifications.
 
 Use this folder as the project handover and demonstration pack.
 
@@ -11,7 +11,7 @@ Use this folder as the project handover and demonstration pack.
 - [Technical Architecture](./03-technical-architecture.md): frontend, backend, routing, state, PWA, and build design.
 - [Data Model](./04-data-model.md): Firestore collections, fields, relationships, and Storage paths.
 - [Backend and Integrations](./05-backend-and-integrations.md): Firebase services, Cloud Functions, notifications, email, download proxy, and ads.
-- [Operational Runbook](./06-operational-runbook.md): routine operations, admin tasks, monitoring, and recovery.
+- [Operational Runbook](./06-operational-runbook.md): routine operations, monitoring, and recovery.
 - [Deployment Guide](./07-deployment-guide.md): local setup, build, Firebase targets, and release process.
 - [Security and Privacy](./08-security-and-privacy.md): authentication, authorization assumptions, personal data, and secrets.
 - [Testing and QA](./09-testing-and-qa.md): test checklist and manual verification flows.

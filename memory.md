@@ -2,7 +2,7 @@
 
 ## Current Project Summary
 
-PuraTrip is a React, TypeScript, Vite, and Firebase PWA for group trip planning. It supports trips, participants, shared finances, payments, media, documents, live locations, planner content, chat, polls, timeline, recap, analytics, notifications, admin operations, offline cache, release notes, and PWA installation.
+PuraTrip is a React, TypeScript, Vite, and Firebase PWA for group trip planning. It supports trips, participants, shared finances, payments, media, documents, live locations, planner content, chat, polls, timeline, recap, analytics, notifications, offline cache, release notes, and PWA installation.
 
 ## Current Working Model
 
@@ -57,7 +57,6 @@ npm.cmd run deploy:functions
 - Offline status and Firestore persistent local cache.
 - Versioned What's New popup after deployments.
 - In-app, push, and optional email notifications.
-- Admin dashboard, formatted release-note broadcasts, admin-only test sends, and video thumbnail rebuild.
 - Bottom-of-content AdSense banners.
 
 ## Firestore Shape
@@ -73,7 +72,6 @@ trips/{tripId}/messages/{messageId}
 trips/{tripId}/locations/{userEmail}
 notifications/{notificationId}
 admin/{adminDocId}
-adminBroadcasts/{broadcastId}
 ```
 
 ## Implementation Notes

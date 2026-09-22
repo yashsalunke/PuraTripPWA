@@ -104,8 +104,6 @@ Verify:
 - Google Drive folder import works in the configured OAuth environment.
 - Invite link adds the signed-in user.
 - What's New popup appears for a new release id and does not repeat after dismissal.
-- Admin page blocks non-admin users.
-- Admin test broadcast sends the current release notes to configured admin emails if SMTP is configured.
 - PWA install prompt/manifest is available.
 
 ## Release Notes Template

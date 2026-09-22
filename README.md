@@ -32,7 +32,7 @@ The app is built as one working checkout with separate Firebase Hosting targets 
 - Use offline cache and a visible connection status indicator.
 - Show versioned What's New release notes after deployments.
 - Receive in-app, push, and optional email notifications.
-- Use an admin dashboard for data review, formatted release-note broadcasts, video thumbnail maintenance, and trip date backfill.
+- Send payment reminders manually or receive automatic reminders for unpaid settlements.
 - Install the app as a PWA.
 - Show low-impact AdSense banner placements.
 
@@ -86,7 +86,6 @@ Documentations/
 | `/terms-of-service` | Public | Terms |
 | `/` | Public/protected | Public app information when signed out, trip dashboard when signed in |
 | `/profile` | Protected | Profile, photo, verified phone |
-| `/admin` | Protected and admin-gated | Admin dashboard |
 | `/create-trip` | Protected | Create trip |
 | `/trip/:tripId` | Protected | Trip workspace |
 | `/trip/:tripId/analytics` | Protected | Trip expense analytics |
@@ -175,11 +174,10 @@ Main backend jobs:
 - Maintain media counts.
 - Send push notifications for trip events.
 - Send scheduled itinerary reminders to activity owners or the full trip group.
+- Send timely payment reminders for unpaid settlements.
 - Send notification emails when SMTP is configured.
-- Send formatted release-note broadcasts to admins in test mode or all users in normal mode.
 - Provide authenticated `/download` proxy for Storage files.
 - Run maintenance callables for counts and legacy trip fields.
-- Capture frontend, upload, Function, and notification delivery events for admin triage.
 
 SMTP is configured through Firebase Secret Manager secret `RUNTIME_CONFIG`.
 

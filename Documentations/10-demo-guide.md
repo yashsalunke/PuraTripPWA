@@ -12,7 +12,6 @@ Prepare:
 - One existing demo trip.
 - A small image, one short video, and one PDF.
 - A small Google Drive folder with nested supported files if showing Drive import.
-- Admin account access if showing admin dashboard.
 - Browser notification permission already allowed if showing push notifications.
 
 ## Five-Minute Demo Flow
@@ -34,7 +33,6 @@ Prepare:
 15. Open Locations and explain live sharing.
 16. Show Profile with verified phone linking.
 17. Show the What's New popup behavior by changing the release id in a test build.
-18. Show Admin dashboard if audience is technical or operational.
 
 ## Technical Demo Talking Points
 
@@ -54,4 +52,3 @@ Prepare:
 - Settlement suggestions reduce who needs to pay whom.
 - Dashboard settled grouping is user-specific and can also happen automatically after 30 days of no user-involving finance activity when the user's balance is zero.
 - Trip membership is controlled by the `users` email array.
-- Admin email broadcasts are sanitized and logged.

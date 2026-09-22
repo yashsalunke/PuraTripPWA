@@ -5,7 +5,7 @@
 | Service | Usage |
 | --- | --- |
 | Authentication | Google sign-in, phone OTP login, route protection |
-| Firestore | Trips, users, expenses, payments, media metadata, documents, chat, locations, notifications, admin data |
+| Firestore | Trips, users, expenses, payments, media metadata, documents, chat, locations, notifications |
 | Storage | Media, thumbnails, documents, profile photos |
 | Cloud Messaging | Browser push notifications |
 | Cloud Functions | Aggregates, notifications, email, maintenance, download proxy |
@@ -20,11 +20,12 @@ All functions are defined in `functions/index.js`.
 | --- | --- | --- |
 | `emailNotificationCreated` | Firestore create on `notifications/{notificationId}` | Sends an email for an in-app notification when SMTP is configured |
 | `pushNotificationCreated` | Firestore create on `notifications/{notificationId}` | Sends the matching push independently for every persisted email/in-app notification |
-| `sendAdminBroadcastEmail` | Callable HTTPS | Admin-only release email plus matching push; test mode targets admins and normal mode targets all users |
 | `updateTripTotals` | Firestore write on expenses | Recomputes trip `totalAmount` and `expenseCount` |
 | `notifyPhotoAdded` | Firestore create on photos | Increments `photoCount` and sends push notification |
 | `updatePhotoCountOnDelete` | Firestore delete on photos | Decrements `photoCount` safely |
 | `sendItineraryReminders` | Scheduled every five minutes | Sends due itinerary reminders to the owner or trip group |
+| `sendPaymentReminders` | Scheduled hourly | Sends limited reminders for unpaid settlements |
+| `sendPaymentReminder` | Callable HTTPS | Sends a manual reminder for an unpaid settlement |
 | `detectDecisionConflict` | Firestore update on decisions | Preserves the earlier version when a stale edit is synchronized |
 | `detectEmergencyPackConflict` | Firestore update on emergency pack | Preserves the earlier version when a stale edit is synchronized |
 | `migrateTripActiveField` | Callable HTTPS | Migrates legacy active field names to `isActive` |
@@ -67,7 +68,7 @@ Hosting rewrites `/download` to `downloadFile`. The function:
 
 1. Handles CORS preflight.
 2. Requires a Firebase ID token.
-3. Verifies the user belongs to the trip or is an admin.
+3. Verifies the user belongs to the trip.
 4. Reads the Storage object.
 5. Streams the file with `Content-Disposition: attachment`.
 
