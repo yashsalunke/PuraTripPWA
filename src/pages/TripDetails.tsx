@@ -1,10 +1,10 @@
 // src/pages/TripDetails.tsx
-import React, { lazy, Suspense, useEffect, useState, useRef } from 'react';
+import React, { lazy, Suspense, useEffect, useState, useRef, useMemo } from 'react';
 import { Typography, Box, Menu, MenuItem, LinearProgress, Paper, Fab } from '@mui/material';
 import { Edit as EditIcon, Delete as DeleteIcon, AttachMoney as MoneyIcon } from '@mui/icons-material';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit, startAfter, type QueryDocumentSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit, startAfter, where, type QueryDocumentSnapshot } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { useDataCache } from '../contexts/DataCacheContext';
 import PageBottomAd from '../components/PageBottomAd';
@@ -56,12 +56,15 @@ const TripDetails: React.FC = () => {
   const [trip, setTrip] = useState<Trip | null>(null);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [photos, setPhotos] = useState<Photo[]>([]);
+  const activePhotos = useMemo(() => photos.filter((photo) => !photo.deletedAt), [photos]);
+  const deletedPhotos = useMemo(() => photos.filter((photo) => Boolean(photo.deletedAt)), [photos]);
   const mediaCursorRef = useRef<QueryDocumentSnapshot | null>(null);
   const [hasMoreMedia, setHasMoreMedia] = useState(true);
   const [loadingMoreMedia, setLoadingMoreMedia] = useState(false);
   const [documents, setDocuments] = useState<TripDocument[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [transactionHistory, setTransactionHistory] = useState<{ tripId: string; activities: TripActivity[] } | null>(null);
+  const [mediaAuditLogs, setMediaAuditLogs] = useState<Array<{ id: string; action: string; count?: number; actor?: string; createdAt?: Timestamp }>>([]);
   const transactionActivities = transactionHistory && transactionHistory.tripId === tripId ? transactionHistory.activities : [];
   const [users, setUsers] = useState<Record<string, User>>({});
   const [tabValue, setTabValue] = useState(0);
@@ -241,7 +244,7 @@ const TripDetails: React.FC = () => {
 
         const photosSnap = await getDocs(query(collection(db, 'trips', tripId, 'photos'), orderBy('uploadedAt', 'desc')));
         const photosData: Photo[] = [];
-        photosSnap.forEach((d) => { const data = d.data() as Photo & { deletedAt?: unknown }; if (!data.deletedAt) photosData.push({ ...data, id: d.id }); });
+        photosSnap.forEach((d) => { const data = d.data() as Photo; photosData.push({ ...data, id: d.id }); });
         mediaCursorRef.current = null;
         setHasMoreMedia(false);
         setPhotos(photosData);
@@ -259,6 +262,15 @@ const TripDetails: React.FC = () => {
         console.error('Initial trip fetch failed', err);
       }
     })();
+  }, [tripId]);
+
+  useEffect(() => {
+    if (!tripId) return;
+    return onSnapshot(
+      query(collection(db, 'trips', tripId, 'mediaAuditLogs'), orderBy('createdAt', 'desc')),
+      (snapshot) => setMediaAuditLogs(snapshot.docs.map((entry) => ({ id: entry.id, ...(entry.data() as Omit<typeof mediaAuditLogs[number], 'id'>) }))),
+      (error) => console.error('Failed to load media timeline events:', error),
+    );
   }, [tripId]);
 
   // Subscriptions to realtime updates
@@ -287,21 +299,17 @@ const TripDetails: React.FC = () => {
       (snapshot) => {
         const photosData: Photo[] = [];
         snapshot.forEach((doc) => {
-          const data = doc.data() as Photo & { deletedAt?: unknown };
-          if (!data.deletedAt) photosData.push({ ...data, id: doc.id });
+          const data = doc.data() as Photo;
+          photosData.push({ ...data, id: doc.id });
         });
         mediaCursorRef.current = null;
         setHasMoreMedia(false);
-        setPhotos((current) => {
-          const byId = new Map(current.map((photo) => [photo.id, photo]));
-          snapshot.docChanges().forEach((change) => {
-            if (change.type === 'removed') byId.delete(change.doc.id);
-          });
-          photosData.forEach((photo) => byId.set(photo.id, photo));
-          return Array.from(byId.values()).sort((a, b) => (
-            (b.uploadedAt?.toDate().getTime() || 0) - (a.uploadedAt?.toDate().getTime() || 0)
-          ));
-        });
+        // The complete snapshot is authoritative. Re-merging with local state
+        // can resurrect a permanently deleted item when an older snapshot wins
+        // a race with the optimistic UI update.
+        setPhotos(photosData.sort((a, b) => (
+          (b.uploadedAt?.toDate().getTime() || 0) - (a.uploadedAt?.toDate().getTime() || 0)
+        )));
       }
     );
 
@@ -327,22 +335,16 @@ const TripDetails: React.FC = () => {
       }
     );
 
-    const unsubscribeUsers = onSnapshot(collection(db, 'users'), (snapshot) => {
-      const usersData: Record<string, User> = {};
-      snapshot.forEach((doc) => {
-        const userData = doc.data();
-        if (userData.email) {
-          usersData[userData.email] = {
-            email: userData.email,
-            name: userData.name || userData.email,
-            photoURL: userData.photoURL,
-            phoneNumber: userData.phoneNumber,
-            phoneLinked: userData.phoneLinked,
-          };
-        }
-      });
-      setUsers(usersData);
-    });
+    const memberEmails = trip?.users || [];
+    if (memberEmails.length) {
+      Promise.all(Array.from({ length: Math.ceil(memberEmails.length / 30) }, (_, index) =>
+        getDocs(query(collection(db, 'users'), where('email', 'in', memberEmails.slice(index * 30, index * 30 + 30))))
+      )).then((snapshots) => {
+        const usersData: Record<string, User> = {};
+        snapshots.forEach((snapshot) => snapshot.forEach((userDoc) => { const userData = userDoc.data(); if (userData.email) usersData[userData.email] = userData as User; }));
+        setUsers(usersData);
+      }).catch((error) => console.warn('Failed to load trip member profiles', error));
+    }
 
     return () => {
       unsubscribeTrip();
@@ -350,9 +352,8 @@ const TripDetails: React.FC = () => {
       unsubscribePhotos();
       unsubscribeDocuments();
       unsubscribePayments();
-      unsubscribeUsers();
     };
-  }, [tripId]);
+  }, [tripId, trip?.users]);
 
   useEffect(() => {
     if (!tripId) return;
@@ -513,8 +514,54 @@ const TripDetails: React.FC = () => {
     setSelectedPhotos(newSelected);
   };
 
+  const handleRestoreMedia = async (photo: { id: string }) => {
+    if (!tripId) return;
+    const previous = photos.find((item) => item.id === photo.id);
+    setPhotos((current) => current.map((item) => item.id === photo.id ? { ...item, deletedAt: null, deletedBy: null } : item));
+    try {
+      await updateDoc(doc(db, 'trips', tripId, 'photos', photo.id), { deletedAt: null, deletedBy: null });
+      if (auth.currentUser) await addDoc(collection(db, 'trips', tripId, 'mediaAuditLogs'), { action: 'restore', mediaIds: [photo.id], count: 1, actor: auth.currentUser.email || auth.currentUser.uid, createdAt: Timestamp.now() });
+      toast.success('Media restored from the recycle bin.');
+    } catch (error) {
+      if (previous) setPhotos((current) => current.map((item) => item.id === photo.id ? previous : item));
+      console.error('Failed to restore media', error);
+      toast.error('Could not restore this media item.');
+    }
+  };
+
+  const handlePermanentDeleteMedia = async (photosToDelete: Array<{ id: string }>) => {
+    if (!tripId || photosToDelete.length === 0) return;
+    if (!window.confirm(`Permanently delete ${photosToDelete.length} media item${photosToDelete.length === 1 ? '' : 's'}? This cannot be undone.`)) return;
+    const ids = new Set(photosToDelete.map((photo) => photo.id));
+    const previous = photos.filter((photo) => ids.has(photo.id));
+    setPhotos((current) => current.filter((photo) => !ids.has(photo.id)));
+    try {
+      await Promise.all(photosToDelete.map((photo) => deleteDoc(doc(db, 'trips', tripId, 'photos', photo.id))));
+      if (auth.currentUser) await addDoc(collection(db, 'trips', tripId, 'mediaAuditLogs'), { action: 'permanent_delete', mediaIds: photosToDelete.map((photo) => photo.id), count: photosToDelete.length, actor: auth.currentUser.email || auth.currentUser.uid, createdAt: Timestamp.now() });
+      toast.success('Selected media permanently deleted.');
+    } catch (error) {
+      setPhotos((current) => [...current, ...previous.filter((photo) => !current.some((item) => item.id === photo.id))]);
+      console.error('Failed to permanently delete media', error);
+      toast.error('Could not permanently delete the selected media.');
+    }
+  };
+
+  const handleRestoreMediaBulk = async (photosToRestore: Array<{ id: string }>) => {
+    if (!tripId || photosToRestore.length === 0) return;
+    const restoredAt = Timestamp.now();
+    setPhotos((current) => current.map((item) => photosToRestore.some((photo) => photo.id === item.id) ? { ...item, deletedAt: null, deletedBy: null } : item));
+    try {
+      await Promise.all(photosToRestore.map((photo) => updateDoc(doc(db, 'trips', tripId, 'photos', photo.id), { deletedAt: null, deletedBy: null })));
+      if (auth.currentUser) await addDoc(collection(db, 'trips', tripId, 'mediaAuditLogs'), { action: 'bulk_restore', mediaIds: photosToRestore.map((photo) => photo.id), count: photosToRestore.length, actor: auth.currentUser.email || auth.currentUser.uid, createdAt: restoredAt });
+      toast.success('Selected media restored.');
+    } catch (error) {
+      console.error('Failed to restore selected media', error);
+      toast.error('Could not restore all selected media.');
+    }
+  };
+
   const handleSelectAll = (visibleIds?: string[]) => {
-    const targetIds = visibleIds ?? photos.map(photo => photo.id);
+    const targetIds = visibleIds ?? activePhotos.map(photo => photo.id);
     const allTargetSelected = targetIds.length > 0 && targetIds.every(id => selectedPhotos.has(id));
     const nextSelected = new Set(selectedPhotos);
 
@@ -656,12 +703,16 @@ const TripDetails: React.FC = () => {
     if (!confirmDelete) return;
 
     try {
+      const deletedAt = Timestamp.now();
       await Promise.all(selectedItems.map(async (photo) => {
         await updateDoc(doc(db, 'trips', tripId, 'photos', photo.id), {
-          deletedAt: Timestamp.now(),
+          deletedAt,
           deletedBy: auth.currentUser?.email || auth.currentUser?.uid || 'unknown',
         });
       }));
+      setPhotos((current) => current.map((photo) => selectedItems.some((item) => item.id === photo.id)
+        ? { ...photo, deletedAt, deletedBy: auth.currentUser?.email || auth.currentUser?.uid || 'unknown' }
+        : photo));
       if (auth.currentUser) {
         await addDoc(collection(db, 'trips', tripId, 'mediaAuditLogs'), {
           action: 'bulk_delete',
@@ -1365,8 +1416,9 @@ const TripDetails: React.FC = () => {
         {tabValue === 2 && (
           <MediaTab
             tripId={tripId!}
-            photos={photos}
-            totalMediaCount={Math.max(trip.photoCount || 0, photos.length)}
+            photos={activePhotos}
+            deletedPhotos={deletedPhotos}
+            totalMediaCount={Math.max(trip.photoCount || 0, activePhotos.length)}
             selectionMode={selectionMode}
             selectedPhotos={selectedPhotos}
             sortBy={sortBy}
@@ -1381,6 +1433,9 @@ const TripDetails: React.FC = () => {
             onPhotoSelect={handlePhotoSelect}
             onBulkDownload={handleBulkDownload}
             onBulkDelete={handleBulkDelete}
+            onRestoreMedia={handleRestoreMedia}
+            onRestoreMediaBulk={handleRestoreMediaBulk}
+            onPermanentDeleteMedia={handlePermanentDeleteMedia}
             onSort={handleSort}
             onGroup={handleGroup}
             onClearSortAndGroup={handleClearSortAndGroup}
@@ -1451,6 +1506,7 @@ const TripDetails: React.FC = () => {
             photos={photos}
             documents={documents}
             getUserName={getUserName}
+            mediaAuditLogs={mediaAuditLogs}
           />
         )}
 

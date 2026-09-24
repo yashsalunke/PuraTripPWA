@@ -3,14 +3,13 @@ import React, { useEffect, useState } from 'react';
 import { Container, Typography, Card, CardContent, Box, Button, Stack, Avatar, Alert, Collapse, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Snackbar, Fab, Skeleton, FormControl, InputLabel, Select } from '@mui/material';
 import { Photo as PhotoIcon, AttachMoney as MoneyIcon, Add as AddIcon, FlightTakeoff as TripIcon, PhoneIphone as PhoneIcon, Groups as GroupsIcon, Chat as ChatIcon, Folder as FolderIcon, PushPin as PinIcon, PushPinOutlined as PinOutlinedIcon, ExpandMore as ExpandMoreIcon, CheckCircle as CheckCircleIcon, CheckCircleOutline as CheckCircleOutlineIcon, MoreVert as MoreVertIcon } from '@mui/icons-material';
 import { alpha } from '@mui/material/styles';
-import { collection, query, where, onSnapshot, doc, getDoc, getDocs, setDoc, serverTimestamp, updateDoc, deleteField } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, doc, getDoc, setDoc, serverTimestamp, updateDoc, deleteField } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import Header from '../components/Header';
 import PageBottomAd from '../components/PageBottomAd';
 import { AD_SLOTS } from '../config/ads';
-import { calculateBalances } from '../utils/tripUtils';
 import ResponsiveFormDialog from '../components/ResponsiveFormDialog';
 
 interface Trip {
@@ -31,23 +30,6 @@ interface Trip {
 }
 
 type DateLike = Date | string | number | { toMillis?: () => number; seconds?: number } | null;
-
-interface Expense {
-  id: string;
-  description: string;
-  amount: number;
-  paidBy: string;
-  splitWith?: string[];
-  timestamp?: { toMillis?: () => number; seconds?: number } | null;
-}
-
-interface Payment {
-  id: string;
-  fromUser: string;
-  toUser: string;
-  amount: number;
-  timestamp?: { toMillis?: () => number; seconds?: number } | null;
-}
 
 interface UserSettledTrip {
   settledAtMillis?: number;
@@ -191,24 +173,12 @@ const Home: React.FC = () => {
       const entries = await Promise.all(trips.map(async (trip) => {
         try {
           const settledTrip = userSettledTrips[trip.id];
-          const settledAt = getTimestampMillis(settledTrip?.settledAt) || settledTrip?.settledAtMillis || 0;
+          const settledAt = getDateTime(settledTrip?.settledAt) || settledTrip?.settledAtMillis || 0;
 
-          const [expensesSnapshot, paymentsSnapshot] = await Promise.all([
-            getDocs(collection(db, 'trips', trip.id, 'expenses')),
-            getDocs(collection(db, 'trips', trip.id, 'payments')),
-          ]);
-          const expenses = expensesSnapshot.docs.map((item) => ({ id: item.id, ...item.data() } as Expense));
-          const payments = paymentsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() } as Payment));
           const userEmail = user.email || '';
-          const userTransactions = [...expenses, ...payments].filter((transaction) => (
-            isUserInTransaction(transaction, userEmail, trip.users || [])
-          ));
-          const latestUserActivityAt = userTransactions.reduce((latest, transaction) => (
-            Math.max(latest, getTimestampMillis(transaction.timestamp))
-          ), 0);
+          const latestUserActivityAt = 0;
           const hasNewUserTransaction = Boolean(settledAt && latestUserActivityAt > settledAt);
-          const balances = calculateBalances(expenses, payments, { users: trip.users || [] });
-          const balance = balances[userEmail] || 0;
+          const balance = Number((trip as Trip & { balanceSummary?: Record<string, number> }).balanceSummary?.[userEmail] || 0);
           const isUserBalanced = Math.abs(balance) <= 0.01;
           const isInactiveForUser = latestUserActivityAt > 0 && Date.now() - latestUserActivityAt >= AUTO_SETTLED_INACTIVE_MS;
           const isManualSettled = Boolean(settledAt && !hasNewUserTransaction);
@@ -266,19 +236,6 @@ const Home: React.FC = () => {
     if (createdDiff !== 0) return createdDiff;
     return a.name.localeCompare(b.name);
   });
-
-  const getTimestampMillis = getDateTime;
-
-  const isExpense = (transaction: Expense | Payment): transaction is Expense => 'paidBy' in transaction;
-
-  const isUserInTransaction = (transaction: Expense | Payment, userEmail: string, tripUsers: string[]) => {
-    if (!userEmail) return false;
-    if (isExpense(transaction)) {
-      const splitUsers = transaction.splitWith && transaction.splitWith.length > 0 ? transaction.splitWith : tripUsers;
-      return transaction.paidBy === userEmail || splitUsers.includes(userEmail);
-    }
-    return transaction.fromUser === userEmail || transaction.toUser === userEmail;
-  };
 
   const currentTrips = sortTrips(trips.filter((trip) => !settledTripIds.has(trip.id) || pinnedTripIds.includes(trip.id)));
   const settledTrips = sortTrips(trips.filter((trip) => settledTripIds.has(trip.id) && !pinnedTripIds.includes(trip.id)));

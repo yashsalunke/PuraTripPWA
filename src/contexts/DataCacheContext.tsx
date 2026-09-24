@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../firebase/config';
-import { collection, onSnapshot, query, where, orderBy, limit } from 'firebase/firestore';
+import { collection, onSnapshot, query, where, orderBy, limit, getDocs } from 'firebase/firestore';
 import type { AppUserProfile } from '../types/domain';
 import type { TripExpense, TripMedia, TripPayment, TripWorkspace } from '../features/trip/tripWorkspaceTypes';
 
@@ -43,21 +43,20 @@ export const DataCacheProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return;
       }
 
-      // subscribe to users collection (small, used for name lookup)
-      const usersUnsub = onSnapshot(collection(db, 'users'), (snapshot) => {
-        const usersMap: Record<string, AppUserProfile> = {};
-        snapshot.forEach((d) => {
-          const data = d.data();
-          if (data.email) usersMap[data.email] = data;
-        });
-        setUsers(usersMap);
-      });
-      unsubRefs.current['users'] = usersUnsub;
-
       // Subscribe to trips where the current user is a member
       const tripsQuery = query(collection(db, 'trips'), where('users', 'array-contains', user.email || user.uid));
 
       const tripsUnsub = onSnapshot(tripsQuery, (snapshot) => {
+        const memberEmails = Array.from(new Set(snapshot.docs.flatMap((d) => (d.data().users || []) as string[]))).filter(Boolean);
+        if (memberEmails.length) {
+          getDocs(query(collection(db, 'users'), where('email', 'in', memberEmails.slice(0, 30))))
+            .then((profiles) => {
+              const usersMap: Record<string, AppUserProfile> = {};
+              profiles.forEach((d) => { const data = d.data(); if (data.email) usersMap[data.email] = data as AppUserProfile; });
+              setUsers(usersMap);
+            })
+            .catch((error) => console.warn('Failed to load trip member profiles', error));
+        }
         snapshot.forEach((d) => {
           const tripId = d.id;
           // set basic trip object

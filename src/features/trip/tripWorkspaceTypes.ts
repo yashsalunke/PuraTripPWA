@@ -65,6 +65,8 @@ export interface TripMedia {
   tags?: string[];
   album?: string;
   location?: string;
+  deletedAt?: Timestamp | null;
+  deletedBy?: string | null;
 }
 
 export interface TripDocumentRecord {
@@ -86,4 +88,3 @@ export interface TripDocumentRecord {
 }
 
 export type DownloadableMedia = Pick<TripMedia, 'id' | 'url' | 'type' | 'name' | 'storagePath' | 'thumbnailStoragePath'>;
-

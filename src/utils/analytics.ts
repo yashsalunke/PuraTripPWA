@@ -1,5 +1,6 @@
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../firebase/config';
+import { logFirebaseAnalyticsEvent } from '../firebase/config';
 
 type AnalyticsMetadata = Record<string, string | number | boolean | null | undefined>;
 
@@ -8,7 +9,14 @@ const adminAnalyticsCallable = httpsCallable(functions, 'getAdminAnalytics');
 
 export const logAnalyticsEvent = (eventName: string, route = window.location.pathname, metadata: AnalyticsMetadata = {}) => {
   void logCallable({ eventName, route, metadata }).catch(() => {
-    // Analytics must never interrupt the user flow.
+    if (import.meta.env.DEV) console.warn('Manual analytics event failed', { eventName, route });
+  });
+};
+
+// Keep native GA4 and the existing manual Firestore analytics in parallel.
+export const logNativeAnalyticsEvent = (eventName: string, parameters: AnalyticsMetadata = {}) => {
+  void logFirebaseAnalyticsEvent(eventName, parameters).catch((error) => {
+    if (import.meta.env.DEV) console.warn('Firebase Analytics event failed', { eventName, error });
   });
 };
 

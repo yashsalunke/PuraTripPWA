@@ -17,6 +17,8 @@ export interface MediaItem {
   tags?: string[];
   album?: string;
   location?: string;
+  deletedAt?: unknown;
+  deletedBy?: string | null;
 }
 
 export type MediaSort = 'date' | 'size' | 'uploadedBy' | null;
@@ -80,4 +82,3 @@ export const buildMediaView = (items: MediaItem[], options: MediaViewOptions): M
     return groups;
   }, {});
 };
-

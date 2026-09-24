@@ -244,6 +244,9 @@ const Admin: React.FC = () => {
   const [tripDateBackfillRunning, setTripDateBackfillRunning] = useState(false);
   const [tripDateBackfillMessage, setTripDateBackfillMessage] = useState('');
   const [tripDateBackfillError, setTripDateBackfillError] = useState('');
+  const [balanceRebuildRunning, setBalanceRebuildRunning] = useState(false);
+  const [balanceRebuildMessage, setBalanceRebuildMessage] = useState('');
+  const [balanceRebuildError, setBalanceRebuildError] = useState('');
   const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
   const [analyticsError, setAnalyticsError] = useState('');
   const [analyticsOpen, setAnalyticsOpen] = useState(true);
@@ -614,6 +617,24 @@ const Admin: React.FC = () => {
     }
   };
 
+  const handleRebuildTripBalances = async () => {
+    if (!window.confirm('Recalculate balances and totals for every trip? This may take time for a large dataset.')) return;
+    setBalanceRebuildRunning(true);
+    setBalanceRebuildMessage('Recalculating balances for all trips...');
+    setBalanceRebuildError('');
+    try {
+      const rebuild = httpsCallable(getFunctions(firebaseApp), 'recomputeTotals', { timeout: 540000 });
+      const result = await rebuild({});
+      const updated = Number((result.data as { updated?: number }).updated || 0);
+      setBalanceRebuildMessage(`Balance rebuild complete. Updated ${updated} trip${updated === 1 ? '' : 's'}. Refresh the Home dashboard to see corrected values.`);
+    } catch (err) {
+      setBalanceRebuildError((err as Error).message || 'Could not rebuild trip balances.');
+      setBalanceRebuildMessage('');
+    } finally {
+      setBalanceRebuildRunning(false);
+    }
+  };
+
   if (checkingAccess) {
     return (
       <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
@@ -682,6 +703,9 @@ const Admin: React.FC = () => {
             >
               {tripDateBackfillRunning ? 'Backfilling...' : 'Backfill Trip Dates'}
             </Button>
+            <Button variant="outlined" color="warning" onClick={() => void handleRebuildTripBalances()} disabled={balanceRebuildRunning}>
+              {balanceRebuildRunning ? 'Rebuilding Balances...' : 'Rebuild Trip Balances'}
+            </Button>
             <Button variant="outlined" onClick={() => window.location.reload()}>
               Refresh
             </Button>
@@ -716,6 +740,8 @@ const Admin: React.FC = () => {
         )}
         {tripDateBackfillError && <Alert severity="error" sx={{ mb: 3 }}>{tripDateBackfillError}</Alert>}
         {tripDateBackfillMessage && <Alert severity="info" sx={{ mb: 3 }}>{tripDateBackfillMessage}</Alert>}
+        {balanceRebuildError && <Alert severity="error" sx={{ mb: 3 }}>{balanceRebuildError}</Alert>}
+        {balanceRebuildMessage && <Alert severity="info" sx={{ mb: 3 }}>{balanceRebuildMessage}</Alert>}
 
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(5, 1fr)' }, gap: 2, mb: 3 }}>
           <Card>

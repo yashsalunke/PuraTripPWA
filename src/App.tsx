@@ -19,7 +19,7 @@ import { DataCacheProvider } from './contexts/DataCacheContext';
 import { updateSeo } from './utils/seo';
 import { auth } from './firebase/config';
 import { onAuthStateChanged } from 'firebase/auth';
-import { logAnalyticsEvent } from './utils/analytics';
+import { logAnalyticsEvent, logNativeAnalyticsEvent } from './utils/analytics';
 import AppErrorBoundary from './components/AppErrorBoundary';
 import { getErrorDetails, reportOperationalEvent } from './utils/operationalEvents';
 
@@ -196,6 +196,7 @@ const AnalyticsTracker = () => {
   useEffect(() => {
     const route = `${location.pathname}${location.search}`;
     logAnalyticsEvent('site_visit', route, { referrer: document.referrer ? new URL(document.referrer).hostname : '' });
+    logNativeAnalyticsEvent('page_view', { page_path: route, page_location: window.location.href, page_title: document.title });
   }, [location.pathname, location.search]);
 
   useEffect(() => {
@@ -205,6 +206,7 @@ const AnalyticsTracker = () => {
       if (sessionStorage.getItem(loginKey)) return;
       sessionStorage.setItem(loginKey, '1');
       logAnalyticsEvent('login', window.location.pathname, { provider: user.providerData[0]?.providerId || 'unknown' });
+      logNativeAnalyticsEvent('login', { method: user.providerData[0]?.providerId || 'unknown' });
     });
     let lastActivity = 0;
     const recordActivity = () => {
@@ -212,6 +214,7 @@ const AnalyticsTracker = () => {
       if (now - lastActivity < 60_000) return;
       lastActivity = now;
       logAnalyticsEvent('activity', window.location.pathname, { action: 'interaction' });
+      logNativeAnalyticsEvent('user_engagement', { engagement_time_msec: 1 });
     };
     window.addEventListener('click', recordActivity, { passive: true });
     window.addEventListener('keydown', recordActivity, { passive: true });

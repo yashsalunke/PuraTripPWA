@@ -39,6 +39,7 @@ interface TripTimelineTabProps {
   photos: Array<{ id: string; name?: string; uploadedBy: string; uploadedAt?: TimestampLike; type?: string }>;
   documents: Array<{ id: string; name?: string; uploadedBy?: string | null; uploadedAt?: TimestampLike }>;
   getUserName: (email: string) => string;
+  mediaAuditLogs?: Array<{ id: string; action: string; count?: number; actor?: string; createdAt?: TimestampLike }>;
 }
 
 const toDate = (value: TimestampLike) => {
@@ -52,7 +53,7 @@ const formatDate = (value: TimestampLike) => toDate(value).getTime() ? toDate(va
 
 const pluralize = (count: number, singular: string, plural = `${singular}s`) => count === 1 ? singular : plural;
 
-const TripTimelineTab: React.FC<TripTimelineTabProps> = ({ expenses, payments, activities, photos, documents, getUserName }) => {
+const TripTimelineTab: React.FC<TripTimelineTabProps> = ({ expenses, payments, activities, photos, documents, getUserName, mediaAuditLogs = [] }) => {
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
 
   const toggleGroup = (groupId: string) => {
@@ -125,6 +126,19 @@ const TripTimelineTab: React.FC<TripTimelineTabProps> = ({ expenses, payments, a
   });
 
   const items: TimelineItem[] = [
+    ...mediaAuditLogs.map((log) => {
+      const count = Number(log.count) || 1;
+      const noun = pluralize(count, 'media item');
+      const action = log.action === 'bulk_delete' ? 'moved' : log.action === 'bulk_restore' ? 'restored' : log.action === 'permanent_delete' ? 'permanently deleted' : 'updated';
+      return {
+        id: `media-audit-${log.id}`,
+        title: `${getUserName(log.actor || 'unknown')} ${action} ${count} ${noun}`,
+        subtitle: log.action === 'bulk_delete' ? 'Moved to recycle bin' : log.action === 'bulk_restore' ? 'Restored from recycle bin' : log.action === 'permanent_delete' ? 'Deleted from the recycle bin' : 'Media updated',
+        date: log.createdAt,
+        icon: <MediaIcon />,
+        color: log.action === 'permanent_delete' ? 'error.main' as const : 'secondary.main' as const,
+      };
+    }),
     ...expenses.map((expense) => ({
       id: `expense-${expense.id}`,
       title: expense.description,

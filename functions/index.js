@@ -353,6 +353,39 @@ exports.updateOperationalEventStatus = functions.https.onCall(async (data, conte
   return { updated: true };
 });
 
+// Persist a small health snapshot for dashboards and external checks. This is
+// intentionally separate from operationalEvents so the monitor does not create
+// a self-repeating event stream.
+exports.monitorProductionHealth = onSchedule({
+  schedule: 'every 15 minutes',
+  region: 'us-central1',
+  timeZone: 'UTC',
+  maxInstances: 1,
+  retryCount: 0,
+}, async () => {
+  const now = Date.now();
+  const since = admin.firestore.Timestamp.fromMillis(now - 60 * 60 * 1000);
+  const snapshot = await admin.firestore().collection('operationalEvents')
+    .where('createdAt', '>=', since)
+    .orderBy('createdAt', 'desc')
+    .limit(500)
+    .get();
+  const events = snapshot.docs.map((entry) => entry.data() || {});
+  const errors = events.filter((event) => ['error', 'critical'].includes(event.severity));
+  const openErrors = errors.filter((event) => event.status !== 'resolved');
+  const byType = {};
+  errors.forEach((event) => { byType[event.eventType || 'unknown'] = (byType[event.eventType || 'unknown'] || 0) + 1; });
+  await admin.firestore().doc('operationalHealth/current').set({
+    windowStart: since,
+    checkedAt: admin.firestore.FieldValue.serverTimestamp(),
+    eventsLastHour: events.length,
+    errorsLastHour: errors.length,
+    openErrorsLastHour: openErrors.length,
+    errorTypesLastHour: byType,
+    status: openErrors.length > 0 ? 'degraded' : 'healthy',
+  });
+});
+
 exports.logAnalyticsEvent = functions.https.onCall(async (data, context) => {
   const eventName = String(data?.eventName || '').trim().slice(0, 80);
   const route = String(data?.route || '').trim().slice(0, 180) || '/';
@@ -824,33 +857,44 @@ exports.sendAdminBroadcastEmail = functions
     };
   });
 
-// Update trip totals when expenses change
-exports.updateTripTotals = functions.firestore
-  .document('trips/{tripId}/expenses/{expenseId}')
-  .onWrite(async (change, context) => {
-    const tripId = context.params.tripId;
+// Keep trip totals and per-member balances server-maintained. Clients can use the
+// trip document for summaries without re-reading every expense and payment.
+async function recomputeTripSummary(tripId) {
     const tripRef = admin.firestore().doc(`trips/${tripId}`);
 
-    // Get all expenses
     const expensesSnapshot = await admin.firestore()
       .collection(`trips/${tripId}/expenses`)
       .get();
 
+    const paymentsSnapshot = await admin.firestore().collection(`trips/${tripId}/payments`).get();
+    const tripSnapshot = await tripRef.get();
+    const members = (tripSnapshot.data() || {}).users || [];
     let totalAmount = 0;
     let expenseCount = 0;
+    const expenses = [];
 
     expensesSnapshot.forEach(doc => {
       const data = doc.data();
       totalAmount += data.amount || 0;
       expenseCount++;
+      expenses.push(data);
     });
-
-    // Update trip document
+    const payments = paymentsSnapshot.docs.map((entry) => entry.data());
     await tripRef.update({
       totalAmount,
-      expenseCount
+      expenseCount,
+      paymentCount: payments.length,
+      balanceSummary: calculateTripBalances(expenses, payments, members),
     });
-  });
+}
+
+exports.updateTripSummaryOnExpense = functions.firestore
+  .document('trips/{tripId}/expenses/{expenseId}')
+  .onWrite((change, context) => recomputeTripSummary(context.params.tripId));
+
+exports.updateTripSummaryOnPayment = functions.firestore
+  .document('trips/{tripId}/payments/{paymentId}')
+  .onWrite((change, context) => recomputeTripSummary(context.params.tripId));
 
 // Send notification when photo is added
 exports.notifyPhotoAdded = functions.firestore
@@ -1018,24 +1062,32 @@ exports.sendPaymentReminders = onSchedule({
   retryCount: 0,
 }, async () => {
   const now = Date.now();
-  const tripsSnapshot = await admin.firestore().collection('trips').limit(100).get();
+  // Do not cap this scan: the previous 100-trip limit silently skipped users
+  // once the product grew beyond the first page.
+  const tripsSnapshot = await admin.firestore().collection('trips').get();
   for (const tripDoc of tripsSnapshot.docs) {
     const trip = tripDoc.data() || {};
     if (trip.isActive === false || trip.autoPaymentReminders === false) continue;
     const members = uniqueEmails(trip.users || []);
     if (members.length < 2) continue;
     try {
-      const [expensesSnapshot, paymentsSnapshot] = await Promise.all([
-        tripDoc.ref.collection('expenses').get(),
-        tripDoc.ref.collection('payments').get(),
-      ]);
-      const expenses = expensesSnapshot.docs.map((doc) => doc.data() || {});
-      const payments = paymentsSnapshot.docs.map((doc) => doc.data() || {});
-      const balances = calculateTripBalances(expenses, payments, members);
+      // New trips use the server-maintained summary. Keep the read fallback for
+      // older trips until their first expense/payment change rebuilds it.
+      let balances = trip.balanceSummary;
+      if (!balances || typeof balances !== 'object') {
+        const [expensesSnapshot, paymentsSnapshot] = await Promise.all([
+          tripDoc.ref.collection('expenses').get(),
+          tripDoc.ref.collection('payments').get(),
+        ]);
+        const expenses = expensesSnapshot.docs.map((doc) => doc.data() || {});
+        const payments = paymentsSnapshot.docs.map((doc) => doc.data() || {});
+        balances = calculateTripBalances(expenses, payments, members);
+      }
       const debtors = Object.entries(balances).filter(([, amount]) => amount < -1);
       const creditors = Object.entries(balances).filter(([, amount]) => amount > 1);
       const state = trip.paymentReminderState || {};
       let changed = false;
+      const activeKeys = new Set();
       for (const [debtor, debtorBalance] of debtors) {
         const userSnapshot = await admin.firestore().collection('users').where('email', '==', debtor).limit(1).get();
         const user = userSnapshot.docs[0]?.data() || {};
@@ -1043,6 +1095,7 @@ exports.sendPaymentReminders = onSchedule({
         for (const [creditor, creditorBalance] of creditors) {
           if (debtor === creditor) continue;
           const key = `${debtor}__${creditor}`;
+          activeKeys.add(key);
           const previous = state[key] || {};
           const count = Number(previous.count) || 0;
           const nextDue = Number(previous.nextDueAt) || (now + 24 * 60 * 60 * 1000);
@@ -1073,6 +1126,13 @@ exports.sendPaymentReminders = onSchedule({
           changed = true;
         }
       }
+      // A fully settled pair must be eligible for a fresh reminder later.
+      Object.keys(state).forEach((key) => {
+        if (!activeKeys.has(key)) {
+          delete state[key];
+          changed = true;
+        }
+      });
       if (changed) await tripDoc.ref.update({ paymentReminderState: state });
     } catch (error) {
       console.error('Payment reminder scan failed', { tripId: tripDoc.id, error });
@@ -1261,15 +1321,24 @@ exports.recomputeTotals = functions.https.onCall(async (data, context) => {
   for (const tripDoc of tripsSnapshot.docs) {
     const tripId = tripDoc.id;
     const expensesSnap = await admin.firestore().collection(`trips/${tripId}/expenses`).get();
+    const paymentsSnap = await admin.firestore().collection(`trips/${tripId}/payments`).get();
     let totalAmount = 0;
     let expenseCount = 0;
+    const expenses = [];
     expensesSnap.forEach((doc) => {
       const d = doc.data() || {};
       totalAmount += d.amount || 0;
       expenseCount++;
+      expenses.push(d);
     });
 
-    batch.update(tripDoc.ref, { totalAmount, expenseCount });
+    const payments = paymentsSnap.docs.map((entry) => entry.data() || {});
+    batch.update(tripDoc.ref, {
+      totalAmount,
+      expenseCount,
+      paymentCount: payments.length,
+      balanceSummary: calculateTripBalances(expenses, payments, tripDoc.data().users || []),
+    });
     updated++;
 
     // Commit periodically to avoid too-large batches

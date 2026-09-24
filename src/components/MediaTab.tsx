@@ -13,6 +13,7 @@ import ResponsiveFormDialog from './ResponsiveFormDialog';
 interface MediaTabProps {
   tripId: string;
   photos: Photo[];
+  deletedPhotos: Photo[];
   totalMediaCount?: number;
   selectionMode: boolean;
   selectedPhotos: Set<string>;
@@ -25,6 +26,9 @@ interface MediaTabProps {
   onPhotoSelect: (photoId: string) => void;
   onBulkDownload: (selectedMedia?: Photo[], onProgress?: (progress: DownloadProgress) => void, onControls?: (controls: import('../utils/zipDownload').DownloadControls | null) => void) => Promise<{ failedMediaIds?: string[] } | void>;
   onBulkDelete: (selectedMedia?: Photo[]) => void;
+  onRestoreMedia: (photo: Photo) => void;
+  onRestoreMediaBulk: (photos: Photo[]) => void;
+  onPermanentDeleteMedia: (photos: Photo[]) => void;
   onSort: (sortType: 'date' | 'size' | 'uploadedBy') => void;
   onGroup: (groupType: 'date' | 'uploadedBy') => void;
   onClearSortAndGroup: () => void;
@@ -41,6 +45,7 @@ const isHeicMedia = (photo: Photo) => /\.(heic|heif)(?:$|[?#])/i.test(`${photo.n
 const MediaTab: React.FC<MediaTabProps> = ({
   tripId,
   photos,
+  deletedPhotos,
   selectionMode,
   selectedPhotos,
   sortBy,
@@ -52,6 +57,9 @@ const MediaTab: React.FC<MediaTabProps> = ({
   onPhotoSelect,
   onBulkDownload,
   onBulkDelete,
+  onRestoreMedia,
+  onRestoreMediaBulk,
+  onPermanentDeleteMedia,
   onSort,
   onGroup,
   onClearSortAndGroup,
@@ -92,6 +100,13 @@ const MediaTab: React.FC<MediaTabProps> = ({
   const [showFilters, setShowFilters] = useState(false);
   const [mediaToolsOpen, setMediaToolsOpen] = useState(false);
   const [filterToolsOpen, setFilterToolsOpen] = useState(false);
+  const [recycleBinOpen, setRecycleBinOpen] = useState(false);
+  const [selectedDeletedPhotos, setSelectedDeletedPhotos] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    const availableIds = new Set(deletedPhotos.map((photo) => photo.id));
+    setSelectedDeletedPhotos((current) => new Set(Array.from(current).filter((id) => availableIds.has(id))));
+  }, [deletedPhotos]);
   const [uploadHistoryTick, setUploadHistoryTick] = useState(0);
   const [downloadDialogOpen, setDownloadDialogOpen] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState<DownloadProgress | null>(null);
@@ -115,6 +130,11 @@ const MediaTab: React.FC<MediaTabProps> = ({
       onPhotoSelect(photoId);
       longPressTimerRef.current = null;
     }, 550);
+  };
+
+  const handleDirectMediaSelect = (photoId: string) => {
+    if (!selectionMode) _onToggleSelectionMode();
+    onPhotoSelect(photoId);
   };
 
   useEffect(() => {
@@ -473,7 +493,9 @@ const MediaTab: React.FC<MediaTabProps> = ({
     />
   );
 
-  if (photos.length === 0) {
+  // Keep the standard empty state, but render the header so the recycle-bin
+  // control remains visible even when there is no active or deleted media.
+  if (photos.length === 0 && deletedPhotos.length === 0) {
     return (
       <Box sx={{ pb: { xs: 12, md: 0 } }}>
         <Fade in={true}>
@@ -511,8 +533,11 @@ const MediaTab: React.FC<MediaTabProps> = ({
             Media
           </Typography>
           <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-            <Chip size="small" color="primary" variant="outlined" label={`${totalMediaCount} media`} />
-            {(sortBy || groupBy) && <Chip size="small" color="secondary" variant="outlined" label={`${visibleMediaCount} shown`} />}
+            {photos.length > 0 && <Chip size="small" color="primary" variant="outlined" label={`${totalMediaCount} media`} />}
+            {photos.length > 0 && (sortBy || groupBy) && <Chip size="small" color="secondary" variant="outlined" label={`${visibleMediaCount} shown`} />}
+            <Button size="small" variant="outlined" startIcon={<DeleteIcon />} onClick={() => setRecycleBinOpen(true)} disabled={deletedPhotos.length === 0}>
+              Recycle bin{deletedPhotos.length > 0 ? ` (${deletedPhotos.length})` : ''}
+            </Button>
           </Stack>
         </Stack>
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'auto auto auto' }, alignItems: 'center', justifyContent: { xs: 'stretch', sm: 'flex-end' }, gap: 1, width: { xs: '100%', sm: 'auto' } }}>
@@ -536,7 +561,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
             </Button>
           )}
 
-          {selectionMode && selectedPhotos.size > 0 && (
+          {photos.length > 0 && selectionMode && selectedPhotos.size > 0 && (
             <Button
               variant="contained"
               startIcon={<DownloadIcon />}
@@ -549,7 +574,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
             </Button>
           )}
 
-          {selectionMode && selectedPhotos.size > 0 && (
+          {photos.length > 0 && selectionMode && selectedPhotos.size > 0 && (
             <Button
               variant="text"
               onClick={onClearSelection}
@@ -561,7 +586,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
             </Button>
           )}
 
-          {selectionMode && selectedPhotos.size > 0 && (
+          {photos.length > 0 && selectionMode && selectedPhotos.size > 0 && (
             <Button
               variant="contained"
               color="error"
@@ -576,6 +601,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
           )}
 
           <Button
+            sx={photos.length === 0 ? { display: 'none' } : undefined}
             variant={selectionMode ? "outlined" : "contained"}
             onClick={_onToggleSelectionMode}
             size="small"
@@ -586,7 +612,15 @@ const MediaTab: React.FC<MediaTabProps> = ({
         </Box>
       </Box>
 
-      <Button size="small" variant={mediaToolsOpen || sortBy || groupBy ? 'contained' : 'outlined'} startIcon={<SortIcon />} onClick={() => setMediaToolsOpen(true)} sx={{ display: { xs: 'inline-flex', lg: 'none' }, width: 'fit-content', mb: 1.5 }}>
+      {photos.length === 0 && (
+        <Paper elevation={2} sx={{ p: 6, mb: 2, textAlign: 'center', borderRadius: 4, bgcolor: 'background.paper', border: '2px dashed', borderColor: 'divider' }}>
+          <PermMediaIcon sx={{ fontSize: 64, color: 'text.secondary', mb: 2 }} />
+          <Typography variant="h5" color="text.secondary" sx={{ mb: 1 }}>No active media</Typography>
+          <Typography color="text.secondary">Upload new media or open the recycle bin to restore deleted items.</Typography>
+      </Paper>
+      )}
+
+      <Button size="small" variant={mediaToolsOpen || sortBy || groupBy ? 'contained' : 'outlined'} startIcon={<SortIcon />} onClick={() => setMediaToolsOpen(true)} sx={{ display: photos.length === 0 ? 'none' : { xs: 'inline-flex', lg: 'none' }, width: 'fit-content', mb: 1.5 }}>
         Sort & group{sortBy || groupBy ? ' • Active' : ''}
       </Button>
       <Dialog open={mediaToolsOpen} onClose={() => setMediaToolsOpen(false)} fullWidth maxWidth="sm" sx={{ display: { xs: 'block', lg: 'none' }, '& .MuiDialog-container': { alignItems: 'flex-end' }, '& .MuiDialog-paper': { m: 0, borderRadius: '18px 18px 0 0', width: '100%' } }}>
@@ -616,7 +650,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
         </DialogContent>
         <DialogActions><Button onClick={() => setFilterToolsOpen(false)}>Done</Button></DialogActions>
       </Dialog>
-      <Box sx={{ mb: { xs: 2, md: 3 }, display: { xs: 'none', lg: 'grid' }, gridTemplateColumns: '1fr auto', alignItems: 'center', gap: { xs: 1.5, md: 2 } }}>
+      <Box sx={{ mb: { xs: 2, md: 3 }, display: photos.length === 0 ? 'none' : { xs: 'none', lg: 'grid' }, gridTemplateColumns: '1fr auto', alignItems: 'center', gap: { xs: 1.5, md: 2 } }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
           <Typography variant="body2" sx={{ width: { xs: '100%', sm: 'auto' }, mr: { sm: 1 }, fontWeight: 700 }}>Sort by</Typography>
           <Button
@@ -691,7 +725,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
           if (window.matchMedia('(min-width: 900px)').matches) setShowFilters((current) => !current);
            else setFilterToolsOpen(true);
         }}
-        sx={{ display: { xs: 'inline-flex', lg: 'none' }, width: 'fit-content', mt: 0, ml: 1.5, mb: 1.5 }}
+         sx={{ display: photos.length === 0 ? 'none' : { xs: 'inline-flex', lg: 'none' }, width: 'fit-content', mt: 0, ml: 1.5, mb: 1.5 }}
       >
         {showFilters ? 'Hide filters' : 'Show filters'}{hasActiveFilters ? ' • Active' : ''}
       </Button>
@@ -755,7 +789,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
       </Box>
       </Collapse>
 
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mb: 2 }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mb: 2, display: photos.length === 0 ? 'none' : 'flex' }}>
         <Button size="small" variant="outlined" startIcon={<StorageIcon />} onClick={() => setShowUploadHistory((current) => !current)} aria-expanded={showUploadHistory}>
           Storage: {formatBytes(storageSummary.total)}
         </Button>
@@ -777,6 +811,36 @@ const MediaTab: React.FC<MediaTabProps> = ({
           })}
         </Paper>
       </Collapse>
+
+      <Dialog open={recycleBinOpen} onClose={() => setRecycleBinOpen(false)} fullWidth maxWidth="md">
+        <DialogTitle>Recycle bin</DialogTitle>
+        <DialogContent dividers>
+          {deletedPhotos.length === 0 ? <Typography color="text.secondary">The recycle bin is empty.</Typography> : (
+            <>
+              <Stack direction="row" spacing={1} sx={{ mb: 2 }} flexWrap="wrap">
+                <Button size="small" variant="outlined" onClick={() => setSelectedDeletedPhotos(new Set(deletedPhotos.map((photo) => photo.id)))}>Select all</Button>
+                <Button size="small" variant="outlined" disabled={selectedDeletedPhotos.size === 0} onClick={() => { const selected = deletedPhotos.filter((photo) => selectedDeletedPhotos.has(photo.id)); onRestoreMediaBulk(selected); setSelectedDeletedPhotos(new Set()); }}>Restore selected</Button>
+                <Button size="small" color="error" variant="contained" disabled={selectedDeletedPhotos.size === 0} onClick={() => { const selected = deletedPhotos.filter((photo) => selectedDeletedPhotos.has(photo.id)); void onPermanentDeleteMedia(selected); setSelectedDeletedPhotos(new Set()); }}>Delete permanently</Button>
+              </Stack>
+              <ImageList cols={isSmallScreen ? 2 : 4} gap={10}>
+                {deletedPhotos.map((photo) => (
+                  <ImageListItem key={photo.id} sx={{ border: selectedDeletedPhotos.has(photo.id) ? 2 : 1, borderColor: selectedDeletedPhotos.has(photo.id) ? 'primary.main' : 'divider', borderRadius: 1, overflow: 'hidden' }}>
+                    <Box sx={{ position: 'relative', height: 150, bgcolor: 'action.hover' }}>
+                      {photo.thumbnailUrl || photo.url ? <Box component="img" src={photo.thumbnailUrl || photo.url} alt={photo.name || 'Deleted media'} sx={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.75 }} /> : null}
+                      <Checkbox checked={selectedDeletedPhotos.has(photo.id)} onChange={() => setSelectedDeletedPhotos((current) => { const next = new Set(current); if (next.has(photo.id)) next.delete(photo.id); else next.add(photo.id); return next; })} sx={{ position: 'absolute', top: 0, left: 0, bgcolor: 'background.paper' }} />
+                      <Stack direction="row" spacing={0.5} sx={{ position: 'absolute', bottom: 4, left: 4, right: 4 }}>
+                        <Button size="small" variant="contained" onClick={() => onRestoreMedia(photo)}>Restore</Button>
+                        <Button size="small" color="error" variant="contained" onClick={() => void onPermanentDeleteMedia([photo])}>Delete</Button>
+                      </Stack>
+                    </Box>
+                  </ImageListItem>
+                ))}
+              </ImageList>
+            </>
+          )}
+        </DialogContent>
+        <DialogActions><Button onClick={() => setRecycleBinOpen(false)}>Close</Button></DialogActions>
+      </Dialog>
 
       {selectionMode && (
         <Box sx={{ mb: 2 }}>
@@ -828,10 +892,11 @@ const MediaTab: React.FC<MediaTabProps> = ({
               {result.slice(pageIndex * MEDIA_PAGE_BLOCK_SIZE, (pageIndex + 1) * MEDIA_PAGE_BLOCK_SIZE).map((photo) => (
                 <ImageListItem key={photo.id} onTouchStart={() => handleMediaTouchStart(photo.id)} onTouchEnd={clearLongPress} onTouchCancel={clearLongPress} sx={{ borderRadius: 2, overflow: 'hidden', position: 'relative' }}>
                   <Box sx={{ position: 'relative' }}>
-                    {selectionMode && (
+                    <>
                       <Checkbox
                         checked={selectedPhotos.has(photo.id)}
-                        onChange={() => onPhotoSelect(photo.id)}
+                        onChange={() => handleDirectMediaSelect(photo.id)}
+                        onClick={(event) => event.stopPropagation()}
                         inputProps={{ 'aria-label': `Select media uploaded by ${getUserName(photo.uploadedBy)}` }}
                         sx={{
                           position: 'absolute',
@@ -844,7 +909,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
                           },
                         }}
                       />
-                    )}
+                    </>
                     {getPreviewUrl(photo) ? (
                       <img
                         src={getPreviewUrl(photo)}
@@ -976,10 +1041,11 @@ const MediaTab: React.FC<MediaTabProps> = ({
                   {grouped[groupKey].slice(pageIndex * MEDIA_PAGE_BLOCK_SIZE, (pageIndex + 1) * MEDIA_PAGE_BLOCK_SIZE).map((photo) => (
                     <ImageListItem key={photo.id} onTouchStart={() => handleMediaTouchStart(photo.id)} onTouchEnd={clearLongPress} onTouchCancel={clearLongPress} sx={{ borderRadius: 2, overflow: 'hidden', position: 'relative' }}>
                       <Box sx={{ position: 'relative' }}>
-                        {selectionMode && (
+                        <>
                           <Checkbox
                             checked={selectedPhotos.has(photo.id)}
-                            onChange={() => onPhotoSelect(photo.id)}
+                            onChange={() => handleDirectMediaSelect(photo.id)}
+                            onClick={(event) => event.stopPropagation()}
                             inputProps={{ 'aria-label': `Select media uploaded by ${getUserName(photo.uploadedBy)}` }}
                             sx={{
                               position: 'absolute',
@@ -992,7 +1058,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
                               },
                             }}
                           />
-                        )}
+                        </>
                         {getPreviewUrl(photo) ? (
                             <img
                               src={getPreviewUrl(photo)}

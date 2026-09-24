@@ -1,32 +1,24 @@
 // src/pages/CreateTrip.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Container, Typography, TextField, Button, Box, Chip, Card, CardContent, Avatar, Stack, Autocomplete, createFilterOptions } from '@mui/material';
 import { Add as AddIcon, Delete as DeleteIcon, GroupAdd as GroupAddIcon, TripOrigin as TripIcon, ArrowBack as ArrowBackIcon } from '@mui/icons-material';
-import { collection, addDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
 import { findUserByPhoneNumber, looksLikePhoneNumber } from '../utils/profile';
 import { formatUserNameEmail } from '../utils/userDisplay';
 
-interface User {
-  email: string;
-  name: string;
-  phoneNumber?: string;
-  phoneLinked?: boolean;
-}
-
 const CreateTrip: React.FC = () => {
   const [tripName, setTripName] = useState('');
   const [userEmails, setUserEmails] = useState<string[]>([]);
   const [newContacts, setNewContacts] = useState<string[]>([]);
   const [contactInput, setContactInput] = useState('');
-  const [users, setUsers] = useState<Record<string, User>>({});
   const [tripNameError, setTripNameError] = useState('');
   const [emailError, setEmailError] = useState('');
   const navigate = useNavigate();
 
-  const getUserName = (email: string) => users[email]?.name || email;
+  const getUserName = (email: string) => email;
 
   const validateEmail = (email: string): boolean => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -36,25 +28,6 @@ const CreateTrip: React.FC = () => {
   const validateTripName = (name: string): boolean => {
     return name.trim().length >= 2;
   };
-
-  useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, 'users'), (snapshot) => {
-      const usersData: Record<string, User> = {};
-      snapshot.forEach((doc) => {
-        const userData = doc.data();
-        if (userData.email) {
-          usersData[userData.email] = {
-            email: userData.email,
-            name: userData.name || userData.email,
-            phoneNumber: userData.phoneNumber,
-            phoneLinked: userData.phoneLinked,
-          };
-        }
-      });
-      setUsers(usersData);
-    });
-    return unsubscribe;
-  }, []);
 
   const handleAddContact = async () => {
     setEmailError('');
@@ -94,7 +67,7 @@ const CreateTrip: React.FC = () => {
     setContactInput('');
   };
 
-  const availableUsers = Object.keys(users).filter((email) => email.toLowerCase() !== auth.currentUser?.email?.toLowerCase() && !userEmails.some((added) => added.toLowerCase() === email.toLowerCase())).sort((first, second) => getUserName(first).localeCompare(getUserName(second)));
+  const availableUsers: string[] = [];
 
   const handleRemoveEmail = (email: string) => {
     setUserEmails(userEmails.filter(e => e !== email));
