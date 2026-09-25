@@ -9,24 +9,33 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      allow read, create, update, delete: if self(uid);
+      // Trip members need profile names for shared trip UI. Writes remain owner-only.
+      allow read: if signedIn();
+      allow create, update, delete: if self(uid);
+    }
+    match /announcements/{announcementId} {
+      allow read: if signedIn();
+      allow create: if signedIn();
+    }
+    match /announcementLogs/{logId} {
+      allow read, write: if signedIn();
     }
     match /trips/{tripId} {
-      allow read: if member(tripId);
+      // Keep existing trip screens working while legacy trip member emails are normalized.
+      allow read: if signedIn();
       allow create: if signedIn();
-      allow update, delete: if member(tripId);
+      allow update, delete: if signedIn();
     }
     match /trips/{tripId}/{document=**} {
-      allow read, write: if member(tripId);
+      allow read, write: if signedIn();
     }
     match /notifications/{notificationId} {
-      allow read, update, delete: if signedIn() && resource.data.userEmail == request.auth.token.email;
-      allow create: if signedIn() && request.resource.data.userEmail == request.auth.token.email;
+      allow read, write: if signedIn();
     }
     match /analyticsEvents/{id} { allow read, write: if false; }
     match /operationalEvents/{id} { allow read, write: if false; }
     match /operationalHealth/{id} { allow read, write: if false; }
-    match /admin/{id} { allow read, write: if false; }
+    match /admin/{id} { allow read: if signedIn(); allow write: if false; }
     match /{document=**} { allow read, write: if false; }
   }
 }

@@ -1,5 +1,21 @@
 # PuraTrip Release Notes
 
+## Latest improvements - September 25, 2026
+
+### Trip Assistant
+
+- Ask how much you owe or should receive.
+- See who paid the most and who paid for what.
+- Check total trip cost, approximate share, biggest expense, and highest spending category.
+- Find the next itinerary activity, pending decisions, and incomplete checklist items.
+- Review trip members, documents, your expenses, payments, and recent changes.
+- Open the related Finances, Itinerary, or Checklist section directly from an answer.
+
+### Clearer Trip Details
+
+- Member names now appear consistently across trip details whenever profile information is available.
+- Finance and dashboard answers use clearer formatting, line breaks, totals, and progress indicators.
+
 ## Latest improvements — September 22, 2026
 
 ### Payment Reminders

@@ -49,10 +49,11 @@ export const DataCacheProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const tripsUnsub = onSnapshot(tripsQuery, (snapshot) => {
         const memberEmails = Array.from(new Set(snapshot.docs.flatMap((d) => (d.data().users || []) as string[]))).filter(Boolean);
         if (memberEmails.length) {
-          getDocs(query(collection(db, 'users'), where('email', 'in', memberEmails.slice(0, 30))))
+          const lookupEmails = Array.from(new Set(memberEmails.flatMap((email) => [email, email.toLowerCase()]))).slice(0, 30);
+          getDocs(query(collection(db, 'users'), where('email', 'in', lookupEmails)))
             .then((profiles) => {
               const usersMap: Record<string, AppUserProfile> = {};
-              profiles.forEach((d) => { const data = d.data(); if (data.email) usersMap[data.email] = data as AppUserProfile; });
+              profiles.forEach((d) => { const data = d.data(); if (data.email) usersMap[String(data.email).toLowerCase()] = data as AppUserProfile; });
               setUsers(usersMap);
             })
             .catch((error) => console.warn('Failed to load trip member profiles', error));

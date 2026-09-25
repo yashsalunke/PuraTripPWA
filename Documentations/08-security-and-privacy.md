@@ -65,11 +65,17 @@ Phone numbers are used for account linking and participant lookup. Only verified
 
 Review Firebase Security Rules separately. This repository documentation is based on app code and Cloud Functions. Final production security depends on deployed Firestore and Storage rules.
 
-Recommended rule checks:
+Current compatibility rule state:
 
-- Only authenticated users can read/write their own `users/{uid}` profile.
+- Authenticated users can currently read and write trip documents and subcollections so legacy email-based memberships do not break existing TripDetails listeners.
+- Authenticated users can read profile documents, notifications, admin records, and announcements; profile writes remain owner-only and admin records remain write-protected.
+- This compatibility state is broader than least-privilege access and should be hardened after trip membership is migrated to normalized member UIDs.
+
+Recommended hardening checks:
+
+- Only authenticated users can read the minimum public profile fields needed for trip display; private payment fields should remain owner-only.
 - User dashboard fields such as `pinnedTripIds`, `settledTrips`, and `lastSeenReleaseId` remain user-specific.
-- Only trip members can read trip documents and subcollections.
+- Only normalized trip members can read trip documents and subcollections.
 - Only trip members can create expenses, payments, media, documents, chat, planner updates, and location records for that trip.
 - Storage writes are restricted to authenticated trip members.
 - Storage reads are either restricted by rules or routed through `downloadFile`.

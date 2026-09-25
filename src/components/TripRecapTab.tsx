@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Avatar, Box, Button, Card, CardContent, Chip, Collapse, LinearProgress, Stack, Typography } from '@mui/material';
+import { Alert, Avatar, Box, Button, Card, CardContent, Chip, Collapse, Dialog, DialogContent, DialogTitle, Divider, IconButton, LinearProgress, Paper, Stack, Typography } from '@mui/material';
 import {
   AutoAwesome as RecapIcon,
   AttachMoney as MoneyIcon,
@@ -15,9 +15,12 @@ import {
   PhotoLibrary as MediaIcon,
   Timeline as TimelineIcon,
   Add as AddIcon,
+  ReceiptLong as ReceiptIcon,
+  Close as CloseIcon,
+  QuestionAnswer as AssistantIcon,
 } from '@mui/icons-material';
 import { collection, onSnapshot } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { auth, db } from '../firebase/config';
 
 type DashboardSection = 'finances' | 'media' | 'docs' | 'people' | 'locations' | 'planner' | 'chat' | 'checklist' | 'itinerary' | 'decisions' | 'emergency' | 'timeline';
 
@@ -37,12 +40,12 @@ interface EmergencySummary { id: string; category?: string }
 
 interface TripRecapTabProps {
   trip: { id: string; name: string; users: string[]; totalAmount?: number; isActive?: boolean; planner?: string };
-  expenses: Array<{ amount: number; category?: string; paidBy: string }>;
-  payments: Array<{ amount: number }>;
+  expenses: Array<{ amount: number; category?: string; paidBy: string; description?: string; timestamp?: { toDate?: () => Date } }>;
+  payments: Array<{ amount: number; fromUser?: string; toUser?: string }>;
   photos: Array<{ id: string }>;
   documents: Array<{ id: string; type?: string; deletedAt?: unknown }>;
   getUserName: (email: string) => string;
-  settlements?: Array<{ amount: number }>;
+  settlements?: Array<{ amount: number; from?: string; to?: string }>;
   activities?: Array<{ id: string }>;
   onNavigate?: (section: DashboardSection) => void;
   onAddExpense?: () => void;
@@ -51,7 +54,7 @@ interface TripRecapTabProps {
 const currency = (amount: number) => `₹${Math.round(amount).toLocaleString('en-IN')}`;
 const emergencyCategories = ['contact', 'insurance', 'booking', 'address', 'document'];
 
-const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, photos, documents, getUserName, settlements = [], activities = [], onNavigate, onAddExpense }) => {
+const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, photos, documents, getUserName, settlements = [], activities = [], onNavigate, onAddExpense }) => {
   const [itinerary, setItinerary] = useState<ItinerarySummary[]>([]);
   const [decisions, setDecisions] = useState<DecisionSummary[]>([]);
   const [checklist, setChecklist] = useState<ChecklistSummary[]>([]);
@@ -59,6 +62,15 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, photos, doc
   const [overviewError, setOverviewError] = useState('');
   const [clock, setClock] = useState(() => Date.now());
   const [statsOpen, setStatsOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantQuestion, setAssistantQuestion] = useState<string | null>(null);
+  const currentUserEmail = auth.currentUser?.email || '';
+  const assistantDisplayName = (email: string) => {
+    const name = getUserName(email);
+    if (name && name.toLowerCase() !== email.toLowerCase()) return name;
+    const localPart = email.split('@')[0].replace(/[._-]+/g, ' ').trim();
+    return localPart ? localPart.replace(/\b\w/g, (letter) => letter.toUpperCase()) : 'Trip member';
+  };
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 60_000);
@@ -106,6 +118,67 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, photos, doc
   const readyEmergencyCategories = new Set(emergencyItems.map((item) => item.category).filter((category) => category && emergencyCategories.includes(category))).size;
   const activeDocuments = documents.filter((item) => item.type !== 'folder' && !item.deletedAt);
 
+  const assistantAnswer = useMemo((): React.ReactNode => {
+    if (!assistantQuestion) return '';
+    if (assistantQuestion === 'owe') {
+      const total = settlements.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+      return <Stack spacing={1}><Typography variant="h5" color="primary" sx={{ fontWeight: 800 }}>{currency(total)}</Typography><Typography>{total ? `${settlements.length} suggested settlement${settlements.length === 1 ? '' : 's'} remain.` : 'Everyone is settled up based on the recorded expenses.'}</Typography></Stack>;
+    }
+    if (assistantQuestion === 'personal-balance') {
+      const mySettlements = settlements.filter((item) => item.from === currentUserEmail || item.to === currentUserEmail);
+      const owed = mySettlements.filter((item) => item.from === currentUserEmail).reduce((sum, item) => sum + Number(item.amount || 0), 0);
+      const receiving = mySettlements.filter((item) => item.to === currentUserEmail).reduce((sum, item) => sum + Number(item.amount || 0), 0);
+      if (owed) return <Stack spacing={0.5}><Typography variant="overline" color="error">You owe</Typography><Typography variant="h4" sx={{ fontWeight: 800 }}>{currency(owed)}</Typography><Typography color="text.secondary">Open Finances to see who you need to pay.</Typography></Stack>;
+      if (receiving) return <Stack spacing={0.5}><Typography variant="overline" color="success.main">You get</Typography><Typography variant="h4" color="success.main" sx={{ fontWeight: 800 }}>{currency(receiving)}</Typography><Typography color="text.secondary">Open Finances to see who needs to pay you.</Typography></Stack>;
+      return <Stack spacing={0.5}><Typography variant="h5" sx={{ fontWeight: 800 }}>You’re settled</Typography><Typography color="text.secondary">No outstanding amount is assigned to you.</Typography></Stack>;
+    }
+    if (assistantQuestion === 'paid-most') return topContributor ? <Stack spacing={0.5}><Typography variant="h5" sx={{ fontWeight: 800 }}>{assistantDisplayName(topContributor[0])}</Typography><Typography>has paid the most so far: <strong>{currency(topContributor[1])}</strong></Typography></Stack> : <Typography>No expenses have been recorded yet.</Typography>;
+    if (assistantQuestion === 'total-cost') return <Stack spacing={0.5}><Typography variant="h4" sx={{ fontWeight: 800 }}>{currency(totalExpense)}</Typography><Typography color="text.secondary">Total recorded trip expenses.</Typography></Stack>;
+    if (assistantQuestion === 'my-share') return <Stack spacing={0.5}><Typography variant="h4" sx={{ fontWeight: 800 }}>{currency(totalExpense / Math.max(trip.users.length, 1))}</Typography><Typography color="text.secondary">Approximate equal share per person.</Typography></Stack>;
+    if (assistantQuestion === 'biggest-expense') { const item = expenses.slice().sort((a, b) => Number(b.amount) - Number(a.amount))[0]; return item ? <Stack spacing={0.5}><Typography sx={{ fontWeight: 800 }}>{item.description || item.category || 'Largest expense'}</Typography><Typography variant="h5">{currency(item.amount)}</Typography></Stack> : <Typography>No expenses have been recorded yet.</Typography>; }
+    if (assistantQuestion === 'largest-category') return topCategory ? <Typography><strong>{topCategory[0]}</strong> is the largest category at <strong>{currency(topCategory[1])}</strong>.</Typography> : <Typography>No expense categories are available yet.</Typography>;
+    if (assistantQuestion === 'pending-decisions') return <Typography>{openDecisions ? `${openDecisions} decision${openDecisions === 1 ? '' : 's'} still need${openDecisions === 1 ? 's' : ''} attention.` : 'There are no pending decisions.'}</Typography>;
+    if (assistantQuestion === 'incomplete-tasks') return <Typography>{checklist.length - completedTasks} checklist item{checklist.length - completedTasks === 1 ? '' : 's'} remain incomplete.</Typography>;
+    if (assistantQuestion === 'members') return <Typography>{trip.users.length} people are part of this trip.</Typography>;
+    if (assistantQuestion === 'documents') return <Typography>{activeDocuments.length} active document{activeDocuments.length === 1 ? '' : 's'} are available.</Typography>;
+    if (assistantQuestion === 'my-expenses') { const mine = expenses.filter((item) => item.paidBy.toLowerCase() === currentUserEmail.toLowerCase()); return <Typography>You paid for <strong>{mine.length}</strong> expense{mine.length === 1 ? '' : 's'}, totalling <strong>{currency(mine.reduce((sum, item) => sum + Number(item.amount || 0), 0))}</strong>.</Typography>; }
+    if (assistantQuestion === 'payments') return <Typography>{payments.length} payment{payments.length === 1 ? '' : 's'} recorded, totalling <strong>{currency(payments.reduce((sum, item) => sum + Number(item.amount || 0), 0))}</strong>.</Typography>;
+    if (assistantQuestion === 'recent') return <Typography>{activities.length ? `${activities.length} recent transaction update${activities.length === 1 ? '' : 's'} are recorded in the timeline.` : 'No recent transaction updates are available.'}</Typography>;
+    if (assistantQuestion === 'paid-where') {
+      const byPerson = Object.entries(expenses.reduce<Record<string, Record<string, number>>>((all, expense) => {
+        const person = all[expense.paidBy] || (all[expense.paidBy] = {});
+        const category = expense.category || 'Other';
+        person[category] = (person[category] || 0) + Number(expense.amount || 0);
+        return all;
+      }, {}));
+      return byPerson.length ? <Stack divider={<Divider flexItem />} spacing={1}>{byPerson.map(([email, categories]) => <Box key={email}><Typography sx={{ fontWeight: 800 }}>{assistantDisplayName(email)}</Typography><Typography variant="body2" color="text.secondary">{Object.entries(categories).sort((a, b) => b[1] - a[1]).map(([category, amount]) => `${category}: ${currency(amount)}`).join('  •  ')}</Typography></Box>)}</Stack> : <Typography>No expense details have been recorded yet.</Typography>;
+    }
+    if (assistantQuestion === 'next') return upcomingItinerary[0] ? <Stack spacing={0.5}><Typography variant="h6" sx={{ fontWeight: 800 }}>{upcomingItinerary[0].title || 'Next activity'}</Typography><Typography color="text.secondary">{upcomingItinerary[0].location ? `Location: ${upcomingItinerary[0].location}` : 'No location added yet.'}</Typography></Stack> : <Typography>There is nothing upcoming in the itinerary yet.</Typography>;
+    if (assistantQuestion === 'checklist') return checklist.length ? <Stack spacing={1}><Typography variant="h5" sx={{ fontWeight: 800 }}>{Math.round(taskProgress)}%</Typography><Typography>{completedTasks} of {checklist.length} checklist items completed.</Typography><LinearProgress variant="determinate" value={taskProgress} sx={{ height: 8, borderRadius: 4 }} /></Stack> : <Typography>The trip checklist is empty.</Typography>;
+    return <Stack spacing={0.75}><Typography><strong>{trip.users.length}</strong> people</Typography><Typography><strong>{expenses.length}</strong> expenses recorded</Typography><Typography><strong>{itinerary.length}</strong> itinerary items planned</Typography></Stack>;
+  }, [assistantQuestion, checklist.length, completedTasks, currentUserEmail, expenses, getUserName, itinerary.length, settlements, taskProgress, topContributor, trip.users.length, upcomingItinerary]);
+
+  const assistantQuestions = [
+    { key: 'owe', label: 'How much do we owe?', icon: <MoneyIcon fontSize="small" /> },
+    { key: 'personal-balance', label: 'How much do I owe/get?', icon: <MoneyIcon fontSize="small" /> },
+    { key: 'paid-most', label: 'Who paid the most?', icon: <PeopleIcon fontSize="small" /> },
+    { key: 'paid-where', label: 'Who paid for what?', icon: <ReceiptIcon fontSize="small" /> },
+    { key: 'next', label: "What's next?", icon: <ItineraryIcon fontSize="small" /> },
+    { key: 'checklist', label: 'Checklist progress', icon: <ChecklistIcon fontSize="small" /> },
+    { key: 'summary', label: 'Give me a summary', icon: <AssistantIcon fontSize="small" /> },
+    { key: 'total-cost', label: 'What is the total trip cost?', icon: <MoneyIcon fontSize="small" /> },
+    { key: 'my-share', label: 'What is my share?', icon: <MoneyIcon fontSize="small" /> },
+    { key: 'biggest-expense', label: 'What was the biggest expense?', icon: <ReceiptIcon fontSize="small" /> },
+    { key: 'largest-category', label: 'Which category cost the most?', icon: <ReceiptIcon fontSize="small" /> },
+    { key: 'pending-decisions', label: 'What decisions are pending?', icon: <ChecklistIcon fontSize="small" /> },
+    { key: 'incomplete-tasks', label: 'What tasks are incomplete?', icon: <ChecklistIcon fontSize="small" /> },
+    { key: 'members', label: 'Who is joining?', icon: <PeopleIcon fontSize="small" /> },
+    { key: 'documents', label: 'What documents are available?', icon: <DocumentIcon fontSize="small" /> },
+    { key: 'my-expenses', label: 'Show expenses paid by me', icon: <ReceiptIcon fontSize="small" /> },
+    { key: 'payments', label: 'What payments were made?', icon: <MoneyIcon fontSize="small" /> },
+    { key: 'recent', label: 'What changed recently?', icon: <TimelineIcon fontSize="small" /> },
+  ];
+
   const stats = [
     { label: 'Members', value: trip.users.length, icon: <PeopleIcon />, section: 'people' as const },
     { label: 'Spent', value: currency(totalExpense || trip.totalAmount || 0), icon: <MoneyIcon />, section: 'finances' as const },
@@ -130,6 +203,26 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, photos, doc
     </Box>
 
     {overviewError && <Alert severity="warning" sx={{ mb: 2 }}>{overviewError}</Alert>}
+
+    <Card sx={{ mb: 2.25, background: 'linear-gradient(135deg, rgba(25,118,210,0.10), rgba(156,39,176,0.08))', border: '1px solid', borderColor: 'primary.100' }}>
+      <CardContent sx={{ p: { xs: 2, md: 2.5 } }}>
+        <Stack direction="row" spacing={1.25} alignItems="center" justifyContent="space-between">
+          <Stack direction="row" spacing={1.25} alignItems="center">
+          <Avatar sx={{ bgcolor: 'primary.main' }}><AssistantIcon /></Avatar>
+          <Box sx={{ minWidth: 0 }}><Typography variant="h6">Trip assistant</Typography><Typography variant="body2" color="text.secondary">Ask about this trip and I’ll find the answer from your shared records.</Typography></Box>
+          </Stack>
+          <Button size="small" variant={assistantOpen ? 'outlined' : 'contained'} onClick={() => setAssistantOpen((open) => !open)}>{assistantOpen ? 'Hide' : 'Ask'}</Button>
+        </Stack>
+        {assistantOpen && <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1.75 }}>
+          {assistantQuestions.map((question) => <Chip key={question.key} icon={question.icon} label={question.label} clickable onClick={() => setAssistantQuestion(question.key)} sx={{ bgcolor: 'background.paper' }} />)}
+        </Stack>}
+      </CardContent>
+    </Card>
+
+    <Dialog open={Boolean(assistantQuestion)} onClose={() => setAssistantQuestion(null)} fullWidth maxWidth="sm">
+      <DialogTitle sx={{ pr: 6 }}>Trip assistant<IconButton aria-label="Close assistant" onClick={() => setAssistantQuestion(null)} sx={{ position: 'absolute', right: 8, top: 8 }}><CloseIcon /></IconButton></DialogTitle>
+      <DialogContent><Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 }, mb: 2, borderRadius: 2, bgcolor: 'action.hover' }}>{assistantAnswer}</Paper><Button variant="outlined" onClick={() => { setAssistantQuestion(null); if (assistantQuestion === 'owe' || assistantQuestion === 'personal-balance' || assistantQuestion === 'paid-where') onNavigate?.('finances'); else if (assistantQuestion === 'next') onNavigate?.('itinerary'); else if (assistantQuestion === 'checklist') onNavigate?.('checklist'); }}>Open related section</Button></DialogContent>
+    </Dialog>
 
     <Stack spacing={2.25}>
       <Typography variant="h6">Next up</Typography>

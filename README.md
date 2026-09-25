@@ -27,6 +27,8 @@ The app is built as one working checkout with separate Firebase Hosting targets 
 - See cached, pending-sync, and edit-conflict states for offline-capable Decision and Emergency Pack changes.
 - Review trip timelines, live dashboards, and expense analytics.
 - Open a live Trip Dashboard with upcoming itinerary activities, settlements, decisions, checklist progress, emergency-pack readiness, activity, spending highlights, and shortcuts to key sections.
+- Use the collapsed Trip Assistant to ask about balances, trip cost, shares, biggest expenses, payments, itinerary, decisions, checklist items, documents, members, and recent changes.
+- View assistant answers with member names, formatted totals, progress indicators, and links to the related trip section.
 - Navigate through six main trip sections: Dashboard, Plan, Finances, Files, Updates, and Trip Info, with compact internal tabs for grouped tools.
 - Search the current trip beside its notification bell, or search every joined trip from the main navigation, then open matching content in its trip section.
 - Use offline cache and a visible connection status indicator.

@@ -1,29 +1,39 @@
-Group travel planning should feel exciting, not scattered across chats, spreadsheets, and photo apps.
+Planning a group trip should feel exciting, not like managing scattered spreadsheets, chats, payment notes, and photo folders.
 
-PuraTrip brings the full trip experience into one shared workspace.
+Since my last update, PuraTrip has evolved into a more complete shared trip workspace.
 
-WHAT'S NEW IN PURATRIP
+Recent improvements include:
 
-- Trip Dashboard: See upcoming tasks, spending, unpaid settlements, recent activity, and trip progress as soon as a trip opens.
-- Flexible expense splits: Split equally, by percentage, or by custom amount, with automatic total validation.
-- Clear finance details: Open any expense or payment to see the complete details, including date and time.
-- Better media organization: Find media by uploader, type, date, file size, or favorites. Add captions, tags, and favorites.
-- More reliable uploads: Pause, resume, or cancel uploads with progress tracking, retries, background processing, and offline queue support.
-- One search across the trip: Search chat, documents, expenses, planner content, and media with filters and highlighted matches.
-- Better everyday experience: Improved notifications, mobile selection controls, accessibility, and offline-friendly workflows.
-- Stronger admin tools: View analytics, user and trip insights, storage information, maintenance tools, and formatted release-note broadcasts.
+• A dedicated Trip Dashboard with spending, settlements, itinerary, checklist, decisions, emergency details, and recent activity
+• A Trip Assistant that answers questions like “How much do I owe?”, “Who paid the most?”, “What’s next?”, and “What tasks are incomplete?”
+• Clearer finance tracking with flexible expense splits, payment records, settlement suggestions, timestamps, and payment reminders
+• Automatic and manual reminders for unpaid settlements
+• Collaborative itinerary planning with activity owners, locations, reminders, statuses, and calendar support
+• Decision Center for group voting and confirming travel choices
+• Emergency and offline trip packs for important contacts, bookings, documents, and addresses
+• Improved media management with captions, tags, albums, filters, downloads, upload history, and a recoverable recycle bin
+• Better trip-wide search across expenses, chat, documents, media, itinerary, checklist, and planning content
+• Improved notifications, announcements, PWA updates, loading states, mobile controls, and responsive layouts
+• More consistent member names and profile support across trip details
+• Better support for installing PuraTrip as an app on mobile and desktop
 
-PuraTrip helps groups quickly answer:
+The goal remains simple: give everyone in a group trip one shared source of truth.
 
-Who paid?
-How much does everyone owe?
-What still needs to be done?
-Where are the photos and documents?
-What changed recently?
+Instead of repeatedly asking:
 
-Try PuraTrip:
+“Who paid?”
+“How much do I owe?”
+“What’s next?”
+“Where are the photos?”
+“What still needs to be done?”
+
+…the answers are now available inside the trip workspace.
+
+PuraTrip is built for friends, families, weekend trips, college groups, team outings, and anyone coordinating travel together.
+
+Try it here:
 https://puratrip.web.app/
 
-Built for friends, families, college groups, weekend getaways, and teams planning together.
+I’d love to hear from people who plan group trips: what feature would make your next trip easier?
 
-#PuraTrip #GroupTravel #TravelPlanning #ExpenseManagement #TripPlanning #PWA #TravelTech #ReactJS #Firebase
+#PuraTrip #GroupTravel #TripPlanning #TravelTech #ExpenseManagement #PWA #ReactJS #Firebase #TypeScript #ProductDevelopment

@@ -183,6 +183,8 @@ Timeline combines expenses, payments, media, and documents into a chronological 
 
 The Trip Dashboard shows the next three itinerary activities, outstanding settlement total, open and confirmed decisions, checklist completion, emergency-pack readiness, recent activity, spending highlights, shared-content totals, and quick links to Planner, Locations, Chat, and all primary sections.
 
+The collapsed Trip Assistant can be expanded from the dashboard to answer common questions about personal balances, total trip cost, equal share estimates, biggest expenses, spending categories, payments, the next itinerary activity, pending decisions, incomplete tasks, members, documents, and recent changes. Answers use member names when profile data is available and can open the related trip section.
+
 The trip workspace uses six main navigation sections: Dashboard; Plan for Itinerary, Planner, Checklist, and Decisions; Finances; Files for Media and Documents; Updates for Chat and Timeline; and Trip Info for People, Locations, and Emergency Pack. Merged sections use compact internal tabs while existing deep links continue opening the requested tool.
 
 Search beside the trip notification bell searches only the current trip. Account-wide Search in the main navigation searches every trip the signed-in user belongs to. Both include trip details, planner, finances, media, documents, chat, itinerary, decisions, emergency-pack entries, and checklist items. Content-type filters narrow results; selecting a result opens the relevant trip section.

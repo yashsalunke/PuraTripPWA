@@ -117,7 +117,10 @@ const TripDetails: React.FC = () => {
   const [financeProgressLabel, setFinanceProgressLabel] = useState('');
   const financeSubmitInProgressRef = useRef(false);
 
-  const getUserName = (email: string) => users[email]?.name || email;
+  const getUserName = (email: string) => {
+    const profile = users[email] || users[email.toLowerCase()];
+    return profile?.name || (profile as User & { displayName?: string } | undefined)?.displayName || email;
+  };
   const getUserLabel = (email: string) => formatUserNameEmail(email, getUserName);
   const validateEmail = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const formatRupeeAmount = (amount: number): string => `₹${Math.round(amount).toLocaleString('en-IN')}`;
@@ -185,8 +188,9 @@ const TripDetails: React.FC = () => {
 
   // Create a filtered users object containing only trip participants
   const tripUsers = trip?.users ? trip.users.reduce((acc, email) => {
-    if (users[email]) {
-      acc[email] = users[email];
+    const profile = users[email] || users[email.toLowerCase()];
+    if (profile) {
+      acc[email] = profile;
     }
     return acc;
   }, {} as Record<string, User>) : {};
@@ -337,11 +341,12 @@ const TripDetails: React.FC = () => {
 
     const memberEmails = trip?.users || [];
     if (memberEmails.length) {
-      Promise.all(Array.from({ length: Math.ceil(memberEmails.length / 30) }, (_, index) =>
-        getDocs(query(collection(db, 'users'), where('email', 'in', memberEmails.slice(index * 30, index * 30 + 30))))
+      const lookupEmails = Array.from(new Set(memberEmails.flatMap((email) => [email, email.toLowerCase()])));
+      Promise.all(Array.from({ length: Math.ceil(lookupEmails.length / 30) }, (_, index) =>
+        getDocs(query(collection(db, 'users'), where('email', 'in', lookupEmails.slice(index * 30, index * 30 + 30))))
       )).then((snapshots) => {
         const usersData: Record<string, User> = {};
-        snapshots.forEach((snapshot) => snapshot.forEach((userDoc) => { const userData = userDoc.data(); if (userData.email) usersData[userData.email] = userData as User; }));
+        snapshots.forEach((snapshot) => snapshot.forEach((userDoc) => { const userData = userDoc.data(); if (userData.email) usersData[String(userData.email).toLowerCase()] = userData as User; }));
         setUsers(usersData);
       }).catch((error) => console.warn('Failed to load trip member profiles', error));
     }

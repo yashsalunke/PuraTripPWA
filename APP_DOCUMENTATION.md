@@ -309,7 +309,7 @@ Chat messages are stored in `trips/{tripId}/messages`. Poll messages support sin
 
 Timeline combines finance, payment, trip-name, media, and document activity into one chronological view. Trip renames retain the actor and old/new names. Multiple media or document uploads by the same user are grouped into expandable count rows.
 
-The Trip Dashboard summarizes upcoming itinerary activities, outstanding settlements, open and confirmed decisions, checklist progress, emergency-pack readiness, recent transaction activity, spending highlights, members, media, documents, expenses, and payments. Every operational card links to its full trip section. Account-wide Search is available in the main navigation bar.
+The Trip Dashboard summarizes upcoming itinerary activities, outstanding settlements, open and confirmed decisions, checklist progress, emergency-pack readiness, recent transaction activity, spending highlights, members, media, documents, expenses, and payments. Every operational card links to its full trip section. The collapsed Trip Assistant answers common questions about balances, spending, payments, itinerary, decisions, checklist items, documents, members, and recent changes, then links to the relevant section. Account-wide Search is available in the main navigation bar.
 Its snapshot uses compact statistic tiles and its Planner, Locations, and Chat shortcuts are compact action rows; the trip name is left to the surrounding trip header to avoid repetition.
 On mobile, lower-priority snapshot statistics can be expanded when needed, and the dashboard provides an Add expense action that opens the existing expense dialog.
 
