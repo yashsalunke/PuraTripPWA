@@ -1,0 +1,18 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function member(tripId) {
+      return signedIn() && request.auth.token.email != null
+        && request.auth.token.email in firestore.get(/databases/(default)/documents/trips/$(tripId)).data.users;
+    }
+    match /trips/{tripId}/{allPaths=**} {
+      allow read, write: if member(tripId)
+        && (request.resource == null || request.resource.size < 200 * 1024 * 1024);
+    }
+    match /users/{uid}/{allPaths=**} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+    match /{allPaths=**} { allow read, write: if false; }
+  }
+}

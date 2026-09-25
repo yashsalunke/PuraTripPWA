@@ -31,6 +31,7 @@ import {
   Save as SaveIcon,
 } from '@mui/icons-material';
 import { PhoneAuthProvider, RecaptchaVerifier, onAuthStateChanged, signOut, updatePhoneNumber, updateProfile, type User } from 'firebase/auth';
+import { clearClientPrivacyData } from '../utils/clientPrivacy';
 import { collection, doc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
@@ -272,6 +273,7 @@ const Profile: React.FC = () => {
   const handleSignOut = async () => {
     try {
       await signOut(auth);
+      await clearClientPrivacyData();
       navigate('/login', { replace: true });
     } catch (err) {
       setError((err as Error).message || 'Could not sign out. Please try again.');
@@ -311,6 +313,7 @@ const Profile: React.FC = () => {
       setAccountActionBusy(true);
       await httpsCallable(functions, 'revokeMySessions')({});
       await signOut(auth);
+      await clearClientPrivacyData();
       navigate('/login', { replace: true });
     } catch (err) {
       setError((err as Error).message || 'Could not revoke sessions.');
@@ -324,6 +327,7 @@ const Profile: React.FC = () => {
       setAccountActionBusy(true);
       await httpsCallable(functions, 'deleteMyAccount')({});
       await signOut(auth);
+      await clearClientPrivacyData();
       navigate('/login', { replace: true });
     } catch (err) {
       setError((err as Error).message || 'Could not delete your account.');

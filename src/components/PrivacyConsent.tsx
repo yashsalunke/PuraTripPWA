@@ -33,6 +33,9 @@ const PrivacyConsent: React.FC<PrivacyConsentProps> = ({ onConsentGiven }) => {
   const [user, setUser] = useState<User | null>(null);
   const [hasConsented, setHasConsented] = useState<boolean | null>(null);
   const [isChecked, setIsChecked] = useState(false);
+  const [analyticsConsent, setAnalyticsConsent] = useState(false);
+  const [notificationsConsent, setNotificationsConsent] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
@@ -67,6 +70,7 @@ const PrivacyConsent: React.FC<PrivacyConsentProps> = ({ onConsentGiven }) => {
       await setDoc(userDocRef, {
         uid: user.uid,
         privacyConsent: true,
+        consentPreferences: { analytics: analyticsConsent, notifications: notificationsConsent, marketing: marketingConsent },
         privacyConsentDate: new Date(),
         email: user.email,
         name: user.displayName || user.email,
@@ -77,6 +81,8 @@ const PrivacyConsent: React.FC<PrivacyConsentProps> = ({ onConsentGiven }) => {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       }, { merge: true });
+      if (analyticsConsent) localStorage.setItem('puratrip-analytics-consent', 'true');
+      else localStorage.removeItem('puratrip-analytics-consent');
 
       setHasConsented(true);
       onConsentGiven?.();
@@ -249,6 +255,9 @@ const PrivacyConsent: React.FC<PrivacyConsentProps> = ({ onConsentGiven }) => {
                 </Typography>
               }
             />
+            <FormControlLabel control={<Checkbox checked={analyticsConsent} onChange={(e) => setAnalyticsConsent(e.target.checked)} />} label="Allow anonymous product analytics (optional)" />
+            <FormControlLabel control={<Checkbox checked={notificationsConsent} onChange={(e) => setNotificationsConsent(e.target.checked)} />} label="Allow push/email notifications (optional)" />
+            <FormControlLabel control={<Checkbox checked={marketingConsent} onChange={(e) => setMarketingConsent(e.target.checked)} />} label="Allow marketing and advertising personalization (optional)" />
           </Box>
 
           <Box sx={{ mt: 4, display: 'flex', gap: 2, justifyContent: 'center' }}>

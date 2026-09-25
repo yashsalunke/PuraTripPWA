@@ -12,6 +12,17 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 admin.initializeApp();
 
+const requestBuckets = new Map();
+function enforceRateLimit(key, limit = 30, windowMs = 60 * 1000) {
+  const now = Date.now();
+  const current = requestBuckets.get(key) || { startedAt: now, count: 0 };
+  if (now - current.startedAt >= windowMs) { current.startedAt = now; current.count = 0; }
+  current.count += 1;
+  requestBuckets.set(key, current);
+  if (current.count > limit) throw new functions.https.HttpsError('resource-exhausted', 'Too many requests. Try again later.');
+}
+function callerKey(context, name) { return `${name}:${context.auth?.uid || 'anonymous'}`; }
+
 const runtimeConfigSecret = defineJsonSecret('RUNTIME_CONFIG');
 let cachedMailTransport = null;
 const DEFAULT_APP_BASE_URL = 'https://puratrip.web.app/';
@@ -289,6 +300,7 @@ async function writeOperationalEvent(event) {
 
 exports.reportClientOperationalEvent = functions.https.onCall(async (data, context) => {
   if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Sign in is required');
+  enforceRateLimit(callerKey(context, 'operational'), 20);
   const allowedSources = new Set(['frontend', 'upload']);
   const allowedSeverities = new Set(['info', 'warning', 'error', 'critical']);
   const source = allowedSources.has(data?.source) ? data.source : 'frontend';
@@ -386,18 +398,37 @@ exports.monitorProductionHealth = onSchedule({
   });
 });
 
-exports.logAnalyticsEvent = functions.https.onCall(async (data, context) => {
-  const eventName = String(data?.eventName || '').trim().slice(0, 80);
-  const route = String(data?.route || '').trim().slice(0, 180) || '/';
-  if (!eventName) throw new functions.https.HttpsError('invalid-argument', 'eventName is required');
+exports.purgeExpiredPrivacyData = onSchedule({
+  schedule: 'every 24 hours',
+  region: 'us-central1',
+  timeZone: 'UTC',
+  maxInstances: 1,
+}, async () => {
+  const now = Date.now();
+  const policies = [
+    ['analyticsEvents', 90],
+    ['operationalEvents', 180],
+    ['notifications', 180],
+  ];
+  for (const [collection, days] of policies) {
+    const cutoff = admin.firestore.Timestamp.fromMillis(now - days * 24 * 60 * 60 * 1000);
+    const snapshot = await admin.firestore().collection(collection).where('createdAt', '<', cutoff).limit(400).get();
+    if (snapshot.empty) continue;
+    const batch = admin.firestore().batch();
+    snapshot.docs.forEach((doc) => batch.delete(doc.ref));
+    await batch.commit();
+  }
+});
 
-  const user = context.auth?.token || {};
+exports.logAnalyticsEvent = functions.https.onCall(async (data, context) => {
+  enforceRateLimit(callerKey(context, 'analytics'), 30);
+  const eventName = String(data?.eventName || '').trim().slice(0, 80);
+  if (!eventName) throw new functions.https.HttpsError('invalid-argument', 'eventName is required');
+  const allowedEvents = new Set(['site_visit', 'login', 'activity']);
+  if (!allowedEvents.has(eventName)) throw new functions.https.HttpsError('invalid-argument', 'Unsupported event');
   await admin.firestore().collection('analyticsEvents').add({
     eventName,
-    route,
-    metadata: cleanAnalyticsMetadata(data?.metadata),
-    uid: context.auth?.uid || null,
-    email: user.email || null,
+    metadata: {},
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
   });
   return { logged: true };
@@ -540,7 +571,7 @@ async function sendNotificationToUsers(userEmails, title, body, data = {}) {
         userData.fcmToken,
         ...(Array.isArray(userData.fcmTokens) ? userData.fcmTokens : []),
       ].filter((token) => typeof token === 'string' && token.trim());
-      if (userData.notificationsEnabled !== false && (!preference || userData.notificationPreferences?.[preference] !== false)) {
+      if (userData.consentPreferences?.notifications !== false && userData.notificationsEnabled !== false && (!preference || userData.notificationPreferences?.[preference] !== false)) {
         userTokens.forEach((token) => tokenOwners.set(token, doc.ref));
       }
     });
@@ -822,6 +853,7 @@ exports.sendAdminBroadcastEmail = functions
       }));
       results.push(...batchResults);
     }
+    enforceRateLimit(callerKey(context, 'broadcast'), 3, 60 * 60 * 1000);
 
     const sent = results.filter((result) => result.sent).length;
     const failures = results.filter((result) => !result.sent).map((result) => ({ email: result.email, error: result.error }));
@@ -1027,6 +1059,7 @@ exports.sendItineraryReminders = onSchedule({
 
 exports.sendPaymentReminder = functions.https.onCall(async (data, context) => {
   if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
+  enforceRateLimit(callerKey(context, 'payment-reminder'), 10, 60 * 60 * 1000);
   const tripId = String(data?.tripId || '').trim();
   const debtor = String(data?.debtor || '').trim();
   const amount = Number(data?.amount) || 0;
@@ -1091,7 +1124,7 @@ exports.sendPaymentReminders = onSchedule({
       for (const [debtor, debtorBalance] of debtors) {
         const userSnapshot = await admin.firestore().collection('users').where('email', '==', debtor).limit(1).get();
         const user = userSnapshot.docs[0]?.data() || {};
-        if (user.autoPaymentReminders === false || user.notificationPreferences?.payments === false) continue;
+        if (user.consentPreferences?.notifications === false || user.autoPaymentReminders === false || user.notificationPreferences?.payments === false) continue;
         for (const [creditor, creditorBalance] of creditors) {
           if (debtor === creditor) continue;
           const key = `${debtor}__${creditor}`;
@@ -1196,12 +1229,14 @@ exports.detectEmergencyPackConflict = functions.firestore
 
 exports.revokeMySessions = functions.https.onCall(async (data, context) => {
   if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
+  enforceRateLimit(callerKey(context, 'revoke-sessions'), 3, 60 * 60 * 1000);
   await admin.auth().revokeRefreshTokens(context.auth.uid);
   return { revoked: true };
 });
 
 exports.deleteMyAccount = functions.https.onCall(async (data, context) => {
   if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
+  enforceRateLimit(callerKey(context, 'delete-account'), 2, 24 * 60 * 60 * 1000);
   const uid = context.auth.uid;
   const email = context.auth.token.email;
   if (!email) throw new functions.https.HttpsError('failed-precondition', 'An email-linked account is required');
@@ -1365,6 +1400,9 @@ exports.recomputeTotals = functions.https.onCall(async (data, context) => {
 // HTTPS file download proxy to avoid CORS issues when fetching media from storage
 // Usage: GET /download?path=<storage-object-path>&filename=<suggested-filename>&tripId=<optional>
 exports.downloadFile = functions.https.onRequest(async (req, res) => {
+  if (req.method !== 'GET') return res.status(405).set('Allow', 'GET').send('Method not allowed');
+  const clientKey = `download:${req.headers['x-forwarded-for'] || req.ip || 'unknown'}`;
+  try { enforceRateLimit(clientKey, 60); } catch (error) { return res.status(429).send('Too many requests'); }
   // CORS preflight
   const requestOrigin = req.get('origin') || '';
   const allowedOrigins = new Set([
@@ -1486,6 +1524,7 @@ exports.generateMediaThumbnail = onRequest({
   maxInstances: 1,
   concurrency: 1,
 }, async (req, res) => {
+  if (req.method !== 'POST') return res.status(405).set('Allow', 'POST').send('Method not allowed');
   const requestOrigin = req.get('origin') || '';
   const allowedOrigins = new Set(['https://puratrip.web.app', 'https://puratripdev.web.app', 'http://localhost:3000', 'http://127.0.0.1:3000']);
   if (allowedOrigins.has(requestOrigin)) res.set('Access-Control-Allow-Origin', requestOrigin);

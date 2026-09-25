@@ -706,9 +706,6 @@ const Admin: React.FC = () => {
             <Button variant="outlined" color="warning" onClick={() => void handleRebuildTripBalances()} disabled={balanceRebuildRunning}>
               {balanceRebuildRunning ? 'Rebuilding Balances...' : 'Rebuild Trip Balances'}
             </Button>
-            <Button variant="outlined" onClick={() => window.location.reload()}>
-              Refresh
-            </Button>
           </Stack>
         </Stack>
 

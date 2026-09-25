@@ -702,17 +702,20 @@ const TripDetails: React.FC = () => {
     const confirmDelete = window.confirm(`Move ${label} to the recycle bin? You can restore it later.`);
     if (!confirmDelete) return;
 
+    const deletedAt = Timestamp.now();
+    const deletedBy = auth.currentUser?.email || auth.currentUser?.uid || 'unknown';
+    const previous = photos.filter((photo) => selectedItems.some((item) => item.id === photo.id));
+    // Update both derived views immediately; the snapshot will reconcile with Firestore.
+    setPhotos((current) => current.map((photo) => selectedItems.some((item) => item.id === photo.id)
+      ? { ...photo, deletedAt, deletedBy }
+      : photo));
     try {
-      const deletedAt = Timestamp.now();
       await Promise.all(selectedItems.map(async (photo) => {
         await updateDoc(doc(db, 'trips', tripId, 'photos', photo.id), {
           deletedAt,
-          deletedBy: auth.currentUser?.email || auth.currentUser?.uid || 'unknown',
+          deletedBy,
         });
       }));
-      setPhotos((current) => current.map((photo) => selectedItems.some((item) => item.id === photo.id)
-        ? { ...photo, deletedAt, deletedBy: auth.currentUser?.email || auth.currentUser?.uid || 'unknown' }
-        : photo));
       if (auth.currentUser) {
         await addDoc(collection(db, 'trips', tripId, 'mediaAuditLogs'), {
           action: 'bulk_delete',
@@ -732,6 +735,7 @@ const TripDetails: React.FC = () => {
         }
       } catch {}
     } catch (error) {
+      setPhotos((current) => current.map((photo) => previous.find((item) => item.id === photo.id) || photo));
       console.error('Failed to delete selected media', error);
       try {
         if (!UploadManager.hasActiveUploads()) {

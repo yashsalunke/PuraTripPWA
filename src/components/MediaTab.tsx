@@ -26,9 +26,9 @@ interface MediaTabProps {
   onPhotoSelect: (photoId: string) => void;
   onBulkDownload: (selectedMedia?: Photo[], onProgress?: (progress: DownloadProgress) => void, onControls?: (controls: import('../utils/zipDownload').DownloadControls | null) => void) => Promise<{ failedMediaIds?: string[] } | void>;
   onBulkDelete: (selectedMedia?: Photo[]) => void;
-  onRestoreMedia: (photo: Photo) => void;
-  onRestoreMediaBulk: (photos: Photo[]) => void;
-  onPermanentDeleteMedia: (photos: Photo[]) => void;
+  onRestoreMedia: (photo: Photo) => Promise<void>;
+  onRestoreMediaBulk: (photos: Photo[]) => Promise<void>;
+  onPermanentDeleteMedia: (photos: Photo[]) => Promise<void>;
   onSort: (sortType: 'date' | 'size' | 'uploadedBy') => void;
   onGroup: (groupType: 'date' | 'uploadedBy') => void;
   onClearSortAndGroup: () => void;
@@ -819,8 +819,8 @@ const MediaTab: React.FC<MediaTabProps> = ({
             <>
               <Stack direction="row" spacing={1} sx={{ mb: 2 }} flexWrap="wrap">
                 <Button size="small" variant="outlined" onClick={() => setSelectedDeletedPhotos(new Set(deletedPhotos.map((photo) => photo.id)))}>Select all</Button>
-                <Button size="small" variant="outlined" disabled={selectedDeletedPhotos.size === 0} onClick={() => { const selected = deletedPhotos.filter((photo) => selectedDeletedPhotos.has(photo.id)); onRestoreMediaBulk(selected); setSelectedDeletedPhotos(new Set()); }}>Restore selected</Button>
-                <Button size="small" color="error" variant="contained" disabled={selectedDeletedPhotos.size === 0} onClick={() => { const selected = deletedPhotos.filter((photo) => selectedDeletedPhotos.has(photo.id)); void onPermanentDeleteMedia(selected); setSelectedDeletedPhotos(new Set()); }}>Delete permanently</Button>
+                <Button size="small" variant="outlined" disabled={selectedDeletedPhotos.size === 0} onClick={async () => { const selected = deletedPhotos.filter((photo) => selectedDeletedPhotos.has(photo.id)); await onRestoreMediaBulk(selected); setSelectedDeletedPhotos(new Set()); }}>Restore selected</Button>
+                <Button size="small" color="error" variant="contained" disabled={selectedDeletedPhotos.size === 0} onClick={async () => { const selected = deletedPhotos.filter((photo) => selectedDeletedPhotos.has(photo.id)); await onPermanentDeleteMedia(selected); setSelectedDeletedPhotos(new Set()); }}>Delete permanently</Button>
               </Stack>
               <ImageList cols={isSmallScreen ? 2 : 4} gap={10}>
                 {deletedPhotos.map((photo) => (
@@ -829,8 +829,8 @@ const MediaTab: React.FC<MediaTabProps> = ({
                       {photo.thumbnailUrl || photo.url ? <Box component="img" src={photo.thumbnailUrl || photo.url} alt={photo.name || 'Deleted media'} sx={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.75 }} /> : null}
                       <Checkbox checked={selectedDeletedPhotos.has(photo.id)} onChange={() => setSelectedDeletedPhotos((current) => { const next = new Set(current); if (next.has(photo.id)) next.delete(photo.id); else next.add(photo.id); return next; })} sx={{ position: 'absolute', top: 0, left: 0, bgcolor: 'background.paper' }} />
                       <Stack direction="row" spacing={0.5} sx={{ position: 'absolute', bottom: 4, left: 4, right: 4 }}>
-                        <Button size="small" variant="contained" onClick={() => onRestoreMedia(photo)}>Restore</Button>
-                        <Button size="small" color="error" variant="contained" onClick={() => void onPermanentDeleteMedia([photo])}>Delete</Button>
+                        <Button size="small" variant="contained" onClick={async () => { await onRestoreMedia(photo); setSelectedDeletedPhotos((current) => { const next = new Set(current); next.delete(photo.id); return next; }); }}>Restore</Button>
+                        <Button size="small" color="error" variant="contained" onClick={async () => { await onPermanentDeleteMedia([photo]); setSelectedDeletedPhotos((current) => { const next = new Set(current); next.delete(photo.id); return next; }); }}>Delete</Button>
                       </Stack>
                     </Box>
                   </ImageListItem>

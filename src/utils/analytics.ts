@@ -7,9 +7,9 @@ type AnalyticsMetadata = Record<string, string | number | boolean | null | undef
 const logCallable = httpsCallable(functions, 'logAnalyticsEvent');
 const adminAnalyticsCallable = httpsCallable(functions, 'getAdminAnalytics');
 
-export const logAnalyticsEvent = (eventName: string, route = window.location.pathname, metadata: AnalyticsMetadata = {}) => {
-  void logCallable({ eventName, route, metadata }).catch(() => {
-    if (import.meta.env.DEV) console.warn('Manual analytics event failed', { eventName, route });
+export const logAnalyticsEvent = (eventName: string, _route = window.location.pathname, _metadata: AnalyticsMetadata = {}) => {
+  void logCallable({ eventName }).catch(() => {
+    if (import.meta.env.DEV) console.warn('Manual analytics event failed', { eventName });
   });
 };
 

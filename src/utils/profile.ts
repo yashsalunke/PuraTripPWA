@@ -11,6 +11,7 @@ export interface AppUserProfile {
   phoneLinked?: boolean;
   photoURL?: string;
   privacyConsent?: boolean;
+  consentPreferences?: { analytics: boolean; notifications: boolean; marketing: boolean };
   notificationPreferences?: {
     chat?: boolean;
     expenses?: boolean;
