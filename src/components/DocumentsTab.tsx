@@ -27,10 +27,11 @@ interface DocumentsTabProps {
   tripId: string;
   documents: TripDocument[];
   users: Record<string, { name?: string; email?: string }>;
+  readOnly?: boolean;
 }
 
 
-const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users }) => {
+const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users, readOnly = false }) => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const [searchParams, setSearchParams] = useSearchParams();
@@ -803,11 +804,11 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
             <Chip size="small" color="primary" variant="outlined" label={`${visibleDocuments.length} files`} />
           </Stack>
           <Breadcrumbs maxItems={3} aria-label="Folder path">
-            <Button size="small" variant="text" onClick={() => { setCurrentFolderId(null); clearSelection(); }}>
+            <Button size="small" variant="text" sx={{ display: 'inline-flex !important', minWidth: 'auto', px: 0.75 }} onClick={() => { setCurrentFolderId(null); clearSelection(); }}>
               All
             </Button>
             {path.map((folder) => (
-              <Button key={folder.id} size="small" variant="text" onClick={() => { setCurrentFolderId(folder.id); clearSelection(); }}>
+              <Button key={folder.id} size="small" variant="text" sx={{ display: 'inline-flex !important', minWidth: 'auto', px: 0.75 }} onClick={() => { setCurrentFolderId(folder.id); clearSelection(); }}>
                 {folder.name}
               </Button>
             ))}
@@ -816,14 +817,10 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
 
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
           {uploadInput}
-          <Button variant="outlined" startIcon={<CreateFolderIcon />} size="small" onClick={createFolder} disabled={!canWriteCurrentFolder}>
+          {!readOnly && <Button variant="outlined" startIcon={<CreateFolderIcon />} size="small" onClick={createFolder} disabled={!canWriteCurrentFolder}>
             Folder
-          </Button>
-          <Box component="label" htmlFor="document-file-input" sx={{ display: { xs: 'none', md: 'inline-flex' } }}>
-            <Button component="span" variant="contained" startIcon={<CloudUploadIcon />} size="small" disabled={!canWriteCurrentFolder}>
-              Upload
-            </Button>
-          </Box>
+          </Button>}
+          {!readOnly && <Box component="label" htmlFor="document-file-input" sx={{ display: { xs: 'none', md: 'inline-flex' } }}><Button component="span" variant="contained" startIcon={<CloudUploadIcon />} size="small" disabled={!canWriteCurrentFolder}>Upload</Button></Box>}
           <Button variant="outlined" startIcon={<RestoreIcon />} size="small" onClick={() => setRecycleBinOpen(true)}>
             Recycle Bin {restorableDeletedItems.length ? `(${restorableDeletedItems.length})` : ''}
           </Button>
@@ -835,15 +832,16 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
           <Typography variant="body2" color="text.secondary">
             Select a Google Drive folder to import all nested documents into this trip folder.
           </Typography>
-          <Button
-            variant="outlined"
-            startIcon={driveImporting ? <CircularProgress size={16} /> : <DriveIcon />}
-            onClick={importDriveFolder}
-            disabled={driveImporting || !canWriteCurrentFolder}
-            sx={{ minWidth: { md: 180 } }}
+          {!readOnly && (
+            <Button
+              variant="outlined"
+              startIcon={driveImporting ? <CircularProgress size={16} /> : <DriveIcon />}
+              onClick={importDriveFolder}
+              disabled={driveImporting || !canWriteCurrentFolder}
+              sx={{ minWidth: { md: 180 } }}
           >
             Select Folder
-          </Button>
+          </Button>)}
         </Stack>
         {driveImportStatus && (
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
@@ -860,12 +858,12 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
           <Button size="small" variant="contained" startIcon={<DownloadIcon />} disabled={selectedDownloadDocuments.length === 0} onClick={() => downloadDocuments(selectedDownloadDocuments)}>
             Download {selectedItemCount || ''}
           </Button>
-          <Button size="small" variant="outlined" startIcon={<ManageAccessIcon />} disabled={!accessManageSelectedItem} onClick={() => accessManageSelectedItem && openAccessDialog(accessManageSelectedItem)}>
+          {!readOnly &&(<Button size="small" variant="outlined" startIcon={<ManageAccessIcon />} disabled={!accessManageSelectedItem} onClick={() => accessManageSelectedItem && openAccessDialog(accessManageSelectedItem)}>
             Access
-          </Button>
-          <Button size="small" color="error" variant="contained" startIcon={<DeleteIcon />} disabled={deletableSelectedDocuments.length === 0 && deletableSelectedFolders.length === 0} onClick={deleteSelected}>
+          </Button>)}
+          {!readOnly &&<Button size="small" color="error" variant="contained" startIcon={<DeleteIcon />} disabled={deletableSelectedDocuments.length === 0 && deletableSelectedFolders.length === 0} onClick={deleteSelected}>
             Delete {deletableSelectedDocuments.length + deletableSelectedFolders.length || ''}
-          </Button>
+          </Button>}
         </Stack>
       )}
 
@@ -876,11 +874,7 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
             <Typography variant="h5" color="text.secondary" sx={{ mb: 3 }}>
               No documents yet
             </Typography>
-            <Box component="label" htmlFor="document-file-input" sx={{ display: { xs: 'none', md: 'inline-flex' } }}>
-              <Button component="span" variant="contained" startIcon={<CloudUploadIcon />}>
-                Upload Documents
-              </Button>
-            </Box>
+            {!readOnly && <Box component="label" htmlFor="document-file-input" sx={{ display: { xs: 'none', md: 'inline-flex' } }}><Button component="span" variant="contained" startIcon={<CloudUploadIcon />}>Upload Documents</Button></Box>}
           </Paper>
         </Fade>
       ) : (
@@ -889,6 +883,7 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
             <ListItemButton key={folder.id} onClick={() => { setCurrentFolderId(folder.id); clearSelection(); }} sx={{ minHeight: 64, borderBottom: 1, borderColor: 'divider', gap: 1.5 }}>
               <Checkbox
                 edge="start"
+                sx={{ p: 0.75, flexShrink: 0 }}
                 checked={selectedIds.has(folder.id)}
                 onClick={(event) => {
                   event.stopPropagation();
@@ -927,6 +922,7 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
               >
                 <Checkbox
                   edge="start"
+                  sx={{ p: 0.75, flexShrink: 0 }}
                   checked={selectedIds.has(item.id)}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -943,12 +939,12 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
                 <IconButton edge="end" aria-label="Download document" onClick={(event) => { event.stopPropagation(); downloadDocuments([item]); }}>
                   <DownloadIcon fontSize="small" />
                 </IconButton>
-                {canManage && (
+                {canManage && !readOnly &&(
                   <IconButton edge="end" aria-label="Manage access" onClick={(event) => { event.stopPropagation(); openAccessDialog(item); }}>
                     <ManageAccessIcon fontSize="small" />
                   </IconButton>
                 )}
-                {canDelete && (
+                {canDelete && !readOnly &&(
                   <IconButton edge="end" aria-label="Delete document" color="error" onClick={(event) => { event.stopPropagation(); deleteDocument(item); }}>
                     <DeleteIcon fontSize="small" />
                   </IconButton>
@@ -966,7 +962,7 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
         label="Upload Document"
         icon={<CloudUploadIcon sx={{ mr: 1 }} />}
         onClick={() => uploadInputRef.current?.click()}
-        hidden={driveImporting || Boolean(accessItem || recycleBinOpen || previewDocument)}
+        hidden={readOnly || driveImporting || Boolean(accessItem || recycleBinOpen || previewDocument)}
         disabled={!canWriteCurrentFolder}
       />
 
@@ -1049,15 +1045,16 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users })
                         {[isFolder(item) ? 'Folder' : getExtension(item.name), item.deletedBy ? `Deleted by ${getUserLabel(item.deletedBy)}` : '', item.deletedAt ? item.deletedAt.toDate().toLocaleString() : ''].filter(Boolean).join(' - ')}
                       </Typography>
                     </Box>
-                    <Button
-                      variant="outlined"
-                      size="small"
-                      startIcon={isRestoring ? <CircularProgress size={16} /> : <RestoreIcon />}
-                      onClick={() => restoreItems([item])}
-                      disabled={isRestoring}
+                    {!readOnly &&(
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        startIcon={isRestoring ? <CircularProgress size={16} /> : <RestoreIcon />}
+                        onClick={() => restoreItems([item])}
+                        disabled={isRestoring}
                     >
                       Restore
-                    </Button>
+                    </Button>)}
                   </ListItemButton>
                 );
               })}

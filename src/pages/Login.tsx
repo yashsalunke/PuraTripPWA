@@ -3,6 +3,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Button, Typography, Box, Card, CardContent, Avatar, CircularProgress, Stack, TextField, Alert, Divider } from '@mui/material';
 import { Google as GoogleIcon, TravelExplore as TravelIcon, ReceiptLong as ExpenseIcon, Groups as GroupsIcon, PhoneIphone as PhoneIcon } from '@mui/icons-material';
 import { GoogleAuthProvider, signInWithRedirect, signInWithPopup, getRedirectResult, onAuthStateChanged, RecaptchaVerifier, signInWithPhoneNumber, type ConfirmationResult, type User } from 'firebase/auth';
+import { doc, increment, serverTimestamp, setDoc } from 'firebase/firestore';
+import { db } from '../firebase/config';
 import { auth } from '../firebase/config';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ensureUserProfileDocument, findUserByPhoneNumber, normalizePhoneNumber } from '../utils/profile';
@@ -43,6 +45,9 @@ const Login: React.FC = () => {
     };
 
     const unsubscribe = onAuthStateChanged(auth, async (user: User | null) => {
+      if (user?.uid) {
+        try { await setDoc(doc(db, 'users', user.uid), { lastLoginAt: serverTimestamp(), loginCount: increment(1) }, { merge: true }); } catch (error) { console.warn('Could not record login activity', error); }
+      }
       if (!mounted) return;
 
       if (user) {

@@ -31,6 +31,8 @@ export interface AppNotification {
   relatedPaymentId?: string;
   relatedPhotoId?: string;
   announcementId?: string;
+  amount?: number;
+  dueAt?: Timestamp | Date;
 }
 
 export type NotificationType =
@@ -79,6 +81,8 @@ export async function createNotification(
     relatedExpenseId?: string;
     relatedPaymentId?: string;
     relatedPhotoId?: string;
+    amount?: number;
+    dueAt?: Timestamp | Date;
   }
 ): Promise<string> {
   const preference = preferenceForType(type);

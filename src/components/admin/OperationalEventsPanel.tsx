@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Box, Button, Card, CardContent, Chip, CircularProgress, FormControl, InputLabel, MenuItem, Select, Stack, Typography } from '@mui/material';
-import { Refresh as RefreshIcon } from '@mui/icons-material';
+import { Alert, Box, Button, Card, CardContent, Checkbox, Chip, CircularProgress, Collapse, FormControl, InputLabel, MenuItem, Select, Stack, Typography, IconButton } from '@mui/material';
+import { Refresh as RefreshIcon, ExpandMore as ExpandMoreIcon, DoneAll as DoneAllIcon } from '@mui/icons-material';
 import { getOperationalEvents, updateOperationalEventStatus, type OperationalEvent, type OperationalSeverity, type OperationalSource, type OperationalStatus } from '../../utils/operationalEvents';
 
 const formatTime = (value: number | null) => value ? new Date(value).toLocaleString() : 'Pending timestamp';
@@ -14,6 +14,8 @@ const OperationalEventsPanel = () => {
   const [source, setSource] = useState<OperationalSource | 'all'>('all');
   const [severity, setSeverity] = useState<OperationalSeverity | 'all'>('all');
   const [updatingId, setUpdatingId] = useState('');
+  const [open, setOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     try {
@@ -21,6 +23,7 @@ const OperationalEventsPanel = () => {
       setError('');
       const result = await getOperationalEvents({ status, source, severity, limit: 100 });
       setEvents(result.events);
+      setSelectedIds(new Set());
     } catch (loadError) {
       setError((loadError as Error).message || 'Operational events are unavailable.');
     } finally {
@@ -51,23 +54,31 @@ const OperationalEventsPanel = () => {
     }
   };
 
+  const resolveSelected = async () => {
+    const selected = events.filter((event) => selectedIds.has(event.id) && event.status === 'open');
+    for (const event of selected) await setEventStatus(event, 'resolved');
+    setSelectedIds(new Set());
+  };
+
   return (
     <Card>
       <CardContent sx={{ p: { xs: 2, md: 3 } }}>
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} justifyContent="space-between" alignItems={{ md: 'center' }}>
+        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} justifyContent="space-between" alignItems={{ md: 'center' }} role="button" tabIndex={0} onClick={() => setOpen((value) => !value)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setOpen((value) => !value); } }} sx={{ cursor: 'pointer' }}>
           <Box>
             <Typography variant="h5" component="h2">Operational Health</Typography>
             <Typography color="text.secondary">Frontend, upload, Function, and notification delivery events.</Typography>
           </Box>
-          <Button startIcon={<RefreshIcon />} variant="outlined" onClick={() => void load()} disabled={loading}>Refresh</Button>
+          <Stack direction="row" spacing={1} alignItems="center"><Button startIcon={<RefreshIcon />} variant="outlined" onClick={(event) => { event.stopPropagation(); void load(); }} disabled={loading}>Refresh</Button><IconButton aria-label={open ? 'Collapse operational health' : 'Expand operational health'} onClick={(event) => { event.stopPropagation(); setOpen((value) => !value); }}><ExpandMoreIcon sx={{ transform: open ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 160ms ease' }} /></IconButton></Stack>
         </Stack>
 
+        <Collapse in={open} timeout="auto" unmountOnExit>
         <Stack direction="row" flexWrap="wrap" gap={1} sx={{ my: 2 }}>
           <Chip color={counts.critical ? 'error' : 'default'} label={`${counts.critical} critical`} />
           <Chip color={counts.errors ? 'warning' : 'default'} label={`${counts.errors} errors`} />
           <Chip label={`${counts.notification} notification`} />
           <Chip label={`${counts.upload} upload`} />
         </Stack>
+        {events.some((event) => event.status === 'open') && <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}><Button size="small" startIcon={<DoneAllIcon />} variant="outlined" onClick={() => setSelectedIds(selectedIds.size === events.filter((event) => event.status === 'open').length ? new Set() : new Set(events.filter((event) => event.status === 'open').map((event) => event.id)))}>{selectedIds.size ? `${selectedIds.size} selected` : 'Select incidents'}</Button>{selectedIds.size > 0 && <Button size="small" variant="contained" onClick={() => void resolveSelected()} disabled={Boolean(updatingId)}>Resolve selected</Button>}</Stack>}
 
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' }, gap: 1.5, mb: 2 }}>
           <FormControl size="small"><InputLabel>Status</InputLabel><Select label="Status" value={status} onChange={(event) => setStatus(event.target.value as OperationalStatus | 'all')}><MenuItem value="open">Open</MenuItem><MenuItem value="resolved">Resolved</MenuItem><MenuItem value="all">All</MenuItem></Select></FormControl>
@@ -80,8 +91,9 @@ const OperationalEventsPanel = () => {
           <Stack spacing={1.25}>
             {events.map((event) => (
               <Box key={event.id} sx={{ border: 1, borderColor: event.severity === 'critical' ? 'error.main' : 'divider', borderRadius: 1.5, p: 1.5 }}>
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent="space-between">
-                  <Box sx={{ minWidth: 0 }}>
+                <Stack direction="row" spacing={1} alignItems="flex-start" justifyContent="space-between">
+                  <Checkbox sx={{ p: 0.5, mt: -0.25, flexShrink: 0 }} checked={selectedIds.has(event.id)} disabled={event.status !== 'open'} onChange={() => setSelectedIds((current) => { const next = new Set(current); if (next.has(event.id)) next.delete(event.id); else next.add(event.id); return next; })} inputProps={{ 'aria-label': `Select incident ${event.eventType}` }} />
+                  <Box sx={{ minWidth: 0, flex: 1 }}>
                     <Stack direction="row" flexWrap="wrap" gap={0.75} alignItems="center">
                       <Chip size="small" color={severityColor(event.severity)} label={event.severity} />
                       <Chip size="small" variant="outlined" label={event.source} />
@@ -97,6 +109,7 @@ const OperationalEventsPanel = () => {
             ))}
           </Stack>
         )}
+        </Collapse>
       </CardContent>
     </Card>
   );

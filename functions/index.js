@@ -428,7 +428,7 @@ exports.logAnalyticsEvent = functions.https.onCall(async (data, context) => {
   if (!allowedEvents.has(eventName)) throw new functions.https.HttpsError('invalid-argument', 'Unsupported event');
   await admin.firestore().collection('analyticsEvents').add({
     eventName,
-    metadata: {},
+    uid: context.auth?.uid || null,
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
   });
   return { logged: true };
@@ -450,6 +450,7 @@ exports.getAdminAnalytics = functions.https.onCall(async (data, context) => {
   const byRoute = {};
   const byDay = {};
   const users = new Set();
+  const byUser = {};
   events.forEach((event) => {
     byEvent[event.eventName] = (byEvent[event.eventName] || 0) + 1;
     if (event.route) byRoute[event.route] = (byRoute[event.route] || 0) + 1;
@@ -459,6 +460,12 @@ exports.getAdminAnalytics = functions.https.onCall(async (data, context) => {
       byDay[day] = (byDay[day] || 0) + 1;
     }
     if (event.uid) users.add(event.uid);
+    if (event.uid) {
+      byUser[event.uid] = byUser[event.uid] || { interactions: 0, logins: 0, lastInteractionAt: event.createdAt?.toMillis?.() || null };
+      byUser[event.uid].interactions += 1;
+      if (event.eventName === 'login') byUser[event.uid].logins += 1;
+      byUser[event.uid].lastInteractionAt = Math.max(byUser[event.uid].lastInteractionAt || 0, event.createdAt?.toMillis?.() || 0);
+    }
   });
 
   return {
@@ -468,6 +475,7 @@ exports.getAdminAnalytics = functions.https.onCall(async (data, context) => {
     byEvent,
     byRoute,
     byDay,
+    byUser,
     recentEvents: events.slice(0, 100),
   };
 });

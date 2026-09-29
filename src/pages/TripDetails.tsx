@@ -1031,6 +1031,19 @@ const TripDetails: React.FC = () => {
     }
   };
 
+  const handleToggleArchive = async () => {
+    if (!tripId || !trip || auth.currentUser?.email !== trip.createdBy) return;
+    const nextActive = trip.isActive === false;
+    if (!nextActive && !window.confirm('Archive this trip? Members will keep read-only access, and you can reactivate it later.')) return;
+    try {
+      await updateDoc(doc(db, 'trips', tripId), { isActive: nextActive });
+      setTrip((current) => current ? { ...current, isActive: nextActive } : current);
+      toast.success(nextActive ? 'Trip reactivated.' : 'Trip archived. You can reactivate it from this trip.' );
+    } catch (error) {
+      toast.error((error as Error).message || 'Could not update trip status.');
+    }
+  };
+
   // Validation functions
   const validateExpenseForm = (): boolean => {
     let hasErrors = false;
@@ -1350,6 +1363,8 @@ const TripDetails: React.FC = () => {
     return <PageLoadingSkeleton />;
   }
 
+  const isArchived = trip.isActive === false;
+
   return (
     <>
       <Box sx={{ minHeight: '100%', backgroundColor: 'background.default' }}>
@@ -1363,7 +1378,10 @@ const TripDetails: React.FC = () => {
         onMenuClose={handleMenuClose}
         tripCreatedBy={trip.createdBy}
         onOpenAnalytics={() => navigate(`/trip/${tripId}/analytics`)}
+        onToggleArchive={handleToggleArchive}
+        isActive={trip.isActive !== false}
       />
+      {trip.isActive === false && <Paper sx={{ mx: { xs: 1.25, sm: 2, md: 4 }, mt: 1.5, p: 1.5, border: 1, borderColor: 'warning.main', bgcolor: 'warning.50' }}><Typography variant="body2" sx={{ fontWeight: 700 }}>Archived trip · Editing disabled</Typography><Typography variant="body2">You can review the complete history. Only the trip creator can reactivate this trip.</Typography></Paper>}
 
       <Menu anchorEl={expenseMenuAnchor} open={Boolean(expenseMenuAnchor)} onClose={() => setExpenseMenuAnchor(null)}>
         <MenuItem onClick={() => { handleEditExpense(expenseMenuExpense!); setExpenseMenuAnchor(null); }}>
@@ -1393,6 +1411,12 @@ const TripDetails: React.FC = () => {
           )}
 
         <Suspense fallback={<Box sx={{ display: 'grid', placeItems: 'center', minHeight: 240 }}><Typography>Loading section...</Typography></Box>}>
+        <Box sx={isArchived && tabValue !== 1 && tabValue !== 3 ? {
+          position: 'relative',
+          '& button, & [role="button"]': { display: 'none' },
+          '& input, & textarea, & select': { pointerEvents: 'none', opacity: 0.55 },
+          '& a': { pointerEvents: 'none', opacity: 0.55 },
+        } : undefined}>
         {tabValue === 1 && (
           <FinancesTab
             trip={trip}
@@ -1419,6 +1443,7 @@ const TripDetails: React.FC = () => {
             onOpenAddExpense={openAddExpenseDialog}
             onOpenAddPayment={() => { setPaymentPrefilledFromSettlement(false); setEditingPayment(null); setPaymentFromUser(''); setPaymentToUser(''); setPaymentAmount(''); setPaymentMethod(''); setPaymentFromError(''); setPaymentToError(''); setPaymentAmountError(''); setPaymentMethodError(''); setAddPaymentOpen(true); }}
             actionsHidden={addExpenseOpen || addPaymentOpen || Boolean(financeProgressLabel)}
+            readOnly={isArchived}
           />
         )}
 
@@ -1461,6 +1486,7 @@ const TripDetails: React.FC = () => {
             tripId={tripId!}
             documents={documents}
             users={tripUsers}
+            readOnly={isArchived}
           />
         )}
 
@@ -1549,7 +1575,7 @@ const TripDetails: React.FC = () => {
           <EmergencyPackTab tripId={tripId!} tripName={trip.name} documents={documents} />
         )}
 
-
+        </Box>
         </Suspense>
 
         <PageBottomAd adSlot={AD_SLOTS.tripBottom} />

@@ -104,6 +104,7 @@ interface FinancesTabProps {
   onOpenAddPayment?: () => void;
   onPaymentMenuOpen?: (event: React.MouseEvent<HTMLElement>, payment: Payment) => void;
   actionsHidden?: boolean;
+  readOnly?: boolean;
 }
 
 const currency = (amount: number) => `₹${Math.round(amount).toLocaleString('en-IN')}`;
@@ -123,6 +124,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
   onOpenAddPayment,
   onPaymentMenuOpen,
   actionsHidden = false,
+  readOnly = false,
 }) => {
   const theme = useTheme();
   const isCompactScreen = useMediaQuery(theme.breakpoints.down('md'));
@@ -273,7 +275,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
     setSections((prev) => ({ ...prev, [section]: !prev[section] }));
   };
 
-  const addPaymentButton = onOpenAddPayment ? (
+  const addPaymentButton = onOpenAddPayment && !readOnly ? (
     <Button
       variant="outlined"
       size="small"
@@ -360,9 +362,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
     <Box sx={{ pb: { xs: 12, md: 0 } }}>
       <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="space-between" sx={{ mb: { xs: 2, md: 3 } }}>
         <Typography variant="h5">Trip Finances</Typography>
-        <Button variant="outlined" size="small" startIcon={<DownloadIcon />} onClick={(event) => setExportMenuAnchor(event.currentTarget)} aria-haspopup="menu" aria-expanded={Boolean(exportMenuAnchor)} sx={{ flexShrink: 0 }}>
-          Export
-        </Button>
+        <Button variant="outlined" size="small" startIcon={<DownloadIcon />} onClick={(event) => setExportMenuAnchor(event.currentTarget)} aria-haspopup="menu" aria-expanded={Boolean(exportMenuAnchor)} sx={{ flexShrink: 0 }}>Export</Button>
         <Menu anchorEl={exportMenuAnchor} open={Boolean(exportMenuAnchor)} onClose={() => setExportMenuAnchor(null)}>
           <MenuItem onClick={() => { exportCsv(); setExportMenuAnchor(null); }}><DownloadIcon fontSize="small" sx={{ mr: 1 }} />Export CSV</MenuItem>
           <MenuItem onClick={() => { exportPdf(); setExportMenuAnchor(null); }}><PdfIcon fontSize="small" sx={{ mr: 1 }} />Export PDF</MenuItem>
@@ -382,9 +382,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                 return (
                   <Stack key={`${settlement.from}-${settlement.to}-${settlement.amount}`} direction="row" spacing={0.75} alignItems="center" justifyContent="space-between">
                     <Typography variant="body2" sx={{ fontWeight: 700, lineHeight: 1.2 }}>{text}</Typography>
-                    <Button variant="contained" color="secondary" size="small" onClick={() => setPendingSettlement(settlement)} sx={{ minWidth: 92, px: 1, fontWeight: 800, whiteSpace: 'nowrap' }}>
-                      Settle up
-                    </Button>
+                    {!readOnly && <Button variant="contained" color="secondary" size="small" onClick={() => setPendingSettlement(settlement)} sx={{ minWidth: 92, px: 1, fontWeight: 800, whiteSpace: 'nowrap' }}>Settle up</Button>}
                   </Stack>
                 );
               })}
@@ -398,7 +396,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
       </Card>
 
       <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ display: { xs: 'none', md: 'flex' }, mb: 3, width: '100%' }}>
-        {onOpenAddExpense && (
+        {onOpenAddExpense && !readOnly && (
           <Button variant="contained" size="large" startIcon={<AddIcon />} onClick={onOpenAddExpense} sx={{ display: { xs: 'none', md: 'inline-flex' } }}>
             Add Expense
           </Button>
@@ -462,14 +460,14 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                             {getPaymentDetails(suggestion.to) && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{getPaymentDetails(suggestion.to)}</Typography>}
                           </Box>
                           <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
-                            {suggestion.to === currentUserEmail && <Button variant="text" size="small" disabled={remindingKey === `${suggestion.from}-${suggestion.to}`} onClick={async () => {
+                            {!readOnly && suggestion.to === currentUserEmail && <Button variant="text" size="small" disabled={remindingKey === `${suggestion.from}-${suggestion.to}`} onClick={async () => {
                               const key = `${suggestion.from}-${suggestion.to}`;
                               setRemindingKey(key);
                               try {
                                 await httpsCallable(functions, 'sendPaymentReminder')({ tripId: trip.id, debtor: suggestion.from, amount: suggestion.amount });
                               } finally { setRemindingKey(''); }
                             }}>{remindingKey === `${suggestion.from}-${suggestion.to}` ? 'Sending…' : 'Remind'}</Button>}
-                            <Button variant="outlined" size="small" onClick={() => setPendingSettlement(suggestion)} sx={{ whiteSpace: 'nowrap' }}>Mark paid</Button>
+                            {!readOnly && <Button variant="outlined" size="small" onClick={() => setPendingSettlement(suggestion)} sx={{ whiteSpace: 'nowrap' }}>Mark paid</Button>}
                           </Stack>
                         </Stack>
                       </Paper>
@@ -508,7 +506,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                           </Box>
                           <Stack direction="row" spacing={0.25} alignItems="flex-start">
                             <Typography variant="subtitle1" color="primary" sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>{currency(payment.amount)}</Typography>
-                            {onPaymentMenuOpen && <IconButton size="small" aria-label={`Actions for payment from ${displayUserName(payment.fromUser)}`} onClick={(e) => { e.stopPropagation(); onPaymentMenuOpen(e, payment); }}><MoreVertIcon /></IconButton>}
+                            {onPaymentMenuOpen && !readOnly && <IconButton size="small" aria-label={`Actions for payment from ${displayUserName(payment.fromUser)}`} onClick={(e) => { e.stopPropagation(); onPaymentMenuOpen(e, payment); }}><MoreVertIcon /></IconButton>}
                           </Stack>
                         </CardContent>
                       </Card>
@@ -597,7 +595,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                           </Box>
                           <Stack direction="row" spacing={0.25} alignItems="flex-start">
                             <Typography variant="subtitle1" color="primary" sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>{currency(expense.amount)}</Typography>
-                            <IconButton onClick={(e) => { e.stopPropagation(); onExpenseMenuOpen(e, expense); }} size="small" aria-label={`Actions for ${expense.description}`}><MoreVertIcon /></IconButton>
+                            {!readOnly && <IconButton onClick={(e) => { e.stopPropagation(); onExpenseMenuOpen(e, expense); }} size="small" aria-label={`Actions for ${expense.description}`}><MoreVertIcon /></IconButton>}
                           </Stack>
                         </CardContent>
                       </Card>

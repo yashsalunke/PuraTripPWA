@@ -63,7 +63,32 @@ const OperationalEventsPanel = lazy(() => import('../components/admin/Operationa
 type FirestoreRecord = Record<string, unknown>;
 type DateLike = Date | string | number | { toDate?: () => Date; toMillis?: () => number; seconds?: number } | null | undefined;
 type AdminAnalytics = Awaited<ReturnType<typeof getAdminAnalytics>>;
-type UserSortKey = 'name' | 'email' | 'phone' | 'joined' | 'active' | 'notifications';
+
+const UserActivityPanel: React.FC<{ analytics: AdminAnalytics; users: FirestoreRecord[] }> = ({ analytics, users }) => {
+  const rows = users.map((userRow) => { const uid = String(userRow.id || ''); const stats = analytics.byUser?.[uid] || { interactions: 0, logins: 0, lastInteractionAt: null }; return { userRow, stats }; }).filter(({ stats }) => stats.interactions > 0 || stats.logins > 0).sort((a, b) => (b.stats.lastInteractionAt || 0) - (a.stats.lastInteractionAt || 0));
+  return <Accordion disableGutters><AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="h5">User activity & onboarding</Typography></AccordionSummary><AccordionDetails><Typography color="text.secondary" sx={{ mb: 2 }}>Recently active or newly onboarded users, with per-user login and interaction counts.</Typography><TableContainer sx={{ maxHeight: 480 }}><Table size="small"><TableHead><TableRow><TableCell>User</TableCell><TableCell>Joined</TableCell><TableCell>Last interaction</TableCell><TableCell>Logins</TableCell><TableCell>Interactions</TableCell><TableCell>Onboarding</TableCell></TableRow></TableHead><TableBody>{rows.map(({ userRow, stats }) => { const name = String(userRow.name || userRow.displayName || userRow.email || userRow.id); const onboarded = Boolean(userRow.phoneLinked && (userRow.name || userRow.displayName)); return <TableRow key={String(userRow.id)}><TableCell><Typography fontWeight={700}>{name}</Typography><Typography variant="caption" color="text.secondary">{String(userRow.email || userRow.id)}</Typography></TableCell><TableCell>{formatAdminDate(userRow.createdAt || userRow.createdAtMillis)}</TableCell><TableCell>{formatAdminDate(stats.lastInteractionAt || userRow.lastLoginAt)}</TableCell><TableCell>{stats.logins}</TableCell><TableCell>{stats.interactions}</TableCell><TableCell><Chip size="small" color={onboarded ? 'success' : 'warning'} label={onboarded ? 'Onboarded' : 'In progress'} /></TableCell></TableRow>; })}</TableBody></Table></TableContainer>{rows.length === 0 && <Alert severity="info" sx={{ mt: 2 }}>No user activity has been recorded for this period.</Alert>}</AccordionDetails></Accordion>;
+};
+
+const AnalyticsPeriodPanel: React.FC<{ analytics: AdminAnalytics }> = ({ analytics }) => {
+  const [period, setPeriod] = useState<'day' | 'week' | 'month'>('day');
+  const [open, setOpen] = useState(true);
+  const buckets = useMemo(() => {
+    const grouped: Record<string, number> = {};
+    Object.entries(analytics.byDay || {}).forEach(([date, count]) => {
+      const parsed = new Date(`${date}T00:00:00`);
+      if (Number.isNaN(parsed.getTime())) return;
+      let key = date;
+      if (period === 'month') key = date.slice(0, 7);
+      if (period === 'week') { const start = new Date(parsed); const day = start.getDay() || 7; start.setDate(start.getDate() - day + 1); key = start.toISOString().slice(0, 10); }
+      grouped[key] = (grouped[key] || 0) + count;
+    });
+    return Object.entries(grouped).sort(([a], [b]) => b.localeCompare(a)).slice(0, 12);
+  }, [analytics.byDay, period]);
+  const onboarding = Object.entries(analytics.byEvent || {}).filter(([name]) => /login|signup|sign.?up|onboard|create.?trip|invite|join/i.test(name)).sort(([, a], [, b]) => b - a);
+  const maxCount = Math.max(1, ...buckets.map(([, count]) => count));
+  return <Card><CardContent><Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} gap={1} onClick={() => setOpen((value) => !value)} sx={{ cursor: 'pointer' }} role="button" tabIndex={0}><Box><Typography variant="h5" component="h2">User interactions & onboarding</Typography><Typography color="text.secondary">Newest periods first · privacy-safe activity totals.</Typography></Box><FormControl size="small" sx={{ minWidth: 140 }} onClick={(event) => event.stopPropagation()}><InputLabel id="analytics-period-label">Period</InputLabel><Select labelId="analytics-period-label" label="Period" value={period} onChange={(event) => setPeriod(event.target.value as 'day' | 'week' | 'month')}><MenuItem value="day">By day</MenuItem><MenuItem value="week">By week</MenuItem><MenuItem value="month">By month</MenuItem></Select></FormControl></Stack><Collapse in={open} timeout="auto" unmountOnExit><Box sx={{ mt: 2, p: { xs: 1.5, md: 2 }, borderRadius: 2, bgcolor: 'action.hover' }}><Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>Interaction trend</Typography><Stack direction="row" spacing={{ xs: 0.5, sm: 1 }} alignItems="flex-end" sx={{ height: 190, overflowX: 'auto' }}>{buckets.map(([label, count]) => <Box key={label} sx={{ minWidth: { xs: 44, sm: 64 }, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', gap: 0.5 }}><Typography variant="caption" fontWeight={700}>{count}</Typography><Box sx={{ width: '60%', minHeight: 6, height: `${Math.max(4, (count / maxCount) * 130)}px`, borderRadius: '6px 6px 2px 2px', bgcolor: 'primary.main' }} /><Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap', transform: 'rotate(-35deg)', transformOrigin: 'top center', mt: 1 }}>{period === 'month' ? label : label.slice(5)}</Typography></Box>)}</Stack></Box><Divider sx={{ my: 2 }} /><Typography variant="h6">Onboarding-related events</Typography>{onboarding.length ? <Stack spacing={0.75} sx={{ mt: 1 }}>{onboarding.map(([name, count]) => <Stack key={name} direction="row" justifyContent="space-between" sx={{ borderBottom: 1, borderColor: 'divider', py: 0.5 }}><Typography>{name}</Typography><Typography fontWeight={700}>{count}</Typography></Stack>)}</Stack> : <Typography color="text.secondary" sx={{ mt: 1 }}>No onboarding events recorded yet.</Typography>}</Collapse></CardContent></Card>;
+};
+type UserSortKey = 'name' | 'email' | 'phone' | 'joined' | 'active' | 'loginCount' | 'onboarding' | 'notifications';
 type MediaThumbnailQueueItem = {
   tripId: string;
   tripName: string;
@@ -223,7 +248,6 @@ const Admin: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [checkingAccess, setCheckingAccess] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [loadingData, setLoadingData] = useState(false);
   const [trips, setTrips] = useState<AdminTripData[]>([]);
   const [users, setUsers] = useState<FirestoreRecord[]>([]);
   const [error, setError] = useState('');
@@ -282,26 +306,26 @@ const Admin: React.FC = () => {
 
     const loadAdminData = async () => {
       try {
-        setLoadingData(true);
         setError('');
 
         const [tripsSnapshot, usersSnapshot] = await Promise.all([
           getDocs(collection(db, 'trips')),
           getDocs(collection(db, 'users')),
         ]);
-        try {
-          setAnalytics(await getAdminAnalytics(30));
-          setAnalyticsError('');
-        } catch (analyticsError) {
-          console.warn('Could not load app analytics', analyticsError);
-          setAnalytics(null);
-          setAnalyticsError('Analytics are unavailable. Deploy the updated Firebase Functions, then refresh this page.');
-        }
-
         const userRows = usersSnapshot.docs.map((userDoc) => ({
           id: userDoc.id,
           ...userDoc.data(),
         }));
+        setUsers(userRows);
+
+        void getAdminAnalytics(30).then((result) => {
+          setAnalytics(result);
+          setAnalyticsError('');
+        }).catch((analyticsError) => {
+          console.warn('Could not load app analytics', analyticsError);
+          setAnalytics(null);
+          setAnalyticsError('Analytics are unavailable. Deploy the updated Firebase Functions, then refresh this page.');
+        });
 
         const tripRows = await Promise.all(
           tripsSnapshot.docs.map(async (tripDoc) => {
@@ -323,12 +347,9 @@ const Admin: React.FC = () => {
           })
         );
 
-        setUsers(userRows);
         setTrips(tripRows);
       } catch (err) {
         setError((err as Error).message || 'Could not load admin data.');
-      } finally {
-        setLoadingData(false);
       }
     };
 
@@ -342,6 +363,8 @@ const Admin: React.FC = () => {
       if (key === 'phone') return String(userRow.phoneNumber || userRow.mobileNumber || '').toLowerCase();
       if (key === 'joined') return getDateTime((userRow.createdAt || userRow.createdAtMillis) as DateLike);
       if (key === 'active') return getDateTime((userRow.lastLoginAt || userRow.lastActiveAt) as DateLike);
+      if (key === 'loginCount') return Number(userRow.loginCount || 0);
+      if (key === 'onboarding') return userRow.phoneLinked && (userRow.name || userRow.displayName) ? 1 : 0;
       const preferences = userRow.notificationPreferences || userRow.notifications;
       return preferences && typeof preferences === 'object' ? Object.values(preferences as Record<string, unknown>).filter(Boolean).length : -1;
     };
@@ -773,12 +796,7 @@ const Admin: React.FC = () => {
           </Card>
         </Box>
 
-        {loadingData ? (
-          <Box sx={{ display: 'grid', placeItems: 'center', py: 8 }}>
-            <CircularProgress />
-          </Box>
-        ) : (
-          <Stack spacing={3}>
+        <Stack spacing={3}>
             <Suspense fallback={<Card><CardContent><CircularProgress size={28} /></CardContent></Card>}>
               <OperationalEventsPanel />
             </Suspense>
@@ -822,11 +840,13 @@ const Admin: React.FC = () => {
                 )}
               </CardContent>
             </Card>
+            {analytics && <AnalyticsPeriodPanel analytics={analytics} />}
+            {analytics && <UserActivityPanel analytics={analytics} users={users} />}
+            <Accordion disableGutters>
+              <AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="h5" component="h2">Users Collection</Typography></AccordionSummary>
+              <AccordionDetails>
             <Card>
               <CardContent sx={{ p: { xs: 2.5, md: 3 } }}>
-                <Typography variant="h5" component="h2" sx={{ mb: 2 }}>
-                  Users Collection
-                </Typography>
                 <FormControl size="small" fullWidth sx={{ display: { xs: 'flex', md: 'none' }, mb: 2 }}>
                   <InputLabel id="user-sort-mobile-label">Sort users</InputLabel>
                   <Select
@@ -919,6 +939,8 @@ const Admin: React.FC = () => {
                 </TableContainer>
               </CardContent>
             </Card>
+              </AccordionDetails>
+            </Accordion>
 
             <Box>
               <Typography variant="h5" component="h2" sx={{ mb: 2 }}>
@@ -979,8 +1001,7 @@ const Admin: React.FC = () => {
                 ))}
               </Stack>
             </Box>
-          </Stack>
-        )}
+        </Stack>
       </Container>
 
       <Dialog open={broadcastOpen} onClose={() => !broadcastSending && setBroadcastOpen(false)} fullWidth maxWidth="md">

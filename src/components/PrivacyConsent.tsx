@@ -223,7 +223,18 @@ const PrivacyConsent: React.FC<PrivacyConsentProps> = ({ onConsentGiven }) => {
             <strong>puratripapp@gmail.com</strong>
           </Typography>
 
-          <Box sx={{ mt: 4, p: 3, bgcolor: 'grey.50', borderRadius: 2 }}>
+          <Box
+            sx={{
+              mt: 4,
+              p: 3,
+              bgcolor: 'background.paper',
+              color: 'text.primary',
+              border: 1,
+              borderColor: 'divider',
+              borderRadius: 2,
+              '& .MuiFormControlLabel-label': { color: 'text.primary' },
+            }}
+          >
             <FormControlLabel
               control={
                 <Checkbox
@@ -255,9 +266,9 @@ const PrivacyConsent: React.FC<PrivacyConsentProps> = ({ onConsentGiven }) => {
                 </Typography>
               }
             />
-            <FormControlLabel control={<Checkbox checked={analyticsConsent} onChange={(e) => setAnalyticsConsent(e.target.checked)} />} label="Allow anonymous product analytics (optional)" />
-            <FormControlLabel control={<Checkbox checked={notificationsConsent} onChange={(e) => setNotificationsConsent(e.target.checked)} />} label="Allow push/email notifications (optional)" />
-            <FormControlLabel control={<Checkbox checked={marketingConsent} onChange={(e) => setMarketingConsent(e.target.checked)} />} label="Allow marketing and advertising personalization (optional)" />
+            <FormControlLabel sx={{ color: 'text.primary' }} control={<Checkbox checked={analyticsConsent} onChange={(e) => setAnalyticsConsent(e.target.checked)} />} label="Allow anonymous product analytics (optional)" />
+            <FormControlLabel sx={{ color: 'text.primary' }} control={<Checkbox checked={notificationsConsent} onChange={(e) => setNotificationsConsent(e.target.checked)} />} label="Allow push/email notifications (optional)" />
+            <FormControlLabel sx={{ color: 'text.primary' }} control={<Checkbox checked={marketingConsent} onChange={(e) => setMarketingConsent(e.target.checked)} />} label="Allow marketing and advertising personalization (optional)" />
           </Box>
 
           <Box sx={{ mt: 4, display: 'flex', gap: 2, justifyContent: 'center' }}>

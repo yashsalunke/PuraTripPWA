@@ -29,6 +29,7 @@ export const getAdminAnalytics = async (days = 30) => {
     byEvent: Record<string, number>;
     byRoute: Record<string, number>;
     byDay: Record<string, number>;
+    byUser: Record<string, { interactions: number; logins: number; lastInteractionAt: number | null }>;
     recentEvents: Array<Record<string, unknown>>;
   };
 };

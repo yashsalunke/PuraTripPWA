@@ -13,7 +13,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,json,webmanifest}'],
-        globIgnores: ['**/heic2any-*.js'],
+        globIgnores: ['**/heic2any-*.js', '**/app-version.json'],
       },
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'masked-icon.svg'],
       manifest: {

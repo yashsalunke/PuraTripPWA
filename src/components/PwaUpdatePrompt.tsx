@@ -5,6 +5,7 @@ import { APP_VERSION } from '../config/appVersion';
 
 const PwaUpdatePrompt = () => {
   const [updateAvailable, setUpdateAvailable] = useState(false);
+  const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
     const unsubscribe = subscribeToPwaUpdate(() => setUpdateAvailable(true));
@@ -13,14 +14,28 @@ const PwaUpdatePrompt = () => {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/app-version.json?ts=${Date.now()}`, { cache: 'no-store' })
+    const checkVersion = () => fetch(`/app-version.json?ts=${Date.now()}`, { cache: 'no-store' })
       .then((response) => response.ok ? response.json() as Promise<{ version?: string }> : null)
       .then((latest) => {
         if (!cancelled && latest?.version && latest.version !== APP_VERSION) setUpdateAvailable(true);
       })
       .catch(() => undefined);
-    return () => { cancelled = true; };
+    void checkVersion();
+    const interval = window.setInterval(() => { void checkVersion(); }, 5 * 60 * 1000);
+    const onVisible = () => { if (document.visibilityState === 'visible') void checkVersion(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { cancelled = true; window.clearInterval(interval); document.removeEventListener('visibilitychange', onVisible); };
   }, []);
+
+  const handleRefresh = async () => {
+    if (updating) return;
+    setUpdating(true);
+    try {
+      await applyPwaUpdate();
+    } catch {
+      setUpdating(false);
+    }
+  };
 
   return (
     <Snackbar
@@ -32,12 +47,12 @@ const PwaUpdatePrompt = () => {
         severity="info"
         variant="filled"
         action={(
-          <Button color="inherit" size="small" onClick={applyPwaUpdate}>
-            Refresh
+          <Button color="inherit" size="small" onClick={() => void handleRefresh()} disabled={updating}>
+            {updating ? 'Updating…' : 'Refresh'}
           </Button>
         )}
       >
-        A newer version of PuraTrip is available.
+        {updating ? 'Updating PuraTrip in the background. Please wait…' : 'A newer version of PuraTrip is available.'}
       </Alert>
     </Snackbar>
   );

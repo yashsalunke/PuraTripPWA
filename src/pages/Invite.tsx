@@ -1,6 +1,6 @@
 // src/pages/Invite.tsx
 import React, { useEffect, useState } from 'react';
-import { Container, Typography, Button, Box, Paper, CircularProgress, Avatar } from '@mui/material';
+import { Container, Typography, Button, Box, Paper, CircularProgress, Avatar, Alert, Chip, Stack } from '@mui/material';
 import { GroupAdd as GroupAddIcon, TravelExplore as TravelIcon, CheckCircle as CheckIcon } from '@mui/icons-material';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
@@ -20,6 +20,9 @@ interface Trip {
   expenseCount: number;
   totalAmount: number;
   isActive: boolean;
+  startDate?: string;
+  endDate?: string;
+  organiserName?: string;
 }
 
 const Invite: React.FC = () => {
@@ -30,6 +33,7 @@ const Invite: React.FC = () => {
   const [trip, setTrip] = useState<Trip | null>(null);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
@@ -44,9 +48,16 @@ const Invite: React.FC = () => {
     if (!tripId) return;
 
     const fetchTrip = async () => {
-      const tripDoc = await getDoc(doc(db, 'trips', tripId));
-      if (tripDoc.exists()) {
-        setTrip({ id: tripDoc.id, ...tripDoc.data() } as Trip);
+      try {
+        const tripDoc = await getDoc(doc(db, 'trips', tripId));
+        if (!tripDoc.exists()) setError('This invite is invalid or the trip no longer exists. Ask the organiser for a new link.');
+        else {
+          const data = tripDoc.data() as Omit<Trip, 'id'>;
+          if (data.isActive === false) setError('This trip is no longer accepting members. Ask the organiser to reopen it or send another invite.');
+          else setTrip({ id: tripDoc.id, ...data });
+        }
+      } catch {
+        setError('We could not load this invite. Check your connection and try again.');
       }
     };
 
@@ -54,11 +65,12 @@ const Invite: React.FC = () => {
   }, [tripId]);
 
   useEffect(() => {
-    if (!user || !trip) return;
+    if (!user || !trip || error) return;
 
     const joinTrip = async () => {
       setJoining(true);
-      if (user.email && !trip.users.includes(user.email)) {
+      if (!user.email) { setError('Your account needs an email address before you can join this trip.'); setJoining(false); return; }
+      if (!trip.users.some((email) => email.toLowerCase() === user.email!.toLowerCase())) {
         await updateDoc(doc(db, 'trips', trip.id), {
           users: arrayUnion(user.email!)
         });
@@ -81,7 +93,7 @@ const Invite: React.FC = () => {
           console.error('Failed to create join notifications', err);
         }
       }
-      setTimeout(() => navigate(`/trip/${trip.id}`), 1500); // Small delay for UX
+      setTimeout(() => navigate(`/trip/${trip.id}`), 900);
     };
 
     joinTrip();
@@ -91,6 +103,19 @@ const Invite: React.FC = () => {
     return (
       <PageLoadingSkeleton />
     );
+  }
+
+  const preview = trip && (
+    <Stack spacing={1} sx={{ mb: 3, textAlign: 'left' }}>
+      <Typography variant="h5" sx={{ fontWeight: 800 }}>{trip.name}</Typography>
+      <Typography color="text.secondary">Organised by {trip.organiserName || trip.createdBy || 'your trip organiser'}</Typography>
+      {(trip.startDate || trip.endDate) && <Chip size="small" label={`${trip.startDate || 'Start date'}${trip.endDate ? ` → ${trip.endDate}` : ''}`} sx={{ alignSelf: 'flex-start' }} />}
+      <Typography variant="body2" color="text.secondary">You’ll be able to view plans, coordinate with the group, record shared expenses, and access trip files.</Typography>
+    </Stack>
+  );
+
+  if (error && !trip) {
+    return <Container maxWidth="sm" sx={{ py: 8 }}><Paper sx={{ p: 4, textAlign: 'center' }}><Avatar sx={{ mx: 'auto', mb: 2, bgcolor: 'error.main' }}><GroupAddIcon /></Avatar><Typography variant="h5" gutterBottom>Invite unavailable</Typography><Alert severity="error" sx={{ mb: 2, textAlign: 'left' }}>{error}</Alert><Button variant="contained" onClick={() => navigate(user ? '/' : '/login')}>{user ? 'Go to my trips' : 'Go to sign in'}</Button></Paper></Container>;
   }
 
   if (!user) {
@@ -124,9 +149,8 @@ const Invite: React.FC = () => {
             <Typography variant="h5" gutterBottom sx={{ fontWeight: 'bold' }}>
               Trip Invitation
             </Typography>
-            <Typography variant="body1" gutterBottom sx={{ mb: 3 }}>
-              You've been invited to join a trip! Sign in to accept the invitation.
-            </Typography>
+            {preview}
+            <Typography variant="body1" gutterBottom sx={{ mb: 3 }}>Sign in to accept this invitation.</Typography>
             <Button
               variant="contained"
               color="warning"
@@ -176,6 +200,8 @@ const Invite: React.FC = () => {
           <Typography variant="h5" gutterBottom sx={{ fontWeight: 'bold' }}>
             {joining ? 'Welcome to the Trip!' : 'Joining Trip...'}
           </Typography>
+          {!joining && preview}
+          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
           <Typography variant="body1" gutterBottom sx={{ mb: 3 }}>
             {joining ? `You've successfully joined "${trip?.name}". Redirecting...` : 'Please wait while we add you to the trip.'}
           </Typography>

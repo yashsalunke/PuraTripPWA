@@ -1,6 +1,6 @@
 import React from 'react';
 import { AppBar, Toolbar, Typography, IconButton, Menu, MenuItem, Box, Tooltip, Stack } from '@mui/material';
-import { ArrowBack as ArrowBackIcon, Share as ShareIcon, MoreVert as MoreVertIcon, Edit as EditIcon, Logout as LeaveIcon, Delete as DeleteIcon, BarChart as AnalyticsIcon, Search as SearchIcon } from '@mui/icons-material';
+import { ArrowBack as ArrowBackIcon, Share as ShareIcon, MoreVert as MoreVertIcon, Edit as EditIcon, Logout as LeaveIcon, Delete as DeleteIcon, BarChart as AnalyticsIcon, Search as SearchIcon, Archive as ArchiveIcon, Unarchive as UnarchiveIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../firebase/config';
 import NotificationCenter from './NotificationCenter';
@@ -16,6 +16,8 @@ interface TripHeaderProps {
   tripCreatedBy: string;
   tripId?: string;
   onOpenAnalytics?: () => void;
+  onToggleArchive?: () => void;
+  isActive?: boolean;
 }
 
 const TripHeader: React.FC<TripHeaderProps> = ({
@@ -28,6 +30,8 @@ const TripHeader: React.FC<TripHeaderProps> = ({
   tripCreatedBy,
   tripId,
   onOpenAnalytics,
+  onToggleArchive,
+  isActive = true,
 }) => {
   const navigate = useNavigate();
   const [searchOpen, setSearchOpen] = React.useState(false);
@@ -101,14 +105,20 @@ const TripHeader: React.FC<TripHeaderProps> = ({
             Display Analytics
           </MenuItem>
         )}
-        <MenuItem onClick={onEditTripName}>
+        {isActive && <MenuItem onClick={onEditTripName}>
           <EditIcon fontSize="small" sx={{ mr: 1 }} />
           Edit Trip Name
-        </MenuItem>
+        </MenuItem>}
         <MenuItem onClick={onMenuClose}>
           <LeaveIcon fontSize="small" sx={{ mr: 1 }} />
           Leave Trip
         </MenuItem>
+        {tripCreatedBy === auth.currentUser?.email && (
+          onToggleArchive && <MenuItem onClick={() => { onMenuClose(); onToggleArchive(); }}>
+            {isActive ? <ArchiveIcon fontSize="small" sx={{ mr: 1 }} /> : <UnarchiveIcon fontSize="small" sx={{ mr: 1 }} />}
+            {isActive ? 'Archive Trip' : 'Reactivate Trip'}
+          </MenuItem>
+        )}
         {tripCreatedBy === auth.currentUser?.email && (
           <MenuItem onClick={onMenuClose} sx={{ color: 'error.main' }}>
             <DeleteIcon fontSize="small" sx={{ mr: 1 }} />

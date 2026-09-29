@@ -1,7 +1,7 @@
 // src/pages/Home.tsx
 import React, { useEffect, useState } from 'react';
 import { Container, Typography, Card, CardContent, Box, Button, Stack, Avatar, Alert, Collapse, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Snackbar, Fab, Skeleton, FormControl, InputLabel, Select } from '@mui/material';
-import { Photo as PhotoIcon, AttachMoney as MoneyIcon, Add as AddIcon, FlightTakeoff as TripIcon, PhoneIphone as PhoneIcon, Groups as GroupsIcon, Chat as ChatIcon, Folder as FolderIcon, PushPin as PinIcon, PushPinOutlined as PinOutlinedIcon, ExpandMore as ExpandMoreIcon, CheckCircle as CheckCircleIcon, CheckCircleOutline as CheckCircleOutlineIcon, MoreVert as MoreVertIcon } from '@mui/icons-material';
+import { Photo as PhotoIcon, AttachMoney as MoneyIcon, Add as AddIcon, FlightTakeoff as TripIcon, PhoneIphone as PhoneIcon, Groups as GroupsIcon, Chat as ChatIcon, Folder as FolderIcon, PushPin as PinIcon, PushPinOutlined as PinOutlinedIcon, ExpandMore as ExpandMoreIcon, CheckCircle as CheckCircleIcon, CheckCircleOutline as CheckCircleOutlineIcon, MoreVert as MoreVertIcon, Archive as ArchiveIcon, Unarchive as UnarchiveIcon } from '@mui/icons-material';
 import { alpha } from '@mui/material/styles';
 import { collection, query, where, onSnapshot, doc, getDoc, setDoc, serverTimestamp, updateDoc, deleteField } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
@@ -59,6 +59,7 @@ const Home: React.FC = () => {
   const [expenseTripId, setExpenseTripId] = useState('');
   const [expensePickerOpen, setExpensePickerOpen] = useState(false);
   const [settledOpen, setSettledOpen] = useState(false);
+  const [archivedOpen, setArchivedOpen] = useState(false);
   const [tripsLoaded, setTripsLoaded] = useState(false);
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [settlementLoaded, setSettlementLoaded] = useState(false);
@@ -121,7 +122,7 @@ const Home: React.FC = () => {
 
     const cachedTrips = readCachedTrips(user.email);
     if (cachedTrips.length > 0) setTrips(cachedTrips);
-    const q = query(collection(db, 'trips'), where('users', 'array-contains', user.email), where('isActive', '==', true));
+    const q = query(collection(db, 'trips'), where('users', 'array-contains', user.email));
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
       const tripsData: Trip[] = [];
       querySnapshot.forEach((doc) => tripsData.push({ id: doc.id, ...doc.data() } as Trip));
@@ -237,8 +238,10 @@ const Home: React.FC = () => {
     return a.name.localeCompare(b.name);
   });
 
-  const currentTrips = sortTrips(trips.filter((trip) => !settledTripIds.has(trip.id) || pinnedTripIds.includes(trip.id)));
-  const settledTrips = sortTrips(trips.filter((trip) => settledTripIds.has(trip.id) && !pinnedTripIds.includes(trip.id)));
+  const archivedTrips = sortTrips(trips.filter((trip) => trip.isActive === false));
+  const activeTrips = sortTrips(trips.filter((trip) => trip.isActive !== false && (!settledTripIds.has(trip.id) || pinnedTripIds.includes(trip.id))));
+  const settledTrips = sortTrips(trips.filter((trip) => trip.isActive !== false && settledTripIds.has(trip.id) && !pinnedTripIds.includes(trip.id)));
+  const currentTrips = activeTrips;
   const overallBalance = currentTrips.reduce((sum, trip) => sum + (tripCardSummaries[trip.id]?.balance || 0), 0);
   const roundedOverallBalance = Math.round(overallBalance);
   const dashboardReady = tripsLoaded && profileLoaded && settlementLoaded;
@@ -343,6 +346,19 @@ const Home: React.FC = () => {
     action();
   };
 
+  const toggleTripArchive = async (trip: Trip) => {
+    if (!user?.email || trip.createdBy?.toLowerCase() !== user.email.toLowerCase()) return;
+    const nextActive = trip.isActive === false;
+    if (!nextActive && !window.confirm(`Archive “${trip.name}”? Members will keep read-only access, and you can reactivate it later.`)) return;
+    try {
+      await updateDoc(doc(db, 'trips', trip.id), { isActive: nextActive });
+      setFeedback(nextActive ? 'Trip reactivated.' : 'Trip archived.');
+    } catch (error) {
+      console.error('Failed to update trip archive status', error);
+      setFeedback('Could not update the trip archive status.');
+    }
+  };
+
   const formatBalance = (balance: number) => `₹${Math.round(Math.abs(balance)).toLocaleString('en-IN')}`;
 
   const renderTripCard = (trip: Trip) => {
@@ -444,6 +460,10 @@ const Home: React.FC = () => {
               <ListItemIcon>{isSettled ? <CheckCircleIcon fontSize="small" /> : <CheckCircleOutlineIcon fontSize="small" />}</ListItemIcon>
               <ListItemText>{isSettled ? 'Reopen trip' : 'Mark settled'}</ListItemText>
             </MenuItem>
+            {user?.email && trip.createdBy?.toLowerCase() === user.email.toLowerCase() && <MenuItem onClick={(event) => runTripMenuAction(event, () => { void toggleTripArchive(trip); })}>
+              <ListItemIcon>{trip.isActive === false ? <UnarchiveIcon fontSize="small" /> : <ArchiveIcon fontSize="small" />}</ListItemIcon>
+              <ListItemText>{trip.isActive === false ? 'Reactivate trip' : 'Archive trip'}</ListItemText>
+            </MenuItem>}
           </Menu>
         </CardContent>
       </Card>
@@ -579,8 +599,10 @@ const Home: React.FC = () => {
               </CardContent>
             </Card>
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))', xl: 'repeat(3, minmax(0, 1fr))' }, gap: { xs: 1.25, md: 2 }, width: '100%' }}>
-              {currentTrips.map((trip) => renderTripCard(trip))}
+              {activeTrips.map((trip) => renderTripCard(trip))}
             </Box>
+
+            {archivedTrips.length > 0 && <Card><CardContent sx={{ p: { xs: 1.5, md: 2 } }}><Box role="button" tabIndex={0} onClick={() => setArchivedOpen((open) => !open)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setArchivedOpen((open) => !open); } }} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, cursor: 'pointer' }}><Box><Typography variant="h6">Archived Trips</Typography><Typography variant="body2" color="text.secondary">{archivedTrips.length} archived trip{archivedTrips.length === 1 ? '' : 's'} · read-only history</Typography></Box><IconButton size="small" sx={{ transform: archivedOpen ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 160ms ease' }}><ExpandMoreIcon /></IconButton></Box><Collapse in={archivedOpen} timeout="auto" unmountOnExit><Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))', xl: 'repeat(3, minmax(0, 1fr))' }, gap: { xs: 1.25, md: 2 }, mt: 2 }}>{archivedTrips.map((trip) => renderTripCard(trip))}</Box></Collapse></CardContent></Card>}
 
             {settledTrips.length > 0 && (
               <Card>
@@ -624,20 +646,46 @@ const Home: React.FC = () => {
           </Stack>
         ) : (
           <Card>
-            <CardContent sx={{ p: { xs: 3, md: 5 }, textAlign: 'center' }}>
-              <Avatar sx={{ mx: 'auto', mb: 2, bgcolor: 'primary.main', width: 64, height: 64 }}>
+            <CardContent sx={{ p: { xs: 2.5, sm: 3.5, md: 5 } }}>
+              <Box sx={{ textAlign: 'center', maxWidth: 720, mx: 'auto' }}>
+                <Avatar sx={{ mx: 'auto', mb: 2, bgcolor: 'primary.main', width: 64, height: 64 }}>
                 <TripIcon fontSize="large" />
-              </Avatar>
-              <Typography variant="h5">No trips yet</Typography>
-              <Typography color="text.secondary" sx={{ mt: 1, mb: 3 }}>
-                Create a trip or join one from an invite link to start planning with your group.
-              </Typography>
+                </Avatar>
+                <Typography variant="h5" sx={{ fontWeight: 800 }}>Your trip workspace starts here</Typography>
+                <Typography color="text.secondary" sx={{ mt: 1 }}>
+                  PuraTrip keeps your group plans, money, memories, and updates together from the first idea to the journey home.
+                </Typography>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} justifyContent="center" sx={{ mt: 2.5 }}>
+                  <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/create-trip')}>Create your first trip</Button>
+                  <Button variant="outlined" onClick={() => setFeedback('Ask the organiser to send you a PuraTrip invite link, then open it here.')}>Join with an invite link</Button>
+                </Stack>
+              </Box>
+              <Box sx={{ mt: { xs: 3.5, md: 4.5 }, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))' }, gap: 1.5 }}>
+                {[
+                  { icon: <TripIcon />, title: 'Plan the trip', text: 'Organise itinerary items, activities, places, and important dates.' },
+                  { icon: <MoneyIcon />, title: 'Split expenses', text: 'Record shared costs, see who owes whom, and keep settlements clear.' },
+                  { icon: <GroupsIcon />, title: 'Coordinate together', text: 'Invite your group, manage members, and keep everyone aligned.' },
+                  { icon: <ChatIcon />, title: 'Stay in touch', text: 'Share updates and trip conversations in one shared workspace.' },
+                  { icon: <PhotoIcon />, title: 'Save memories', text: 'Upload and organise photos, videos, and trip documents.' },
+                  { icon: <CheckCircleIcon />, title: 'Track what matters', text: 'Manage checklists, payments, reminders, and trip progress.' },
+                ].map((feature) => (
+                  <Card key={feature.title} variant="outlined" sx={{ height: '100%', bgcolor: 'background.default' }}>
+                    <CardContent sx={{ p: 2 }}>
+                      <Avatar sx={{ bgcolor: (theme) => alpha(theme.palette.primary.main, 0.12), color: 'primary.main', width: 40, height: 40, mb: 1.25 }}>
+                        {feature.icon}
+                      </Avatar>
+                      <Typography sx={{ fontWeight: 800 }}>{feature.title}</Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{feature.text}</Typography>
+                    </CardContent>
+                  </Card>
+                ))}
+              </Box>
             </CardContent>
           </Card>
         )}
         <PageBottomAd adSlot={AD_SLOTS.homeBottom} />
       </Container>
-      <Fab color="primary" variant="extended" aria-label="Add an expense" onClick={() => { setExpenseTripId(currentTrips[0]?.id || trips[0]?.id || ''); setExpensePickerOpen(true); }} sx={{ position: 'fixed', right: { xs: 16, sm: 28 }, bottom: 'var(--app-fixed-bottom)', zIndex: (theme) => theme.zIndex.speedDial, boxShadow: 4, minHeight: 56, px: 2.5, borderRadius: 999, fontSize: '0.95rem', fontWeight: 700 }}><MoneyIcon sx={{ mr: 1 }} />Add expense</Fab>
+      <Fab color="primary" variant="extended" aria-label="Add an expense" onClick={() => { setExpenseTripId(currentTrips[0]?.id || trips[0]?.id || ''); setExpensePickerOpen(true); }} sx={{ position: 'fixed', right: { xs: 16, sm: 28 }, bottom: 'calc(var(--app-fixed-bottom-raised) + 16px)', zIndex: (theme) => theme.zIndex.speedDial, boxShadow: 4, minHeight: 56, px: 2.5, borderRadius: 999, fontSize: '0.95rem', fontWeight: 700 }}><MoneyIcon sx={{ mr: 1 }} />Add expense</Fab>
       <ResponsiveFormDialog
         open={expensePickerOpen}
         onClose={() => setExpensePickerOpen(false)}

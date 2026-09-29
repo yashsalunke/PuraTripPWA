@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "npm run predeploy && tsc -b && vite build ",
     "lint": "eslint .",
     "test": "node --test tests/*.test.cjs",
     "preview": "vite preview",
+    "version:bump": "node scripts/bump-version.mjs",
+    "predeploy": "npm run version:bump",
     "deploy": "npm run deploy:hosting",
     "deployAll": "npm run deploy:all",
     "deploy:dev": "npm run build && firebase deploy --only hosting:dev",
