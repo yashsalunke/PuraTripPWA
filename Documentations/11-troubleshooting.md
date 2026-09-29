@@ -131,6 +131,8 @@ Check:
 - Browser local storage does not already contain that release id.
 - Logged-in user's `users/{uid}.lastSeenReleaseId` is not already the current release id.
 
+If the profile status read fails, a signed-in user should still see the popup. Check the browser console and deployed Firestore rules if it does not appear; local storage is not the only release-status source.
+
 ## Ads Do Not Show
 
 Check:

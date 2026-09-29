@@ -187,6 +187,8 @@ The collapsed Trip Assistant can be expanded from the dashboard to answer common
 
 The trip workspace uses six main navigation sections: Dashboard; Plan for Itinerary, Planner, Checklist, and Decisions; Finances; Files for Media and Documents; Updates for Chat and Timeline; and Trip Info for People, Locations, and Emergency Pack. Merged sections use compact internal tabs while existing deep links continue opening the requested tool.
 
+Archived trips remain available for reference in read-only mode. Members can review and export trip information, media, and documents, but cannot add or modify expenses, payments, files, or other trip content until the trip is reopened.
+
 Search beside the trip notification bell searches only the current trip. Account-wide Search in the main navigation searches every trip the signed-in user belongs to. Both include trip details, planner, finances, media, documents, chat, itinerary, decisions, emergency-pack entries, and checklist items. Content-type filters narrow results; selecting a result opens the relevant trip section.
 
 Analytics visualizes total expense, each member's contribution, owed amounts, and owes amounts.
@@ -194,6 +196,8 @@ Analytics visualizes total expense, each member's contribution, owed amounts, an
 ## What's New
 
 The app shows a What's New popup once per release. Release content is configured in `src/config/releaseNotes.ts`. Logged-in users save the last seen release id in their profile document; the browser also stores the last seen release id locally.
+
+If the release-status profile read fails, the popup remains visible for signed-in users so a failed status lookup does not incorrectly suppress an update.
 
 ## Notifications
 

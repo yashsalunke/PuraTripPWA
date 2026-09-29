@@ -59,6 +59,8 @@ Google Drive import is initiated by the signed-in user and uses OAuth permission
 
 Location sharing requires browser permission and writes latest location into a trip subcollection. Users should understand that trip members can see shared locations while sharing is active.
 
+Archived trips are presented as read-only in the client, including finance and document actions. This is a user-interface safeguard; deployed Firestore and Storage rules must still enforce authorization independently.
+
 Phone numbers are used for account linking and participant lookup. Only verified numbers should be considered valid for lookup.
 
 ## Security Gaps to Review

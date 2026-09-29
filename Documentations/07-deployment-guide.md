@@ -32,7 +32,9 @@ Before deploying a user-facing release:
 3. Add major enhancements, minor enhancements, and bug fixes to the release sections.
 4. Update `RELEASE_NOTES.md` for the permanent changelog.
 
-The app shows the What's New dialog once per release id. Logged-in users store `lastSeenReleaseId` on `users/{uid}` and the browser also stores the seen release id locally.
+The app shows the What's New dialog once per release id. Logged-in users store `lastSeenReleaseId` on `users/{uid}` and the browser also stores the seen release id locally. If the profile lookup fails, signed-in users still see the popup.
+
+The deploy pre-step automatically bumps the website version manifest. Keep `src/config/appVersion.ts` and `public/app-version.json` consistent when making a manual version change; do not bump the version during ordinary local development.
 
 ## Firebase Configuration
 
