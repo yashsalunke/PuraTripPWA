@@ -1,6 +1,6 @@
 // src/pages/Home.tsx
 import React, { useEffect, useState } from 'react';
-import { Container, Typography, Card, CardContent, Box, Button, Stack, Avatar, Alert, Collapse, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Snackbar, Fab, Skeleton, FormControl, InputLabel, Select } from '@mui/material';
+import { Container, Typography, Card, CardContent, Box, Button, Stack, Avatar, Alert, Collapse, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Snackbar, Fab, Skeleton, FormControl, InputLabel, Select, Chip } from '@mui/material';
 import { Photo as PhotoIcon, AttachMoney as MoneyIcon, Add as AddIcon, FlightTakeoff as TripIcon, PhoneIphone as PhoneIcon, Groups as GroupsIcon, Chat as ChatIcon, Folder as FolderIcon, PushPin as PinIcon, PushPinOutlined as PinOutlinedIcon, ExpandMore as ExpandMoreIcon, CheckCircle as CheckCircleIcon, CheckCircleOutline as CheckCircleOutlineIcon, MoreVert as MoreVertIcon, Archive as ArchiveIcon, Unarchive as UnarchiveIcon } from '@mui/icons-material';
 import { alpha } from '@mui/material/styles';
 import { collection, query, where, onSnapshot, doc, getDoc, setDoc, serverTimestamp, updateDoc, deleteField } from 'firebase/firestore';
@@ -371,6 +371,7 @@ const Home: React.FC = () => {
     const hasOutstandingBalance = Math.abs(roundedBalance) > 0;
     const balanceLabel = roundedBalance > 0 ? 'You are owed' : roundedBalance < 0 ? 'You owe' : 'Your balance';
     const balanceValue = hasOutstandingBalance ? formatBalance(roundedBalance) : 'Settled up';
+    const tripStatus = trip.isActive === false ? 'Archived' : isSettled ? 'Settled' : hasOutstandingBalance ? 'Needs attention' : 'Active';
 
     return (
       <Card
@@ -424,6 +425,7 @@ const Home: React.FC = () => {
               <Typography variant="body2" color="text.secondary">
                 {trip.users.length} member{trip.users.length === 1 ? '' : 's'}{isPinned ? ' · Pinned' : ''}
               </Typography>
+              <Chip size="small" label={tripStatus} color={tripStatus === 'Needs attention' ? 'warning' : tripStatus === 'Settled' ? 'success' : tripStatus === 'Archived' ? 'default' : 'primary'} sx={{ mt: 0.75, fontWeight: 800 }} />
             </Box>
           </Stack>
 
@@ -444,6 +446,9 @@ const Home: React.FC = () => {
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
               ₹{Math.round(trip.totalAmount || 0).toLocaleString('en-IN')} spent · {trip.expenseCount || 0} expense{trip.expenseCount === 1 ? '' : 's'} · {trip.photoCount || 0} media item{trip.photoCount === 1 ? '' : 's'}
             </Typography>
+            <Button size="small" variant="outlined" onClick={(event) => { event.stopPropagation(); navigate(`/trip/${trip.id}`); }} sx={{ mt: 1.25 }}>
+              Open trip
+            </Button>
           </Box>
 
           <Menu
@@ -596,8 +601,21 @@ const Home: React.FC = () => {
                   Overall, you {roundedOverallBalance > 0 ? 'are owed' : roundedOverallBalance < 0 ? 'owe' : 'are settled up'}{' '}
                   {Math.abs(roundedOverallBalance) > 0 && <Box component="span" sx={{ color: roundedOverallBalance > 0 ? 'success.main' : 'error.main' }}>₹{Math.abs(roundedOverallBalance).toLocaleString('en-IN')}</Box>}
                 </Typography>
+                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1.25 }}>
+                  <Chip label={`${currentTrips.length} active trip${currentTrips.length === 1 ? '' : 's'}`} size="small" />
+                  <Chip label={`${currentTrips.reduce((sum, trip) => sum + (trip.expenseCount || 0), 0)} expenses`} size="small" variant="outlined" />
+                  <Chip label={roundedOverallBalance === 0 ? 'All settled' : 'Review balances'} size="small" color={roundedOverallBalance === 0 ? 'success' : 'warning'} />
+                </Stack>
               </CardContent>
             </Card>
+            {(() => {
+              const attentionTrip = currentTrips.find((trip) => Math.abs(Math.round(tripCardSummaries[trip.id]?.balance || 0)) > 0);
+              return attentionTrip ? (
+                <Alert severity="info" action={<Button color="inherit" size="small" onClick={() => navigate(`/trip/${attentionTrip.id}?section=finances`)}>Review</Button>}>
+                  <strong>Next step:</strong> review the outstanding balance in {attentionTrip.name}.
+                </Alert>
+              ) : null;
+            })()}
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))', xl: 'repeat(3, minmax(0, 1fr))' }, gap: { xs: 1.25, md: 2 }, width: '100%' }}>
               {activeTrips.map((trip) => renderTripCard(trip))}
             </Box>

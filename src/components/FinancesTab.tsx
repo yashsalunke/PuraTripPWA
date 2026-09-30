@@ -526,7 +526,8 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                 <Paper elevation={0} sx={{ p: { xs: 3, md: 4 }, textAlign: 'center', borderRadius: 2, bgcolor: 'background.paper', border: 1, borderColor: 'divider' }}>
                   <ReceiptLong sx={{ fontSize: 48, color: 'text.secondary', mb: 2 }} />
                   <Typography variant="h6" color="text.secondary">No expenses added yet</Typography>
-                  <Typography variant="body2" color="text.secondary">Use the add button to start tracking trip costs.</Typography>
+                  <Typography variant="body2" color="text.secondary">Track shared costs, split them fairly, and see who owes whom.</Typography>
+                  {onOpenAddExpense && !readOnly && <Button variant="contained" startIcon={<AddIcon />} onClick={onOpenAddExpense} sx={{ mt: 2, display: { xs: 'none', md: 'inline-flex' } }}>Add first expense</Button>}
                 </Paper>
               </Grow>
             ) : (

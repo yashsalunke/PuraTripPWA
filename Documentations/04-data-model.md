@@ -51,6 +51,9 @@ Trip documents are the root object for collaboration.
 | `photoCount` | number | Media count |
 | `expenseCount` | number | Expense count |
 | `totalAmount` | number | Total expense amount |
+| `paymentCount` | number | Number of recorded payments |
+| `balanceSummary` | map | Server-maintained per-member balances used by dashboard and reminders |
+| `isActive` | boolean | Whether the trip is open for changes; `false` means archived/read-only in the client |
 | `isActive` | boolean | Dashboard visibility |
 | `autoPaymentReminders` | boolean | Whether automatic payment reminders are enabled for the trip |
 | `paymentReminderState` | object | Reminder history and next reminder time by settlement pair |
@@ -202,4 +205,4 @@ users/{uid}/profile-photo.{extension}
 
 ## Derived Data
 
-`trips.totalAmount`, `trips.expenseCount`, and `trips.photoCount` are denormalized for dashboard performance. Cloud Functions maintain them from subcollection changes.
+`trips.totalAmount`, `trips.expenseCount`, `trips.paymentCount`, `trips.photoCount`, and `trips.balanceSummary` are denormalized for dashboard performance. Cloud Functions maintain totals and balances from expense/payment changes; the admin repair action can rebuild them for legacy data.

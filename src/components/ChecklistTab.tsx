@@ -73,7 +73,7 @@ const ChecklistTab: React.FC<ChecklistTabProps> = ({ tripId, users }) => {
       </CardContent></Card>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       <Card><List>
-        {items.length === 0 && <ListItem><ListItemText primary="Nothing added yet" secondary="Keep packing, bookings and group responsibilities in one place." /></ListItem>}
+        {items.length === 0 && <ListItem sx={{ py: { xs: 2, sm: 3 } }}><ListItemText primary="Nothing added yet" secondary="Keep packing, bookings, shopping, and group responsibilities in one place. Add your first task above." /></ListItem>}
         {items.map((item) => <ListItem key={item.id} secondaryAction={<IconButton edge="end" aria-label="Delete checklist item" onClick={() => void removeItem(item)}><DeleteIcon /></IconButton>}>
           <Checkbox checked={Boolean(item.completed)} onChange={(event) => void updateItem(item, event.target.checked)} />
           <ListItemText primary={item.title} secondary={`${item.kind || 'Task'} · ${labelFor(item.assignedTo)}`} sx={{ textDecoration: item.completed ? 'line-through' : 'none' }} />

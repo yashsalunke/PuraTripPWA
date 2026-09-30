@@ -56,6 +56,8 @@ Before each deployment, update `src/config/releaseNotes.ts` with a new `CURRENT_
 
 After deployment, the PWA service worker checks for updates on app start and every 5 minutes. When a new version is ready, it activates and reloads the app once so users should not need repeated manual refreshes.
 
+The scheduled `monitorProductionHealth` function writes the latest health summary to `operationalHealth/current`. Review this document and the `operationalEvents` collection when investigating elevated errors. The payment-reminder scheduler uses `balanceSummary` where available and falls back to legacy trip data when needed.
+
 ## Deploy Functions
 
 ```powershell

@@ -163,8 +163,9 @@ const Support: React.FC = () => {
               About PuraTrip
             </Typography>
             <Typography paragraph>
-              PuraTrip is a Progressive Web App for group travel planning and transparent expense management. It helps groups plan together,
-              split shared costs, record payments, share trip media, chat with participants, and receive real-time updates.
+              PuraTrip is a Progressive Web App that keeps group travel plans, money, memories, and updates together. Groups can build
+              itineraries, coordinate decisions and checklists, split expenses, record settlements, share media and documents, use trip chat,
+              and get timely notifications from one shared workspace.
             </Typography>
 
             <Typography variant="h6" gutterBottom>
@@ -177,6 +178,9 @@ const Support: React.FC = () => {
               <Chip label="Material UI" />
               <Chip label="Firebase" />
               <Chip label="Mobile OTP verification" />
+              <Chip label="Trip Assistant" />
+              <Chip label="Offline-ready planning" />
+              <Chip label="Read-only archived trips" />
             </Stack>
 
             <Divider sx={{ my: 2 }} />

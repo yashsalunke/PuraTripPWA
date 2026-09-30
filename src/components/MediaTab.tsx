@@ -499,14 +499,14 @@ const MediaTab: React.FC<MediaTabProps> = ({
     return (
       <Box sx={{ pb: { xs: 12, md: 0 } }}>
         <Fade in={true}>
-          <Paper elevation={2} sx={{ p: 6, textAlign: 'center', borderRadius: 4, bgcolor: 'background.paper', border: '2px dashed', borderColor: 'divider' }}>
+          <Paper elevation={2} sx={{ p: { xs: 3, sm: 4, md: 6 }, textAlign: 'center', borderRadius: { xs: 2, md: 4 }, bgcolor: 'background.paper', border: '2px dashed', borderColor: 'divider' }}>
           {uploadInput}
           <PermMediaIcon sx={{ fontSize: 64, color: 'text.secondary', mb: 3 }} />
           <Typography variant="h5" color="text.secondary" sx={{ mb: 2 }}>
             No media yet
           </Typography>
           <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
-            Capture a memory to share with your trip mates!
+            Upload photos and videos so the whole group can relive the trip together.
           </Typography>
           <Box component="label" htmlFor="media-file-input" sx={{ display: { xs: 'none', md: 'inline-flex' } }}>
             <Button

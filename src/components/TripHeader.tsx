@@ -1,6 +1,6 @@
 import React from 'react';
-import { AppBar, Toolbar, Typography, IconButton, Menu, MenuItem, Box, Tooltip, Stack } from '@mui/material';
-import { ArrowBack as ArrowBackIcon, Share as ShareIcon, MoreVert as MoreVertIcon, Edit as EditIcon, Logout as LeaveIcon, Delete as DeleteIcon, BarChart as AnalyticsIcon, Search as SearchIcon, Archive as ArchiveIcon, Unarchive as UnarchiveIcon } from '@mui/icons-material';
+import { AppBar, Toolbar, Typography, IconButton, Menu, MenuItem, Box, Tooltip, Stack, Chip } from '@mui/material';
+import { ArrowBack as ArrowBackIcon, Share as ShareIcon, MoreVert as MoreVertIcon, Edit as EditIcon, Logout as LeaveIcon, Delete as DeleteIcon, BarChart as AnalyticsIcon, Search as SearchIcon, Archive as ArchiveIcon, Unarchive as UnarchiveIcon, Wifi as WifiIcon, WifiOff as WifiOffIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../firebase/config';
 import NotificationCenter from './NotificationCenter';
@@ -35,6 +35,14 @@ const TripHeader: React.FC<TripHeaderProps> = ({
 }) => {
   const navigate = useNavigate();
   const [searchOpen, setSearchOpen] = React.useState(false);
+  const [online, setOnline] = React.useState(() => navigator.onLine);
+
+  React.useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); };
+  }, []);
 
   return (
     <>
@@ -65,6 +73,7 @@ const TripHeader: React.FC<TripHeaderProps> = ({
           </Box>
 
           <Stack direction="row" spacing={{ xs: 0, sm: 0.5 }} alignItems="center">
+            <Chip size="small" icon={online ? <WifiIcon /> : <WifiOffIcon />} label={online ? 'Connected' : 'Offline'} color={online ? 'success' : 'warning'} variant="outlined" sx={{ display: { xs: 'none', sm: 'inline-flex' }, fontWeight: 700 }} />
             <Tooltip title="Search this trip">
               <IconButton color="inherit" aria-label="Search this trip" onClick={() => setSearchOpen(true)} size="small" sx={{ width: 44, height: 44 }}>
                 <SearchIcon />

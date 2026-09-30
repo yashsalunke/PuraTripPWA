@@ -19,6 +19,9 @@ The project reduces scattered communication across chats, spreadsheets, cloud dr
 | --- | --- |
 | Authentication | Google sign-in, phone OTP login for linked numbers, public home, protected app routes |
 | Trip dashboard | Lists active trips for the signed-in user, newest first, with pinning and per-user settled grouping |
+| Archived trips | Keeps closed trips available as collapsible read-only history |
+| Trip Assistant | Provides dashboard answers from the currently loaded trip data and links to relevant sections |
+| Operational health | Tracks recent Function events and errors in a server-maintained health summary |
 | Create trip | Creates a trip and optionally adds members by email or linked phone number |
 | Invite links | Lets signed-in users join a trip from `/invite/:tripId` |
 | Finances | Adds, edits, deletes expenses and payments; calculates balances and settlement suggestions |

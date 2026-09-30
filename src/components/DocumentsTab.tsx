@@ -874,6 +874,7 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users, r
             <Typography variant="h5" color="text.secondary" sx={{ mb: 3 }}>
               No documents yet
             </Typography>
+            <Typography color="text.secondary" sx={{ mb: 2 }}>Keep tickets, bookings, IDs, and confirmations together for the whole group.</Typography>
             {!readOnly && <Box component="label" htmlFor="document-file-input" sx={{ display: { xs: 'none', md: 'inline-flex' } }}><Button component="span" variant="contained" startIcon={<CloudUploadIcon />}>Upload Documents</Button></Box>}
           </Paper>
         </Fade>

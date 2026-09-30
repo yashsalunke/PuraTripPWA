@@ -333,7 +333,7 @@ const LocationsTab: React.FC<LocationsTabProps> = ({ tripId, users, getUserName 
       </Card>
 
       {activeLocations.length === 0 ? (
-        <Alert severity="info">No one is sharing location right now.</Alert>
+        <Alert severity="info" action={<Button color="inherit" size="small" onClick={startSharing}>Share yours</Button>}>No one is sharing location right now. Share yours so the group can coordinate.</Alert>
       ) : (
         <Stack spacing={2}>
           <Card>

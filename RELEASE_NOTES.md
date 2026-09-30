@@ -1,5 +1,20 @@
 # PuraTrip Release Notes
 
+## Latest improvements - September 30, 2026
+
+### Clearer Trip Dashboard
+
+- See contextual next actions for itinerary, checklist, documents, and group decisions.
+- Open the relevant trip section directly from each recommended action.
+- See active-trip, expense, balance, and settlement status at a glance.
+- Open a trip directly from its card with a clearer status label.
+
+### Improved Empty States
+
+- Get clearer guidance when Finances, Media, Itinerary, Locations, or Checklist are empty.
+- Use first-step actions such as Add expense, Upload media, Share location, and Add activity.
+- See more helpful explanations of what each trip tool is for.
+
 ## Latest improvements - September 25, 2026
 
 ### Trip Assistant

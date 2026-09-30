@@ -284,7 +284,7 @@ const ItineraryTab: React.FC<ItineraryTabProps> = ({ tripId, tripName, users }) 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {items.length > 1 && <Alert severity="info" sx={{ mb: 2 }}>Drag activities within a day to reorder. On mobile, use the arrow buttons.</Alert>}
 
-      {days.length === 0 && <Card><CardContent><Typography variant="h6">No activities yet</Typography><Typography color="text.secondary" sx={{ mt: 0.5 }}>Build the trip one day at a time with schedules, owners, places and reminders.</Typography><Button sx={{ mt: 2, display: { xs: 'none', md: 'inline-flex' } }} variant="outlined" startIcon={<AddIcon />} onClick={openAdd}>Add first activity</Button></CardContent></Card>}
+      {days.length === 0 && <Card><CardContent sx={{ p: { xs: 2, sm: 2.5 } }}><Typography variant="h6">No activities yet</Typography><Typography color="text.secondary" sx={{ mt: 0.5 }}>Build the trip one day at a time with schedules, owners, places, and reminders.</Typography><Button sx={{ mt: 2, display: { xs: 'none', md: 'inline-flex' } }} variant="outlined" startIcon={<AddIcon />} onClick={openAdd}>Add first activity</Button></CardContent></Card>}
 
       <Stack spacing={2}>
         {days.map(([date, dayItems]) => <Card key={date} variant="outlined">

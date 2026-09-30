@@ -248,7 +248,7 @@ const DecisionCenterTab: React.FC<Props> = ({ tripId, users }) => {
       <Stack direction="row" gap={1} alignItems="center">{syncChip}<Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>New decision</Button></Stack>
     </Stack>
     {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-    {sortedDecisions.length === 0 && <Card><CardContent><Typography variant="h6">No decisions yet</Typography><Typography color="text.secondary">Compare destinations, hotels, and activities with ranked group voting.</Typography></CardContent></Card>}
+    {sortedDecisions.length === 0 && <Card><CardContent><Typography variant="h6">No decisions yet</Typography><Typography color="text.secondary">Compare destinations, hotels, and activities with ranked group voting.</Typography><Button variant="contained" startIcon={<AddIcon />} onClick={openCreate} sx={{ mt: 2 }}>Create the first decision</Button></CardContent></Card>}
     <Stack spacing={2}>
       {sortedDecisions.map((decision) => {
         const ranking = currentRanking(decision);

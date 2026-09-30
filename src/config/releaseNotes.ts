@@ -1,13 +1,24 @@
 export const CURRENT_RELEASE = {
-  id: '2026-09-25-trip-assistant',
+  id: '2026-09-30-trip-dashboard-ux',
   title: "What's New",
-  subtitle: 'Get clearer answers and guidance from your trip dashboard',
+  subtitle: 'Find your next trip action faster with a clearer dashboard',
   highlights: [
-    'Ask the Trip Assistant about balances, expenses, itinerary, tasks, and more.',
-    'See answers with member names, clear totals, and easy links to the right trip section.',
-    'Use the refreshed dashboard experience to find important trip information faster.',
+    'See clear next actions for itinerary, checklist, documents, and group decisions.',
+    'Find trip status, balances, and open-trip actions faster from Home.',
+    'Use clearer empty states and first actions across the main trip tools.',
   ],
   sections: [
+    { title: 'Clearer Trip Dashboard', items: [
+      'See contextual next-action cards for itinerary, checklist, documents, and decisions.',
+      'Open the relevant trip section directly from each recommended action.',
+      'See active-trip, expense, balance, and settlement status at a glance.',
+      'Open a trip directly from its card with a clearer status label.',
+    ] },
+    { title: 'Improved Empty States', items: [
+      'Get clearer guidance when Finances, Media, Itinerary, Locations, or Checklist are empty.',
+      'Use first-step actions such as Add expense, Upload media, Share location, and Add activity.',
+      'See more helpful explanations of what each trip tool is for.',
+    ] },
     { title: 'Trip Assistant', items: [
       'Ask how much you owe or should receive.',
       'See who paid the most and who paid for what.',

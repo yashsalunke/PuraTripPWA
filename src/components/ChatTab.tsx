@@ -430,6 +430,7 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
                   <ChatIcon sx={{ fontSize: 48, color: 'text.secondary', mb: 1 }} />
                   <Typography variant="h6" color="text.secondary">No messages yet</Typography>
                   <Typography variant="body2" color="text.secondary">Start the conversation with your trip group.</Typography>
+                  <Button variant="contained" startIcon={<ChatIcon />} onClick={focusMessageInput} sx={{ mt: 2 }}>Write the first message</Button>
                 </Paper>
               ) : (
                 <List disablePadding>

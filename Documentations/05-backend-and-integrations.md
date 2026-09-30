@@ -20,9 +20,11 @@ All functions are defined in `functions/index.js`.
 | --- | --- | --- |
 | `emailNotificationCreated` | Firestore create on `notifications/{notificationId}` | Sends an email for an in-app notification when SMTP is configured |
 | `pushNotificationCreated` | Firestore create on `notifications/{notificationId}` | Sends the matching push independently for every persisted email/in-app notification |
-| `updateTripTotals` | Firestore write on expenses | Recomputes trip `totalAmount` and `expenseCount` |
+| `updateTripTotals` | Firestore write on expenses or payments | Recomputes trip `totalAmount`, `expenseCount`, `paymentCount`, and `balanceSummary` |
 | `notifyPhotoAdded` | Firestore create on photos | Increments `photoCount` and sends push notification |
 | `updatePhotoCountOnDelete` | Firestore delete on photos | Decrements `photoCount` safely |
+| `monitorProductionHealth` | Scheduled function | Aggregates recent operational events and errors into `operationalHealth/current` |
+| `sendPaymentReminders` | Scheduled function | Scans trips for unpaid balances and sends deduplicated reminders |
 | `sendItineraryReminders` | Scheduled every five minutes | Sends due itinerary reminders to the owner or trip group |
 | `sendPaymentReminders` | Scheduled hourly | Sends limited reminders for unpaid settlements |
 | `sendPaymentReminder` | Callable HTTPS | Sends a manual reminder for an unpaid settlement |
