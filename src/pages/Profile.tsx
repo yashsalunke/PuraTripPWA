@@ -1,9 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
-  Accordion,
-  AccordionDetails,
-  AccordionSummary,
   Avatar,
   Box,
   Button,
@@ -25,7 +22,6 @@ import {
   Logout as LogoutIcon,
   PhoneIphone as PhoneIcon,
   AccountBalance as AccountBalanceIcon,
-  ExpandMore as ExpandMoreIcon,
   NotificationsActive as NotificationsIcon,
   Security as SecurityIcon,
   Save as SaveIcon,
@@ -35,13 +31,16 @@ import { clearClientPrivacyData } from '../utils/clientPrivacy';
 import { collection, doc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { auth, db, functions, storage } from '../firebase/config';
 import Header from '../components/Header';
 import { ensureUserProfileDocument, normalizePhoneNumber } from '../utils/profile';
 
 const Profile: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const selectedSection = searchParams.get('section');
+  const showSection = (section: string) => !selectedSection || selectedSection === section;
   const recaptchaContainerRef = useRef<HTMLDivElement | null>(null);
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -362,9 +361,9 @@ const Profile: React.FC = () => {
               {error && <Alert severity="error">{error}</Alert>}
               {message && <Alert severity="success">{message}</Alert>}
 
-              <Accordion defaultExpanded disableGutters>
-                <AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="h6">Personal details</Typography></AccordionSummary>
-                <AccordionDetails>
+              {showSection('account') && <Box>
+                <Typography variant="h6" sx={{ mb: 2 }}>Personal details</Typography>
+                <Box>
                   <Stack spacing={2.5}>
                     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3} alignItems={{ xs: 'flex-start', sm: 'center' }}>
                       <Avatar src={photoURL} sx={{ width: 96, height: 96, bgcolor: 'secondary.main', fontSize: 36 }}>{(name || user?.email || 'U')[0].toUpperCase()}</Avatar>
@@ -376,23 +375,14 @@ const Profile: React.FC = () => {
                     {verificationId && <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}><TextField label="Verification code" value={otp} onChange={(event) => setOtp(event.target.value)} fullWidth inputProps={{ inputMode: 'numeric' }} /><Button variant="contained" onClick={handleVerifyCode} disabled={verifyingCode} sx={{ minWidth: 132, height: 56 }}>{verifyingCode ? <CircularProgress size={20} color="inherit" /> : 'Verify'}</Button></Stack>}
                     {verifiedMobileNumber && <Alert icon={<CheckCircleIcon fontSize="inherit" />} severity="success">Your mobile number is verified and linked.</Alert>}
                   </Stack>
-                </AccordionDetails>
-              </Accordion>
+                </Box>
+              </Box>}
 
-              <Accordion disableGutters>
-                <AccordionSummary expandIcon={<ExpandMoreIcon />}><Stack direction="row" alignItems="center" gap={1}><NotificationsIcon color="primary" /><Typography variant="h6">Notifications</Typography></Stack></AccordionSummary>
-                <AccordionDetails><Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Choose which trip activity appears in your in-app, push, and email notifications.</Typography><Stack direction={{ xs: 'column', sm: 'row' }} flexWrap="wrap">{(['chat', 'expenses', 'payments', 'media', 'planner'] as const).map((key) => <FormControlLabel key={key} control={<Switch checked={notificationPreferences[key]} onChange={(event) => setNotificationPreferences((current) => ({ ...current, [key]: event.target.checked }))} />} label={key[0].toUpperCase() + key.slice(1)} />)}</Stack><FormControlLabel control={<Switch checked={autoPaymentReminders} onChange={(event) => setAutoPaymentReminders(event.target.checked)} />} label="Automatic payment reminders" /><Typography variant="caption" display="block" color="text.secondary">When enabled, PuraTrip can send up to three reminders for an unpaid settlement.</Typography></AccordionDetails>
-              </Accordion>
+              {showSection('notifications') && <Box><Stack direction="row" alignItems="center" gap={1} sx={{ mb: 2 }}><NotificationsIcon color="primary" /><Typography variant="h6">Notifications</Typography></Stack><Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Choose which trip activity appears in your in-app, push, and email notifications.</Typography><Stack direction={{ xs: 'column', sm: 'row' }} flexWrap="wrap">{(['chat', 'expenses', 'payments', 'media', 'planner'] as const).map((key) => <FormControlLabel key={key} control={<Switch checked={notificationPreferences[key]} onChange={(event) => setNotificationPreferences((current) => ({ ...current, [key]: event.target.checked }))} />} label={key[0].toUpperCase() + key.slice(1)} />)}</Stack><FormControlLabel control={<Switch checked={autoPaymentReminders} onChange={(event) => setAutoPaymentReminders(event.target.checked)} />} label="Automatic payment reminders" /><Typography variant="caption" display="block" color="text.secondary">When enabled, PuraTrip can send up to three reminders for an unpaid settlement.</Typography></Box>}
 
-              <Accordion disableGutters>
-                <AccordionSummary expandIcon={<ExpandMoreIcon />}><Stack direction="row" alignItems="center" gap={1}><AccountBalanceIcon color="primary" /><Typography variant="h6">Settlement payment details</Typography></Stack></AccordionSummary>
-                <AccordionDetails><Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>These details are shared with people in your trips when they need to pay you.</Typography><Stack spacing={1.5}><TextField label="UPI ID" value={upiId} onChange={(event) => setUpiId(event.target.value)} placeholder="name@upi" fullWidth /><TextField label="Account holder name" value={accountHolderName} onChange={(event) => setAccountHolderName(event.target.value)} fullWidth /><Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}><TextField label="Bank name" value={bankName} onChange={(event) => setBankName(event.target.value)} fullWidth /><TextField label="IFSC code" value={ifscCode} onChange={(event) => setIfscCode(event.target.value.toUpperCase())} fullWidth /></Stack><TextField label="Account number" value={accountNumber} onChange={(event) => setAccountNumber(event.target.value)} fullWidth inputProps={{ inputMode: 'numeric' }} /></Stack></AccordionDetails>
-              </Accordion>
+              {showSection('settlement-payment-details') && <Box><Stack direction="row" alignItems="center" gap={1} sx={{ mb: 2 }}><AccountBalanceIcon color="primary" /><Typography variant="h6">Settlement payment details</Typography></Stack><Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>These details are shared with people in your trips when they need to pay you.</Typography><Stack spacing={1.5}><TextField label="UPI ID" value={upiId} onChange={(event) => setUpiId(event.target.value)} placeholder="name@upi" fullWidth /><TextField label="Account holder name" value={accountHolderName} onChange={(event) => setAccountHolderName(event.target.value)} fullWidth /><Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}><TextField label="Bank name" value={bankName} onChange={(event) => setBankName(event.target.value)} fullWidth /><TextField label="IFSC code" value={ifscCode} onChange={(event) => setIfscCode(event.target.value.toUpperCase())} fullWidth /></Stack><TextField label="Account number" value={accountNumber} onChange={(event) => setAccountNumber(event.target.value)} fullWidth inputProps={{ inputMode: 'numeric' }} /></Stack></Box>}
 
-              <Accordion disableGutters>
-                <AccordionSummary expandIcon={<ExpandMoreIcon />}><Stack direction="row" alignItems="center" gap={1}><SecurityIcon color="primary" /><Typography variant="h6">Account and privacy</Typography></Stack></AccordionSummary>
-                <AccordionDetails><Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Manage your data and active sessions.</Typography><Button variant="outlined" color="error" startIcon={<LogoutIcon />} onClick={handleSignOut}>Sign Out</Button><Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 1.5 }}><Button variant="outlined" onClick={() => void handleExportData()} disabled={accountActionBusy}>Export My Data</Button><Button variant="outlined" onClick={() => void handleRevokeSessions()} disabled={accountActionBusy}>Revoke Other Sessions</Button><Button variant="text" color="error" onClick={() => void handleDeleteAccount()} disabled={accountActionBusy}>Delete Account</Button></Stack><Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>Revoking sessions signs out other active sessions.</Typography></AccordionDetails>
-              </Accordion>
+              {showSection('account-and-privacy') && <Box><Stack direction="row" alignItems="center" gap={1} sx={{ mb: 2 }}><SecurityIcon color="primary" /><Typography variant="h6">Account and privacy</Typography></Stack><Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Manage your data and active sessions.</Typography><Button variant="outlined" color="error" startIcon={<LogoutIcon />} onClick={handleSignOut}>Sign Out</Button><Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 1.5 }}><Button variant="outlined" onClick={() => void handleExportData()} disabled={accountActionBusy}>Export My Data</Button><Button variant="outlined" onClick={() => void handleRevokeSessions()} disabled={accountActionBusy}>Revoke Other Sessions</Button><Button variant="text" color="error" onClick={() => void handleDeleteAccount()} disabled={accountActionBusy}>Delete Account</Button></Stack><Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>Revoking sessions signs out other active sessions.</Typography></Box>}
 
               <Box sx={{ position: 'sticky', bottom: 0, zIndex: 2, bgcolor: 'background.paper', borderTop: 1, borderColor: 'divider', mx: { xs: -3, md: -4 }, mb: { xs: -3, md: -4 }, px: { xs: 3, md: 4 }, py: 1.5, pb: 'calc(12px + env(safe-area-inset-bottom, 0px))' }}>
                 <Button variant="contained" size="large" fullWidth startIcon={<SaveIcon />} onClick={handleSaveProfile} disabled={saving}>{saving ? 'Saving...' : 'Save Profile'}</Button>

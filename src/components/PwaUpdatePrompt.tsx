@@ -13,6 +13,8 @@ const PwaUpdatePrompt = () => {
   }, []);
 
   useEffect(() => {
+    const justRefreshed = sessionStorage.getItem('puratrip:update-refreshing') === '1';
+    if (justRefreshed) sessionStorage.removeItem('puratrip:update-refreshing');
     let cancelled = false;
     const checkVersion = () => fetch(`/app-version.json?ts=${Date.now()}`, { cache: 'no-store' })
       .then((response) => response.ok ? response.json() as Promise<{ version?: string }> : null)
@@ -20,7 +22,7 @@ const PwaUpdatePrompt = () => {
         if (!cancelled && latest?.version && latest.version !== APP_VERSION) setUpdateAvailable(true);
       })
       .catch(() => undefined);
-    void checkVersion();
+    if (!justRefreshed) void checkVersion();
     const interval = window.setInterval(() => { void checkVersion(); }, 5 * 60 * 1000);
     const onVisible = () => { if (document.visibilityState === 'visible') void checkVersion(); };
     document.addEventListener('visibilitychange', onVisible);
@@ -31,7 +33,22 @@ const PwaUpdatePrompt = () => {
     if (updating) return;
     setUpdating(true);
     try {
-      await applyPwaUpdate();
+      await Promise.race([
+        applyPwaUpdate(),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 5000)),
+      ]);
+      // Remove only the PWA caches and worker. Auth persistence is not stored
+      // in Cache Storage, so this keeps the user signed in.
+      if ('caches' in window) {
+        await Promise.all((await caches.keys()).map((name) => caches.delete(name)));
+      }
+      if ('serviceWorker' in navigator) {
+        await Promise.all((await navigator.serviceWorker.getRegistrations()).map((registration) => registration.unregister()));
+      }
+      sessionStorage.setItem('puratrip:update-refreshing', '1');
+      const url = new URL(window.location.href);
+      url.searchParams.set('appRefresh', String(Date.now()));
+      window.location.replace(url.toString());
     } catch {
       setUpdating(false);
     }

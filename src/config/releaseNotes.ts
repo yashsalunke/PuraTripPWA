@@ -1,13 +1,39 @@
 export const CURRENT_RELEASE = {
-  id: '2026-09-30-trip-dashboard-ux',
+  id: '2026-10-04-finance-settlement-improvements',
   title: "What's New",
-  subtitle: 'Find your next trip action faster with a clearer dashboard',
+  subtitle: 'See clearer balances and manage settlements with more confidence',
   highlights: [
-    'See clear next actions for itinerary, checklist, documents, and group decisions.',
-    'Find trip status, balances, and open-trip actions faster from Home.',
-    'Use clearer empty states and first actions across the main trip tools.',
+    'See trip balances consistently on the Home dashboard and inside Finances.',
+    'Use Pay now, Remind, or Mark paid based on whether money is owed or due to you.',
+    'Get a smoother app refresh when a new version is available.',
   ],
   sections: [
+    { title: 'Clearer Finance Summaries', items: [
+      'Home dashboard balances now reflect the complete expense and payment history for each trip.',
+      'Finance summaries show the correct person-specific amount you owe or should receive.',
+      'Use Pay now when you owe someone, or Remind and Mark paid when someone owes you.',
+      'Finance summary cards are easier to read in dark mode.',
+    ] },
+    { title: 'Simpler Mobile Trip Navigation', items: [
+      'Use a mobile bottom navigation designed for easier thumb access.',
+      'Open Plan and More to find grouped trip sections without loading a section unexpectedly.',
+      'See only the selected trip section after choosing a submenu.',
+      'Use the Home icon in Trip Details to return to your dashboard quickly.',
+    ] },
+    { title: 'Trip Attention Badges', items: [
+      'See unpaid settlement counts in Finances.',
+      'See unread recent chat, incomplete checklist, and open decision counts in More.',
+      'Counts update live for the current trip.',
+    ] },
+    { title: 'Profile Account Menu', items: [
+      'Open Account, Notifications, Settlement payment details, and Account and privacy from your profile photo.',
+      'Open only the selected Profile section from the account menu.',
+      'Sign out directly from the account menu.',
+    ] },
+    { title: 'Faster Expense Updates', items: [
+      'See new and edited expenses in the trip immediately after saving.',
+      'Keep live Firestore updates synchronized in the background.',
+    ] },
     { title: 'Clearer Trip Dashboard', items: [
       'See contextual next-action cards for itinerary, checklist, documents, and decisions.',
       'Open the relevant trip section directly from each recommended action.',

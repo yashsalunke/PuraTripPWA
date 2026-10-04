@@ -1,5 +1,45 @@
 # PuraTrip Release Notes
 
+## Latest improvements - October 4, 2026
+
+### Clearer Finance Summaries
+
+- Home dashboard balances now use the complete expense and payment history for each trip.
+- Finance summaries show the correct amount you owe or should receive.
+- Use Pay now when you owe someone.
+- Use Remind or Mark paid when someone owes you.
+- Finance summary cards are easier to read in dark mode.
+
+### Smoother App Updates
+
+- Refreshing after a new version notice now updates the app without clearing your sign-in session.
+
+## Latest improvements - October 3, 2026
+
+### Simpler Mobile Trip Navigation
+
+- Use a mobile bottom navigation designed for easier thumb access.
+- Open Plan and More to find grouped trip sections without loading a section unexpectedly.
+- See only the selected trip section after choosing a submenu.
+- Use the Home icon in Trip Details to return to your dashboard quickly.
+
+### Trip Attention Badges
+
+- See unpaid settlement counts in Finances.
+- See unread recent chat, incomplete checklist, and open decision counts in More.
+- Counts update live for the current trip.
+
+### Profile Account Menu
+
+- Open Account, Notifications, Settlement payment details, and Account and privacy from your profile photo.
+- Open only the selected Profile section from the account menu.
+- Sign out directly from the account menu.
+
+### Faster Expense Updates
+
+- See new and edited expenses in the trip immediately after saving.
+- Keep live updates synchronized in the background.
+
 ## Latest improvements - September 30, 2026
 
 ### Clearer Trip Dashboard

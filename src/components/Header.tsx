@@ -1,13 +1,15 @@
 // src/components/Header.tsx
 import React from 'react';
-import { AppBar, Toolbar, Typography, Box, Avatar, Stack, Tooltip, IconButton } from '@mui/material';
-import { Home as HomeIcon, AccountCircle as AccountIcon, AdminPanelSettings as AdminIcon, Search as SearchIcon } from '@mui/icons-material';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import { AppBar, Toolbar, Typography, Box, Avatar, Stack, Tooltip, IconButton, Menu, MenuItem, Divider, ListItemIcon, Button } from '@mui/material';
+import { Home as HomeIcon, AccountCircle as AccountIcon, AdminPanelSettings as AdminIcon, Search as SearchIcon, Person as PersonIcon, NotificationsActive as NotificationsIcon, AccountBalance as AccountBalanceIcon, Security as SecurityIcon, Logout as LogoutIcon } from '@mui/icons-material';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import NotificationCenter from './NotificationCenter';
 import { isAdminEmail } from '../utils/admin';
 import SiteSearchDialog from './SiteSearchDialog';
+import { clearClientPrivacyData } from '../utils/clientPrivacy';
+import { isAdminPreviewMode } from '../utils/adminPreview';
 
 interface HeaderProps {
   tripIdFilter?: string;
@@ -18,9 +20,24 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
   const [showAdmin, setShowAdmin] = React.useState(false);
   const [currentUser, setCurrentUser] = React.useState<User | null>(auth.currentUser);
   const [searchOpen, setSearchOpen] = React.useState(false);
+  const [profileMenuAnchor, setProfileMenuAnchor] = React.useState<null | HTMLElement>(null);
 
   const handleHomeNavigation = () => {
     navigate('/');
+  };
+  const previewMode = isAdminPreviewMode();
+
+  const openProfileMenu = (event: React.MouseEvent<HTMLElement>) => setProfileMenuAnchor(event.currentTarget);
+  const closeProfileMenu = () => setProfileMenuAnchor(null);
+  const openProfileSection = (section?: string) => {
+    closeProfileMenu();
+    navigate(section ? `/profile?section=${section}` : '/profile');
+  };
+  const handleSignOut = async () => {
+    closeProfileMenu();
+    await signOut(auth);
+    await clearClientPrivacyData();
+    navigate('/login', { replace: true });
   };
 
   React.useEffect(() => {
@@ -75,6 +92,7 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
         </Box>
 
         <Stack direction="row" spacing={1} alignItems="center">
+          {previewMode && <Typography variant="caption" color="warning.main" sx={{ fontWeight: 800, display: { xs: 'none', sm: 'block' } }}>Read-only preview</Typography>}
           {currentUser && (
             <Tooltip title="Search all my trips">
               <IconButton aria-label="Search all my trips" color="inherit" onClick={() => setSearchOpen(true)} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
@@ -90,13 +108,21 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
               </IconButton>
             </Tooltip>
           )}
-          <Tooltip title="Profile">
-            <IconButton color="inherit" onClick={() => navigate('/profile')} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
+          <Tooltip title="Account menu">
+            <IconButton color="inherit" onClick={openProfileMenu} onMouseEnter={openProfileMenu} aria-label="Open account menu" aria-controls={profileMenuAnchor ? 'profile-menu' : undefined} aria-haspopup="true" size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
               <Avatar src={currentUser?.photoURL || undefined} sx={{ width: 30, height: 30, bgcolor: 'secondary.main' }}>
                 {currentUser?.displayName?.[0]?.toUpperCase() || currentUser?.email?.[0]?.toUpperCase() || <AccountIcon fontSize="small" />}
               </Avatar>
             </IconButton>
           </Tooltip>
+          <Menu id="profile-menu" anchorEl={profileMenuAnchor} open={Boolean(profileMenuAnchor)} onClose={closeProfileMenu} MenuListProps={{ onMouseLeave: closeProfileMenu }}>
+            <MenuItem onClick={() => openProfileSection('account')}><ListItemIcon><PersonIcon fontSize="small" /></ListItemIcon>Account</MenuItem>
+            <MenuItem onClick={() => openProfileSection('notifications')}><ListItemIcon><NotificationsIcon fontSize="small" /></ListItemIcon>Notifications</MenuItem>
+            <MenuItem onClick={() => openProfileSection('settlement-payment-details')}><ListItemIcon><AccountBalanceIcon fontSize="small" /></ListItemIcon>Settlement payment details</MenuItem>
+            <MenuItem onClick={() => openProfileSection('account-and-privacy')}><ListItemIcon><SecurityIcon fontSize="small" /></ListItemIcon>Account and privacy</MenuItem>
+            <Divider />
+            <MenuItem onClick={() => void handleSignOut()}><ListItemIcon><LogoutIcon fontSize="small" /></ListItemIcon>Sign out</MenuItem>
+          </Menu>
 
           <Stack direction="row" spacing={0.25} sx={{ display: { xs: 'flex', md: 'none' } }}>
             <Tooltip title="Home">
@@ -107,6 +133,7 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
           </Stack>
         </Stack>
       </Toolbar>
+      {previewMode && <Box sx={{ px: 2, py: 0.75, bgcolor: 'warning.light', color: 'warning.contrastText', display: 'flex', justifyContent: 'center', gap: 1, alignItems: 'center' }}><Typography variant="body2" fontWeight={700}>Viewing as another user. Changes are disabled.</Typography><Button size="small" color="inherit" variant="outlined" onClick={() => navigate('/')}>Exit preview</Button></Box>}
       <SiteSearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} />
     </AppBar>
   );

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
-import { Box, Button, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Tab, Tabs } from '@mui/material';
+import { Badge, BottomNavigation, BottomNavigationAction, Box, Button, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Paper, Tab, Tabs } from '@mui/material';
 import { AttachMoney, PermMedia, People, Edit, Chat, LocationOn, Description, Timeline, AutoAwesome, Checklist, EventNote, HowToVote, HealthAndSafety, ChevronLeft, ChevronRight, ExpandMore } from '@mui/icons-material';
 
 export const TRIP_SECTIONS = [
@@ -27,7 +27,7 @@ const TRIP_SECTION_GROUPS = [
   { label: 'Trip Info', icon: <People />, value: 4, children: [4, 6, 13] },
 ] as const;
 
-interface Props { value: number; onChange: (value: number) => void }
+interface Props { value: number; onChange: (value: number) => void; attention?: Partial<Record<'finances' | 'chat' | 'checklist' | 'decisions', number>> }
 
 interface ScrollAvailability { left: boolean; right: boolean }
 
@@ -41,12 +41,13 @@ const scrollFadeSx = {
   '&::-webkit-scrollbar': { display: 'none' },
 } as const;
 
-const TripSectionNavigation = ({ value, onChange }: Props) => {
+const TripSectionNavigation = ({ value, onChange, attention = {} }: Props) => {
   const [compact, setCompact] = useState(false);
   const [groupScroll, setGroupScroll] = useState<ScrollAvailability>({ left: false, right: false });
   const [childScroll, setChildScroll] = useState<ScrollAvailability>({ left: false, right: false });
   const [mobileGroupValue, setMobileGroupValue] = useState<number | null>(null);
   const [mobileGroupAnchor, setMobileGroupAnchor] = useState<HTMLElement | null>(null);
+  const [mobileMoreAnchor, setMobileMoreAnchor] = useState<HTMLElement | null>(null);
   const groupScrollerRef = useRef<HTMLDivElement | null>(null);
   const childScrollerRef = useRef<HTMLDivElement | null>(null);
   const groupRefs = useRef<Record<number, HTMLButtonElement | null>>({});
@@ -116,8 +117,8 @@ const TripSectionNavigation = ({ value, onChange }: Props) => {
   }, [activeGroup.value, updateScrollIndicators]);
 
   return (
-    <Box sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: { xs: 1.25, md: 2 }, mb: { xs: 1.5, md: 3 }, px: { xs: 0.75, md: 1 }, position: { xs: 'sticky', md: 'static' }, top: { xs: 'var(--app-header-offset)', md: 'auto' }, zIndex: 1000, boxShadow: { xs: 2, md: 0 } }}>
-      <Box sx={{ display: { xs: 'block', md: 'none' }, py: compact ? 0.5 : 0.75, transition: 'padding 160ms ease' }}>
+    <Box sx={{ bgcolor: { xs: 'transparent', md: 'background.paper' }, border: { xs: 0, md: 1 }, borderColor: 'divider', borderRadius: { xs: 0, md: 2 }, mb: { xs: 0, md: 3 }, mt: { xs: 0.5, md: 1 }, px: { xs: 0, md: 1 }, position: 'static', top: 'auto', zIndex: 1000, boxShadow: { xs: 0, md: 0 } }}>
+      <Box sx={{ display: 'none', py: compact ? 0.5 : 0.75, transition: 'padding 160ms ease' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
           {groupScroll.left && <IconButton aria-label="Scroll trip sections left" onClick={() => scrollRow(groupScrollerRef.current, -1)} sx={{ width: 44, height: 44, flexShrink: 0 }}><ChevronLeft /></IconButton>}
           <Box ref={groupScrollerRef} onScroll={updateScrollIndicators} aria-label="Trip sections" sx={{ display: 'flex', flex: 1, minWidth: 0, gap: 0.75, pb: 0.25, ...scrollFadeSx }}>
@@ -139,7 +140,7 @@ const TripSectionNavigation = ({ value, onChange }: Props) => {
                 >
                   {group.icon}
                   <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {selected && group.children.length > 1 ? active.label : group.label}
+                    {group.label}
                     {group.children.length > 1 && <ExpandMore sx={{ fontSize: '16px !important' }} />}
                   </Box>
                 </Button>
@@ -198,6 +199,30 @@ const TripSectionNavigation = ({ value, onChange }: Props) => {
           </MenuItem>
         ))}
       </Menu>
+      <Menu anchorEl={mobileMoreAnchor} open={Boolean(mobileMoreAnchor)} onClose={() => setMobileMoreAnchor(null)} anchorOrigin={{ vertical: 'top', horizontal: 'center' }} transformOrigin={{ vertical: 'bottom', horizontal: 'center' }} slotProps={{ paper: { sx: { mb: 1, minWidth: 260, maxWidth: 'calc(100vw - 24px)', borderRadius: 2 } } }}>
+        {TRIP_SECTION_GROUPS.filter((group) => ![0, 1, 5].includes(group.value)).map((group) => <Box key={group.value}><MenuItem disabled sx={{ minHeight: 32, opacity: 1, fontWeight: 800 }}>{group.icon}<ListItemText primary={group.label} sx={{ ml: 1 }} /></MenuItem>{TRIP_SECTIONS.filter((section) => (group.children as readonly number[]).includes(section.value)).map((section) => <MenuItem key={section.value} selected={section.value === active.value} onClick={() => { onChange(section.value); setMobileMoreAnchor(null); }} sx={{ minHeight: 48, pl: 4 }}><ListItemIcon sx={{ color: section.value === active.value ? 'primary.main' : 'inherit' }}>{section.icon}</ListItemIcon><ListItemText primary={section.label} primaryTypographyProps={{ fontWeight: section.value === active.value ? 800 : 600 }} /></MenuItem>)}</Box>)}
+      </Menu>
+      <Paper elevation={8} sx={{ display: { xs: 'block', md: 'none' }, position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 1200, pb: 'env(safe-area-inset-bottom, 0px)', borderTop: 1, borderColor: 'divider' }}>
+        <BottomNavigation
+          showLabels
+          value={activeGroup.value === 0 ? 0 : activeGroup.value === 1 ? 1 : activeGroup.label === 'Plan' ? -2 : -1}
+          onChange={(_, nextValue) => {
+            if (nextValue === 0 || nextValue === 1) onChange(nextValue);
+          }}
+          sx={{ height: 62, bgcolor: 'background.paper', '& .MuiBottomNavigationAction-root': { minWidth: 0, minHeight: 62, px: 0.5, fontSize: '0.68rem' }, '& .MuiSvgIcon-root': { fontSize: 21 } }}
+        >
+          <BottomNavigationAction label="Dashboard" value={0} icon={<AutoAwesome />} />
+          <BottomNavigationAction label="Finances" value={1} icon={<Badge badgeContent={attention.finances || undefined} color="error"><AttachMoney /></Badge>} />
+          <BottomNavigationAction label="Plan" value={-2} icon={<EventNote />} onClick={(event) => { setMobileGroupValue(5); setMobileGroupAnchor(event.currentTarget); }} onMouseEnter={(event) => { setMobileGroupValue(5); setMobileGroupAnchor(event.currentTarget); }} />
+          <BottomNavigationAction
+            label="More"
+            value={-1}
+            icon={<ExpandMore />}
+            onClick={(event) => { setMobileMoreAnchor(event.currentTarget); }}
+            onMouseEnter={(event) => { setMobileMoreAnchor(event.currentTarget); }}
+          />
+        </BottomNavigation>
+      </Paper>
     </Box>
   );
 };

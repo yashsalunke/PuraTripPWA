@@ -35,7 +35,6 @@ const PrivacyConsent: React.FC<PrivacyConsentProps> = ({ onConsentGiven }) => {
   const [isChecked, setIsChecked] = useState(false);
   const [analyticsConsent, setAnalyticsConsent] = useState(false);
   const [notificationsConsent, setNotificationsConsent] = useState(false);
-  const [marketingConsent, setMarketingConsent] = useState(false);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
@@ -70,7 +69,7 @@ const PrivacyConsent: React.FC<PrivacyConsentProps> = ({ onConsentGiven }) => {
       await setDoc(userDocRef, {
         uid: user.uid,
         privacyConsent: true,
-        consentPreferences: { analytics: analyticsConsent, notifications: notificationsConsent, marketing: marketingConsent },
+        consentPreferences: { analytics: analyticsConsent, notifications: notificationsConsent },
         privacyConsentDate: new Date(),
         email: user.email,
         name: user.displayName || user.email,
@@ -268,7 +267,9 @@ const PrivacyConsent: React.FC<PrivacyConsentProps> = ({ onConsentGiven }) => {
             />
             <FormControlLabel sx={{ color: 'text.primary' }} control={<Checkbox checked={analyticsConsent} onChange={(e) => setAnalyticsConsent(e.target.checked)} />} label="Allow anonymous product analytics (optional)" />
             <FormControlLabel sx={{ color: 'text.primary' }} control={<Checkbox checked={notificationsConsent} onChange={(e) => setNotificationsConsent(e.target.checked)} />} label="Allow push/email notifications (optional)" />
-            <FormControlLabel sx={{ color: 'text.primary' }} control={<Checkbox checked={marketingConsent} onChange={(e) => setMarketingConsent(e.target.checked)} />} label="Allow marketing and advertising personalization (optional)" />
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+              Advertising on public pages is managed separately through Google&apos;s consent controls where required.
+            </Typography>
           </Box>
 
           <Box sx={{ mt: 4, display: 'flex', gap: 2, justifyContent: 'center' }}>

@@ -7,9 +7,8 @@ import { toast } from 'react-toastify';
 import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit, startAfter, where, type QueryDocumentSnapshot } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { useDataCache } from '../contexts/DataCacheContext';
-import PageBottomAd from '../components/PageBottomAd';
+import { getAdminPreviewEmail, isAdminPreviewMode } from '../utils/adminPreview';
 import PageLoadingSkeleton from '../components/PageLoadingSkeleton';
-import { AD_SLOTS } from '../config/ads';
 
 // New component imports
 import TripHeader from '../components/TripHeader';
@@ -53,6 +52,10 @@ const TripDetails: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const { tripId } = useParams<{ tripId: string }>();
+  useEffect(() => {
+    if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [tripId]);
   const [trip, setTrip] = useState<Trip | null>(null);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -63,10 +66,15 @@ const TripDetails: React.FC = () => {
   const [loadingMoreMedia, setLoadingMoreMedia] = useState(false);
   const [documents, setDocuments] = useState<TripDocument[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [chatUnreadCount, setChatUnreadCount] = useState(0);
+  const [pendingChecklistCount, setPendingChecklistCount] = useState(0);
+  const [openDecisionCount, setOpenDecisionCount] = useState(0);
   const [transactionHistory, setTransactionHistory] = useState<{ tripId: string; activities: TripActivity[] } | null>(null);
   const [mediaAuditLogs, setMediaAuditLogs] = useState<Array<{ id: string; action: string; count?: number; actor?: string; createdAt?: Timestamp }>>([]);
   const transactionActivities = transactionHistory && transactionHistory.tripId === tripId ? transactionHistory.activities : [];
   const [users, setUsers] = useState<Record<string, User>>({});
+  const previewMode = isAdminPreviewMode();
+  const perspectiveEmail = getAdminPreviewEmail() || auth.currentUser?.email || '';
   const [tabValue, setTabValue] = useState(0);
   const [addExpenseOpen, setAddExpenseOpen] = useState(false);
   const [addPaymentOpen, setAddPaymentOpen] = useState(false);
@@ -130,8 +138,33 @@ const TripDetails: React.FC = () => {
     nextParams.set('section', section.slug);
     nextParams.delete('document');
     setTabValue(section.value);
+    if (section.slug === 'chat' && tripId) {
+      localStorage.setItem(`puratrip:chat-seen:${tripId}`, String(Date.now()));
+      setChatUnreadCount(0);
+    }
     setSearchParams(nextParams, { replace });
   };
+
+  useEffect(() => {
+    if (!tripId) return undefined;
+    const lastSeenKey = `puratrip:chat-seen:${tripId}`;
+    const seenAt = Number(localStorage.getItem(lastSeenKey) || 0);
+    const unsubscribeMessages = onSnapshot(query(collection(db, 'trips', tripId, 'messages'), orderBy('timestamp', 'desc'), limit(50)), (snapshot) => {
+      const currentEmail = perspectiveEmail.toLowerCase();
+      setChatUnreadCount(snapshot.docs.filter((item) => {
+        const data = item.data() as { sender?: string; timestamp?: Timestamp };
+        const timestamp = data.timestamp?.toMillis?.() || 0;
+        return timestamp > seenAt && data.sender?.toLowerCase() !== currentEmail;
+      }).length);
+    });
+    const unsubscribeChecklist = onSnapshot(collection(db, 'trips', tripId, 'checklist'), (snapshot) => {
+      setPendingChecklistCount(snapshot.docs.filter((item) => item.data().completed !== true).length);
+    });
+    const unsubscribeDecisions = onSnapshot(collection(db, 'trips', tripId, 'decisions'), (snapshot) => {
+      setOpenDecisionCount(snapshot.docs.filter((item) => item.data().status === 'open').length);
+    });
+    return () => { unsubscribeMessages(); unsubscribeChecklist(); unsubscribeDecisions(); };
+  }, [tripId]);
 
   useEffect(() => {
     const sectionParam = searchParams.get('section');
@@ -204,7 +237,7 @@ const TripDetails: React.FC = () => {
     relatedData?: Record<string, string>,
     includeCurrentUser = false,
   ) => {
-    const currentUserEmail = auth.currentUser?.email;
+      const currentUserEmail = perspectiveEmail;
     if (!tripId || !currentUserEmail) return;
 
     // Most actions exclude the actor; selected group-wide events include everyone.
@@ -380,7 +413,7 @@ const TripDetails: React.FC = () => {
 
   // Prefill from DataCache so trips load faster when user opens a trip
   const { ready: cacheReady, getTripData, trips: cachedTrips } = useDataCache();
-  const currentUserEmail = auth.currentUser?.email?.toLowerCase();
+  const currentUserEmail = perspectiveEmail.toLowerCase();
   const lookupUserEmails = Array.from(new Set(
     Object.entries(cachedTrips)
       .filter(([cachedTripId]) => cachedTripId !== tripId)
@@ -921,7 +954,7 @@ const TripDetails: React.FC = () => {
   const handleAddParticipant = async (contact: string): Promise<string | void> => {
     if (!tripId || !trip) return;
 
-    const currentUserEmail = auth.currentUser?.email;
+    const currentUserEmail = perspectiveEmail;
     if (!currentUserEmail || (!trip.users.includes(currentUserEmail) && currentUserEmail !== trip.createdBy)) {
       throw new Error('Only trip members can add participants.');
     }
@@ -962,7 +995,7 @@ const TripDetails: React.FC = () => {
   const handleRemoveParticipant = async (email: string) => {
     if (!tripId) return;
     if (!trip) return;
-    const currentUserEmail = auth.currentUser?.email;
+    const currentUserEmail = perspectiveEmail;
     if (currentUserEmail !== trip.createdBy) {
       // only creator can remove
       return;
@@ -999,7 +1032,7 @@ const TripDetails: React.FC = () => {
   const handleLeaveTrip = async () => {
     if (!tripId) return;
     if (!trip) return;
-    const currentUserEmail = auth.currentUser?.email;
+    const currentUserEmail = perspectiveEmail;
     if (!currentUserEmail) return;
 
     if (currentUserEmail === trip.createdBy) {
@@ -1032,7 +1065,7 @@ const TripDetails: React.FC = () => {
   };
 
   const handleToggleArchive = async () => {
-    if (!tripId || !trip || auth.currentUser?.email !== trip.createdBy) return;
+    if (!tripId || !trip || previewMode || perspectiveEmail.toLowerCase() !== String(trip.createdBy || '').toLowerCase()) return;
     const nextActive = trip.isActive === false;
     if (!nextActive && !window.confirm('Archive this trip? Members will keep read-only access, and you can reactivate it later.')) return;
     try {
@@ -1170,6 +1203,17 @@ const TripDetails: React.FC = () => {
           },
         }, trip.users);
 
+        setExpenses((current) => current.map((expense) => expense.id === editingExpense.id ? {
+          ...expense,
+          description: expenseDesc,
+          amount,
+          paidBy: expensePaidBy,
+          splitWith: expenseSplitWith,
+          splitMode: expenseSplitMode,
+          splitValues: expenseSplitMode === 'equal' ? {} : expenseSplitValues,
+          category: expenseCategory,
+        } : expense));
+
         // Notify other users about expense update
         await notifyTrip(
           recipients,
@@ -1180,6 +1224,7 @@ const TripDetails: React.FC = () => {
         );
       } else {
         // Add new
+        const timestamp = Timestamp.now();
         const expenseRef = await addDoc(collection(db, 'trips', tripId, 'expenses'), {
           description: expenseDesc,
           amount,
@@ -1187,9 +1232,20 @@ const TripDetails: React.FC = () => {
           splitWith: expenseSplitWith,
           splitMode: expenseSplitMode,
           splitValues: expenseSplitMode === 'equal' ? {} : expenseSplitValues,
-          timestamp: Timestamp.now(),
+          timestamp,
           category: expenseCategory,
         });
+        setExpenses((current) => [{
+          id: expenseRef.id,
+          description: expenseDesc,
+          amount,
+          paidBy: expensePaidBy,
+          splitWith: expenseSplitWith,
+          splitMode: expenseSplitMode,
+          splitValues: expenseSplitMode === 'equal' ? {} : expenseSplitValues,
+          timestamp,
+          category: expenseCategory,
+        }, ...current]);
 
         // Notify other users about new expense
         await notifyTrip(
@@ -1237,7 +1293,7 @@ const TripDetails: React.FC = () => {
   };
 
   const openAddExpenseDialog = () => {
-    setExpensePaidBy(auth.currentUser?.email || '');
+    setExpensePaidBy(perspectiveEmail);
     setExpenseSplitWith(trip?.users || []);
     setExpenseSplitMode('equal');
     setExpenseSplitValues({});
@@ -1364,6 +1420,10 @@ const TripDetails: React.FC = () => {
   }
 
   const isArchived = trip.isActive === false;
+  const currentUserEmailForBadge = perspectiveEmail.toLowerCase();
+  const personalSettlementCount = calculateSettlementSuggestions(expenses, payments, trip)
+    .filter((settlement) => settlement.from?.toLowerCase() === currentUserEmailForBadge || settlement.to?.toLowerCase() === currentUserEmailForBadge)
+    .length;
 
   return (
     <>
@@ -1403,7 +1463,7 @@ const TripDetails: React.FC = () => {
 
       <Box sx={{ px: { xs: 1.25, sm: 2, md: 4 }, py: { xs: 1.25, md: 3 }, maxWidth: 1440, mx: 'auto' }}>
         <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
-          <TripSectionNavigation value={tabValue} onChange={setTripSection} />
+          <TripSectionNavigation value={tabValue} onChange={setTripSection} attention={{ finances: personalSettlementCount, chat: chatUnreadCount, checklist: pendingChecklistCount, decisions: openDecisionCount }} />
           {tabValue === 0 && (
             <Fab color="primary" variant="extended" aria-label="Add an expense" onClick={openAddExpenseDialog} sx={{ display: { xs: 'flex', sm: 'none' }, position: 'fixed', right: 16, bottom: 'calc(76px + env(safe-area-inset-bottom))', zIndex: (theme) => theme.zIndex.speedDial, minHeight: 60, px: 3, boxShadow: 4 }}>
               <MoneyIcon sx={{ mr: 1 }} /> Add expense
@@ -1411,12 +1471,12 @@ const TripDetails: React.FC = () => {
           )}
 
         <Suspense fallback={<Box sx={{ display: 'grid', placeItems: 'center', minHeight: 240 }}><Typography>Loading section...</Typography></Box>}>
-        <Box sx={isArchived && tabValue !== 1 && tabValue !== 3 ? {
+        <Box sx={{ pb: { xs: 9, md: 0 }, ...((isArchived || previewMode) && tabValue !== 1 && tabValue !== 3 ? {
           position: 'relative',
           '& button, & [role="button"]': { display: 'none' },
           '& input, & textarea, & select': { pointerEvents: 'none', opacity: 0.55 },
           '& a': { pointerEvents: 'none', opacity: 0.55 },
-        } : undefined}>
+        } : {}) }}>
         {tabValue === 1 && (
           <FinancesTab
             trip={trip}
@@ -1443,7 +1503,7 @@ const TripDetails: React.FC = () => {
             onOpenAddExpense={openAddExpenseDialog}
             onOpenAddPayment={() => { setPaymentPrefilledFromSettlement(false); setEditingPayment(null); setPaymentFromUser(''); setPaymentToUser(''); setPaymentAmount(''); setPaymentMethod(''); setPaymentFromError(''); setPaymentToError(''); setPaymentAmountError(''); setPaymentMethodError(''); setAddPaymentOpen(true); }}
             actionsHidden={addExpenseOpen || addPaymentOpen || Boolean(financeProgressLabel)}
-            readOnly={isArchived}
+            readOnly={isArchived || previewMode}
           />
         )}
 
@@ -1486,7 +1546,7 @@ const TripDetails: React.FC = () => {
             tripId={tripId!}
             documents={documents}
             users={tripUsers}
-            readOnly={isArchived}
+            readOnly={isArchived || previewMode}
           />
         )}
 
@@ -1577,8 +1637,6 @@ const TripDetails: React.FC = () => {
 
         </Box>
         </Suspense>
-
-        <PageBottomAd adSlot={AD_SLOTS.tripBottom} />
 
         </Box>
       </Box>

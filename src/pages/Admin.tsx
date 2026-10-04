@@ -57,6 +57,7 @@ import { UploadManager } from '../services/UploadManager';
 import { isAdminEmail } from '../utils/admin';
 import { getAdminAnalytics } from '../utils/analytics';
 import { CURRENT_RELEASE } from '../config/releaseNotes';
+import { calculateBalances, calculateSettlementSuggestions } from '../utils/tripUtils';
 
 const OperationalEventsPanel = lazy(() => import('../components/admin/OperationalEventsPanel'));
 
@@ -256,6 +257,8 @@ const Admin: React.FC = () => {
   const [broadcastSending, setBroadcastSending] = useState(false);
   const [broadcastMessage, setBroadcastMessage] = useState('');
   const [broadcastError, setBroadcastError] = useState('');
+  const [releaseNotificationSending, setReleaseNotificationSending] = useState(false);
+  const [releaseNotificationMessage, setReleaseNotificationMessage] = useState('');
   const [announcementOpen, setAnnouncementOpen] = useState(false);
   const [announcementTitle, setAnnouncementTitle] = useState('');
   const [announcementBody, setAnnouncementBody] = useState('');
@@ -417,6 +420,17 @@ const Admin: React.FC = () => {
     } finally {
       setBroadcastSending(false);
     }
+  };
+
+  const handleSendReleaseNotification = async () => {
+    setReleaseNotificationSending(true); setReleaseNotificationMessage('');
+    try {
+      const sendReleaseNotification = httpsCallable(getFunctions(firebaseApp), 'sendReleasePushNotification');
+      const result = await sendReleaseNotification({ version: CURRENT_RELEASE.id, title: 'PuraTrip has a new update', body: `${CURRENT_RELEASE.subtitle}. Open PuraTrip to see what changed.` });
+      const data = result.data as { sent?: number; alreadySent?: boolean };
+      setReleaseNotificationMessage(data.alreadySent ? 'This release notification was already sent.' : `Release notification sent to ${data.sent || 0} user(s).`);
+    } catch (err) { setReleaseNotificationMessage((err as Error).message || 'Could not send release notification.'); }
+    finally { setReleaseNotificationSending(false); }
   };
 
   const handleCreateAnnouncement = async (adminTest = false) => {
@@ -710,6 +724,10 @@ const Admin: React.FC = () => {
             <Button variant="contained" startIcon={<SendIcon />} onClick={() => setBroadcastOpen(true)}>
               Broadcast latest release notes
             </Button>
+            <Button variant="outlined" startIcon={<SendIcon />} onClick={() => void handleSendReleaseNotification()} disabled={releaseNotificationSending}>
+              {releaseNotificationSending ? 'Sending update notification...' : 'Notify users of update'}
+            </Button>
+            {releaseNotificationMessage && <Alert severity={releaseNotificationMessage.includes('Could not') ? 'error' : 'info'} sx={{ mt: 1 }}>{releaseNotificationMessage}</Alert>}
             <Button
               variant="outlined"
               startIcon={<MediaIcon />}
@@ -1069,6 +1087,19 @@ const Admin: React.FC = () => {
               Array.isArray(tripData.trip.users)
               && (tripData.trip.users as unknown[]).some((member) => String(member).toLowerCase() === selectedEmail)
             ));
+            const money = (value: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Math.abs(value));
+            const tripSettlements = userTrips.map((tripData) => {
+              const tripUsers = (Array.isArray(tripData.trip.users) ? tripData.trip.users : []) as string[];
+              const balances = calculateBalances(tripData.expenses as never[], tripData.payments as never[], { users: tripUsers });
+              const settlements = calculateSettlementSuggestions(tripData.expenses as never[], tripData.payments as never[], { users: tripUsers });
+              const balance = Object.entries(balances).find(([email]) => email.toLowerCase() === selectedEmail)?.[1] || 0;
+              return { tripData, balance, settlements: settlements.filter((item) => item.from.toLowerCase() === selectedEmail || item.to.toLowerCase() === selectedEmail) };
+            });
+            const totalBalance = tripSettlements.reduce((sum, item) => sum + item.balance, 0);
+            const userLabel = (email: string) => {
+              const profile = users.find((row) => String(row.email || '').toLowerCase() === email.toLowerCase());
+              return String(profile?.name || profile?.displayName || email);
+            };
             return (
               <Stack spacing={3}>
                 <Stack direction="row" spacing={2} alignItems="center">
@@ -1079,15 +1110,24 @@ const Admin: React.FC = () => {
                     <Typography variant="h6">{String(selectedUser.name || selectedUser.displayName || 'Unnamed user')}</Typography>
                     <Typography color="text.secondary">{String(selectedUser.email || selectedUser.id)}</Typography>
                   </Box>
+                  <Button variant="contained" onClick={() => { const email = String(selectedUser.email || '').trim().toLowerCase(); if (email) navigate(`/?viewAs=${encodeURIComponent(email)}`); }}>View dashboard</Button>
                 </Stack>
                 <JsonBlock data={selectedUser} />
                 <Divider />
                 <Typography variant="h6">Trips ({userTrips.length})</Typography>
+                <Card variant="outlined" sx={{ bgcolor: totalBalance < 0 ? 'error.50' : totalBalance > 0 ? 'success.50' : 'action.hover' }}>
+                  <CardContent sx={{ '&:last-child': { pb: 2 } }}>
+                    <Typography variant="subtitle1" fontWeight={800}>Balance across all trips</Typography>
+                    <Typography variant="h5" color={totalBalance < 0 ? 'error.main' : totalBalance > 0 ? 'success.main' : 'text.primary'}>
+                      {totalBalance < 0 ? `Owes ${money(totalBalance)}` : totalBalance > 0 ? `Gets ${money(totalBalance)}` : 'Settled'}
+                    </Typography>
+                  </CardContent>
+                </Card>
                 {userTrips.length === 0 ? (
                   <Alert severity="info">This user is not currently listed on any trip.</Alert>
                 ) : (
                   <Stack spacing={1.5}>
-                    {userTrips.map((tripData) => (
+                    {tripSettlements.map(({ tripData, balance, settlements }) => (
                       <Card key={tripData.id} variant="outlined">
                         <CardContent sx={{ '&:last-child': { pb: 2 } }}>
                           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }}>
@@ -1107,6 +1147,22 @@ const Admin: React.FC = () => {
                           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
                             Created: {formatAdminDate(tripData.trip.createdAtMillis || tripData.trip.createdAt || tripData.trip.createdDate)}
                           </Typography>
+                          <Divider sx={{ my: 1.5 }} />
+                          <Typography variant="subtitle2" fontWeight={800} color={balance < 0 ? 'error.main' : balance > 0 ? 'success.main' : 'text.secondary'}>
+                            {balance < 0 ? `User owes ${money(balance)}` : balance > 0 ? `User gets ${money(balance)}` : 'User is settled'}
+                          </Typography>
+                          {settlements.length > 0 ? (
+                            <Stack spacing={0.75} sx={{ mt: 1 }}>
+                              {settlements.map((settlement) => {
+                                const owes = settlement.from.toLowerCase() === selectedEmail;
+                                const otherUser = owes ? settlement.to : settlement.from;
+                                return <Stack key={`${settlement.from}-${settlement.to}-${settlement.amount}`} direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" gap={0.5}>
+                                  <Typography variant="body2">{owes ? `Owes ${userLabel(otherUser)}` : `${userLabel(otherUser)} owes user`}</Typography>
+                                  <Typography variant="body2" fontWeight={800} color={owes ? 'error.main' : 'success.main'}>{money(settlement.amount)}</Typography>
+                                </Stack>;
+                              })}
+                            </Stack>
+                          ) : <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>No outstanding settlements.</Typography>}
                         </CardContent>
                       </Card>
                     ))}

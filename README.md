@@ -36,7 +36,7 @@ The app is built as one working checkout with separate Firebase Hosting targets 
 - Receive in-app, push, and optional email notifications.
 - Send payment reminders manually or receive automatic reminders for unpaid settlements.
 - Install the app as a PWA.
-- Show low-impact AdSense banner placements.
+- Show low-impact AdSense banners only on public Support, Privacy Policy, and Terms pages.
 
 ## Tech Stack
 

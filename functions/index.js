@@ -897,6 +897,28 @@ exports.sendAdminBroadcastEmail = functions
     };
   });
 
+exports.sendReleasePushNotification = functions
+  .https
+  .onCall(async (data, context) => {
+    if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated.');
+    if (!(await isAdminUserEmail(context.auth.token.email))) throw new functions.https.HttpsError('permission-denied', 'Only admins can send release notifications.');
+
+    const version = String(data?.version || '').trim();
+    const title = String(data?.title || 'PuraTrip has a new update').trim();
+    const body = String(data?.body || 'Open PuraTrip to get the latest improvements.').trim();
+    if (!version) throw new functions.https.HttpsError('invalid-argument', 'Release version is required.');
+
+    const notificationRef = admin.firestore().doc(`releaseNotifications/${version}`);
+    const existing = await notificationRef.get();
+    if (existing.exists) return { sent: 0, total: 0, alreadySent: true, version };
+
+    const usersSnapshot = await admin.firestore().collection('users').get();
+    const emails = uniqueEmails(usersSnapshot.docs.map((userDoc) => userDoc.data()?.email));
+    await sendNotificationToUsers(emails, title, body, { type: 'release_update', url: '/', version });
+    await notificationRef.set({ version, title, body, sentAt: admin.firestore.FieldValue.serverTimestamp(), sentBy: context.auth.token.email || context.auth.uid, recipientCount: emails.length });
+    return { sent: emails.length, total: emails.length, alreadySent: false, version };
+  });
+
 // Keep trip totals and per-member balances server-maintained. Clients can use the
 // trip document for summaries without re-reading every expense and payment.
 async function recomputeTripSummary(tripId) {

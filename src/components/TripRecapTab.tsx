@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Avatar, Box, Button, Card, CardContent, Chip, Collapse, Dialog, DialogContent, DialogTitle, Divider, IconButton, LinearProgress, Paper, Stack, Typography } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import {
   AutoAwesome as RecapIcon,
   AttachMoney as MoneyIcon,
@@ -21,6 +22,7 @@ import {
 } from '@mui/icons-material';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../firebase/config';
+import { getAdminPreviewEmail } from '../utils/adminPreview';
 
 type DashboardSection = 'finances' | 'media' | 'docs' | 'people' | 'locations' | 'planner' | 'chat' | 'checklist' | 'itinerary' | 'decisions' | 'emergency' | 'timeline';
 
@@ -64,7 +66,9 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
   const [statsOpen, setStatsOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantQuestion, setAssistantQuestion] = useState<string | null>(null);
-  const currentUserEmail = auth.currentUser?.email || '';
+  const theme = useTheme();
+  const currentUserEmail = (getAdminPreviewEmail() || auth.currentUser?.email || '').toLowerCase();
+  const isCurrentUser = (email?: string) => email?.toLowerCase() === currentUserEmail;
   const assistantDisplayName = (email: string) => {
     const name = getUserName(email);
     if (name && name.toLowerCase() !== email.toLowerCase()) return name;
@@ -117,6 +121,14 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
   const taskProgress = checklist.length ? (completedTasks / checklist.length) * 100 : 0;
   const readyEmergencyCategories = new Set(emergencyItems.map((item) => item.category).filter((category) => category && emergencyCategories.includes(category))).size;
   const activeDocuments = documents.filter((item) => item.type !== 'folder' && !item.deletedAt);
+  const myOwed = settlements
+    .filter((item) => isCurrentUser(item.from))
+    .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const myReceiving = settlements
+    .filter((item) => isCurrentUser(item.to))
+    .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const peopleToPay = settlements.filter((item) => isCurrentUser(item.from) && item.to).map((item) => `${getUserName(item.to as string)} (${currency(Number(item.amount || 0))})`);
+  const peopleToReceiveFrom = settlements.filter((item) => isCurrentUser(item.to) && item.from).map((item) => `${getUserName(item.from as string)} (${currency(Number(item.amount || 0))})`);
 
   const assistantAnswer = useMemo((): React.ReactNode => {
     if (!assistantQuestion) return '';
@@ -125,9 +137,9 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
       return <Stack spacing={1}><Typography variant="h5" color="primary" sx={{ fontWeight: 800 }}>{currency(total)}</Typography><Typography>{total ? `${settlements.length} suggested settlement${settlements.length === 1 ? '' : 's'} remain.` : 'Everyone is settled up based on the recorded expenses.'}</Typography></Stack>;
     }
     if (assistantQuestion === 'personal-balance') {
-      const mySettlements = settlements.filter((item) => item.from === currentUserEmail || item.to === currentUserEmail);
-      const owed = mySettlements.filter((item) => item.from === currentUserEmail).reduce((sum, item) => sum + Number(item.amount || 0), 0);
-      const receiving = mySettlements.filter((item) => item.to === currentUserEmail).reduce((sum, item) => sum + Number(item.amount || 0), 0);
+      const mySettlements = settlements.filter((item) => isCurrentUser(item.from) || isCurrentUser(item.to));
+      const owed = mySettlements.filter((item) => isCurrentUser(item.from)).reduce((sum, item) => sum + Number(item.amount || 0), 0);
+      const receiving = mySettlements.filter((item) => isCurrentUser(item.to)).reduce((sum, item) => sum + Number(item.amount || 0), 0);
       if (owed) return <Stack spacing={0.5}><Typography variant="overline" color="error">You owe</Typography><Typography variant="h4" sx={{ fontWeight: 800 }}>{currency(owed)}</Typography><Typography color="text.secondary">Open Finances to see who you need to pay.</Typography></Stack>;
       if (receiving) return <Stack spacing={0.5}><Typography variant="overline" color="success.main">You get</Typography><Typography variant="h4" color="success.main" sx={{ fontWeight: 800 }}>{currency(receiving)}</Typography><Typography color="text.secondary">Open Finances to see who needs to pay you.</Typography></Stack>;
       return <Stack spacing={0.5}><Typography variant="h5" sx={{ fontWeight: 800 }}>You’re settled</Typography><Typography color="text.secondary">No outstanding amount is assigned to you.</Typography></Stack>;
@@ -141,7 +153,7 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
     if (assistantQuestion === 'incomplete-tasks') return <Typography>{checklist.length - completedTasks} checklist item{checklist.length - completedTasks === 1 ? '' : 's'} remain incomplete.</Typography>;
     if (assistantQuestion === 'members') return <Typography>{trip.users.length} people are part of this trip.</Typography>;
     if (assistantQuestion === 'documents') return <Typography>{activeDocuments.length} active document{activeDocuments.length === 1 ? '' : 's'} are available.</Typography>;
-    if (assistantQuestion === 'my-expenses') { const mine = expenses.filter((item) => item.paidBy.toLowerCase() === currentUserEmail.toLowerCase()); return <Typography>You paid for <strong>{mine.length}</strong> expense{mine.length === 1 ? '' : 's'}, totalling <strong>{currency(mine.reduce((sum, item) => sum + Number(item.amount || 0), 0))}</strong>.</Typography>; }
+    if (assistantQuestion === 'my-expenses') { const mine = expenses.filter((item) => isCurrentUser(item.paidBy)); return <Typography>You paid for <strong>{mine.length}</strong> expense{mine.length === 1 ? '' : 's'}, totalling <strong>{currency(mine.reduce((sum, item) => sum + Number(item.amount || 0), 0))}</strong>.</Typography>; }
     if (assistantQuestion === 'payments') return <Typography>{payments.length} payment{payments.length === 1 ? '' : 's'} recorded, totalling <strong>{currency(payments.reduce((sum, item) => sum + Number(item.amount || 0), 0))}</strong>.</Typography>;
     if (assistantQuestion === 'recent') return <Typography>{activities.length ? `${activities.length} recent transaction update${activities.length === 1 ? '' : 's'} are recorded in the timeline.` : 'No recent transaction updates are available.'}</Typography>;
     if (assistantQuestion === 'paid-where') {
@@ -204,6 +216,37 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
 
     {overviewError && <Alert severity="warning" sx={{ mb: 2 }}>{overviewError}</Alert>}
 
+    <Card
+      onClick={() => openSection('finances')}
+      sx={{
+        mb: 2.25,
+        cursor: onNavigate ? 'pointer' : 'default',
+        color: theme.palette.mode === 'dark' ? '#F3F7FF' : '#FFFFFF',
+        background: theme.palette.mode === 'dark'
+          ? 'linear-gradient(135deg, #18263B 0%, #164A5B 100%)'
+          : 'linear-gradient(135deg, #102A43 0%, #176B87 100%)',
+        borderColor: theme.palette.mode === 'dark' ? 'rgba(151, 211, 230, 0.28)' : 'transparent',
+      }}
+    >
+      <CardContent sx={{ p: { xs: 2, md: 2.5 }, '&:last-child': { pb: { xs: 2, md: 2.5 } } }}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ xs: 'flex-start', sm: 'center' }} justifyContent="space-between">
+          <Box>
+            <Typography variant="overline" sx={{ opacity: 0.8, fontWeight: 800 }}>Finance summary</Typography>
+            {myOwed > 0 ? <Typography variant="h5" sx={{ fontWeight: 800 }}>You owe {currency(myOwed)}</Typography> : myReceiving > 0 ? <Typography variant="h5" sx={{ fontWeight: 800 }}>You get {currency(myReceiving)}</Typography> : <Typography variant="h5" sx={{ fontWeight: 800 }}>You’re settled</Typography>}
+            <Typography variant="body2" sx={{ mt: 0.5, opacity: 0.9 }}>
+              {myOwed > 0 ? 'Open Finances to see who you need to pay.' : myReceiving > 0 ? 'Open Finances to see who needs to pay you.' : 'No outstanding amount is assigned to you.'}
+            </Typography>
+            {peopleToPay.length > 0 && <Typography variant="body2" sx={{ mt: 0.75, fontWeight: 700 }}>Pay: {peopleToPay.join(', ')}</Typography>}
+            {peopleToReceiveFrom.length > 0 && <Typography variant="body2" sx={{ mt: 0.25, fontWeight: 700 }}>Receive from: {peopleToReceiveFrom.join(', ')}</Typography>}
+          </Box>
+          <Stack direction="row" spacing={1} alignItems="center">
+            <Chip label={`${expenses.length} expense${expenses.length === 1 ? '' : 's'}`} size="small" sx={{ color: 'inherit', borderColor: 'rgba(255,255,255,0.45)' }} variant="outlined" />
+            <Button variant="contained" color="secondary" size="small" onClick={(event) => { event.stopPropagation(); openSection('finances'); }} sx={{ fontWeight: 800 }}>Open finances</Button>
+          </Stack>
+        </Stack>
+      </CardContent>
+    </Card>
+
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1.25, mb: 2.25 }}>
       {[
         { title: upcomingItinerary.length ? 'Review your itinerary' : 'Add the first activity', text: upcomingItinerary.length ? `${upcomingItinerary.length} upcoming item${upcomingItinerary.length === 1 ? '' : 's'} need a quick review.` : 'Add places, times, owners, and reminders for the group.', section: 'itinerary' as const, label: 'Open itinerary', icon: <ItineraryIcon color="primary" /> },
@@ -243,7 +286,7 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
       <Typography variant="h6">Next up</Typography>
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 2fr) minmax(280px, 1fr)' }, gap: 2 }}>
         <Card variant="outlined"><CardContent><Stack direction="row" alignItems="center" gap={1}><Avatar sx={{ bgcolor: 'primary.main' }}><ItineraryIcon /></Avatar><Box><Typography variant="h6">Next activities</Typography><Typography variant="body2" color="text.secondary">Your upcoming trip schedule</Typography></Box></Stack><Stack spacing={1} sx={{ mt: 2 }}>{upcomingItinerary.length === 0 ? <Typography color="text.secondary">No upcoming activities. Add the next stop to your itinerary.</Typography> : upcomingItinerary.map((item) => <Box key={item.id} sx={{ p: 1.25, bgcolor: 'action.hover', borderRadius: 1.5 }}><Typography sx={{ fontWeight: 800 }}>{item.title || 'Trip activity'}</Typography><Typography variant="body2" color="text.secondary">{new Date(item.when).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{item.location ? ` · ${item.location}` : ''}</Typography></Box>)}</Stack>{sectionButton('itinerary', 'itinerary')}</CardContent></Card>
-        <Card variant="outlined"><CardContent><Stack direction="row" alignItems="center" gap={1}><Avatar sx={{ bgcolor: 'secondary.main' }}><MoneyIcon /></Avatar><Box><Typography variant="h6">Settlements</Typography><Typography variant="body2" color="text.secondary">{settlements.length} payment{settlements.length === 1 ? '' : 's'} remaining</Typography></Box></Stack><Typography variant="h4" sx={{ mt: 2 }}>{currency(settlements.reduce((sum, item) => sum + Number(item.amount || 0), 0))}</Typography><Typography variant="body2" color="text.secondary">Total suggested settlement amount</Typography>{sectionButton('finances', 'finances')}</CardContent></Card>
+        <Card variant="outlined"><CardContent><Stack direction="row" alignItems="center" gap={1}><Avatar sx={{ bgcolor: 'secondary.main' }}><MoneyIcon /></Avatar><Box><Typography variant="h6">Group settlements</Typography><Typography variant="body2" color="text.secondary">{settlements.length} payment{settlements.length === 1 ? '' : 's'} remaining</Typography></Box></Stack><Typography variant="h4" sx={{ mt: 2 }}>{currency(settlements.reduce((sum, item) => sum + Number(item.amount || 0), 0))}</Typography><Typography variant="body2" color="text.secondary">Total suggested settlement amount</Typography>{sectionButton('finances', 'finances')}</CardContent></Card>
       </Box>
 
       <Card><CardContent sx={{ p: { xs: 2, md: 2.5 } }}><Stack direction="row" justifyContent="space-between" gap={1} alignItems="center"><Typography variant="h6">Trip overview</Typography><Chip size="small" color={trip.isActive === false ? 'default' : 'success'} label={trip.isActive === false ? 'Completed' : 'Active'} /></Stack><Box role="button" tabIndex={0} onClick={() => setStatsOpen((open) => !open)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setStatsOpen((open) => !open); } }} sx={{ display: { xs: 'flex', sm: 'none' }, mt: 1.25, color: 'primary.main', cursor: 'pointer', fontWeight: 700, fontSize: '0.8rem' }}>{statsOpen ? 'Hide trip statistics' : 'Show trip statistics'}</Box><Collapse in={statsOpen || true} sx={{ display: { xs: statsOpen ? 'block' : 'none', sm: 'block' } }}><Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(5, minmax(0, 1fr))' }, gap: 1, mt: 1.5 }}>{stats.map((stat) => <Box key={stat.label} sx={{ p: 1, borderRadius: 1.5, bgcolor: 'action.hover', cursor: onNavigate ? 'pointer' : 'default' }} onClick={() => openSection(stat.section)}><Box sx={{ color: 'primary.main', display: 'flex' }}>{stat.icon}</Box><Typography variant="subtitle1" sx={{ fontWeight: 800, mt: 0.25 }}>{stat.value}</Typography><Typography variant="caption" color="text.secondary">{stat.label}</Typography></Box>)}</Box></Collapse><Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2, mb: 0.75, fontWeight: 700 }}>Quick access</Typography><Stack direction={{ xs: 'column', sm: 'row' }} spacing={0.75} sx={{ flexWrap: 'wrap' }}>{quickLinks.map((item) => <Button key={item.section} variant="outlined" size="small" startIcon={item.icon} onClick={() => openSection(item.section)} sx={{ justifyContent: { xs: 'flex-start', sm: 'center' }, alignSelf: { xs: 'stretch', sm: 'flex-start' }, width: { xs: '100%', sm: 'auto' }, px: 1.25 }}>{item.label}<Box component="span" sx={{ ml: { xs: 'auto', sm: 0.75 }, color: 'text.secondary' }}>Open</Box></Button>)}</Stack></CardContent></Card>

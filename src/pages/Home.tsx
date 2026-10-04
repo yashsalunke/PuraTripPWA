@@ -3,14 +3,14 @@ import React, { useEffect, useState } from 'react';
 import { Container, Typography, Card, CardContent, Box, Button, Stack, Avatar, Alert, Collapse, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Snackbar, Fab, Skeleton, FormControl, InputLabel, Select, Chip } from '@mui/material';
 import { Photo as PhotoIcon, AttachMoney as MoneyIcon, Add as AddIcon, FlightTakeoff as TripIcon, PhoneIphone as PhoneIcon, Groups as GroupsIcon, Chat as ChatIcon, Folder as FolderIcon, PushPin as PinIcon, PushPinOutlined as PinOutlinedIcon, ExpandMore as ExpandMoreIcon, CheckCircle as CheckCircleIcon, CheckCircleOutline as CheckCircleOutlineIcon, MoreVert as MoreVertIcon, Archive as ArchiveIcon, Unarchive as UnarchiveIcon } from '@mui/icons-material';
 import { alpha } from '@mui/material/styles';
-import { collection, query, where, onSnapshot, doc, getDoc, setDoc, serverTimestamp, updateDoc, deleteField } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, doc, getDoc, getDocs, setDoc, serverTimestamp, updateDoc, deleteField } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import Header from '../components/Header';
-import PageBottomAd from '../components/PageBottomAd';
-import { AD_SLOTS } from '../config/ads';
 import ResponsiveFormDialog from '../components/ResponsiveFormDialog';
+import { getAdminPreviewEmail } from '../utils/adminPreview';
+import { calculateBalances } from '../utils/tripUtils';
 
 interface Trip {
   id: string;
@@ -63,6 +63,8 @@ const Home: React.FC = () => {
   const [tripsLoaded, setTripsLoaded] = useState(false);
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [settlementLoaded, setSettlementLoaded] = useState(false);
+  const previewEmail = getAdminPreviewEmail();
+  const tripPath = (tripId: string, suffix = '') => `/trip/${tripId}${suffix}${previewEmail ? `${suffix ? '&' : '?'}viewAs=${encodeURIComponent(previewEmail)}` : ''}`;
   const navigate = useNavigate();
   const settlementSignature = trips
     .map((trip) => `${trip.id}:${(trip.users || []).join(',')}:${trip.expenseCount || 0}:${trip.totalAmount || 0}`)
@@ -109,7 +111,8 @@ const Home: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!user?.email) {
+    const dashboardEmail = previewEmail || user?.email || '';
+    if (!dashboardEmail) {
       setTrips([]);
       setTripsLoaded(false);
       setSettlementLoaded(false);
@@ -120,16 +123,19 @@ const Home: React.FC = () => {
     setSettlementLoaded(false);
     setTripsError('');
 
-    const cachedTrips = readCachedTrips(user.email);
+    const cachedTrips = readCachedTrips(dashboardEmail);
     if (cachedTrips.length > 0) setTrips(cachedTrips);
-    const q = query(collection(db, 'trips'), where('users', 'array-contains', user.email));
+    const q = previewEmail ? query(collection(db, 'trips')) : query(collection(db, 'trips'), where('users', 'array-contains', dashboardEmail));
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
       const tripsData: Trip[] = [];
-      querySnapshot.forEach((doc) => tripsData.push({ id: doc.id, ...doc.data() } as Trip));
-      setTrips(tripsData); writeCachedTrips(user.email || '', tripsData); setTripsLoaded(true);
+      querySnapshot.forEach((doc) => {
+        const data = doc.data();
+        if (!previewEmail || (Array.isArray(data.users) && data.users.some((member) => String(member).toLowerCase() === dashboardEmail.toLowerCase()))) tripsData.push({ id: doc.id, ...data } as Trip);
+      });
+      setTrips(tripsData); writeCachedTrips(dashboardEmail, tripsData); setTripsLoaded(true);
     }, () => { setTripsError('Trips could not be loaded. Check your connection and try again.'); setTripsLoaded(true); });
     return () => unsubscribe();
-  }, [user, tripLoadAttempt]);
+  }, [user, tripLoadAttempt, previewEmail]);
 
   useEffect(() => {
     if (!user) {
@@ -176,10 +182,20 @@ const Home: React.FC = () => {
           const settledTrip = userSettledTrips[trip.id];
           const settledAt = getDateTime(settledTrip?.settledAt) || settledTrip?.settledAtMillis || 0;
 
-          const userEmail = user.email || '';
+          const userEmail = previewEmail || user.email || '';
           const latestUserActivityAt = 0;
           const hasNewUserTransaction = Boolean(settledAt && latestUserActivityAt > settledAt);
-          const balance = Number((trip as Trip & { balanceSummary?: Record<string, number> }).balanceSummary?.[userEmail] || 0);
+          const [expensesSnapshot, paymentsSnapshot] = await Promise.all([
+            getDocs(collection(db, 'trips', trip.id, 'expenses')),
+            getDocs(collection(db, 'trips', trip.id, 'payments')),
+          ]);
+          const balances = calculateBalances(
+            expensesSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as never),
+            paymentsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as never),
+            { users: trip.users || [] },
+          );
+          const balanceKey = Object.keys(balances).find((key) => key.toLowerCase() === userEmail.toLowerCase());
+          const balance = Number((balanceKey ? balances[balanceKey] : 0) || 0);
           const isUserBalanced = Math.abs(balance) <= 0.01;
           const isInactiveForUser = latestUserActivityAt > 0 && Date.now() - latestUserActivityAt >= AUTO_SETTLED_INACTIVE_MS;
           const isManualSettled = Boolean(settledAt && !hasNewUserTransaction);
@@ -205,7 +221,7 @@ const Home: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [settlementSignature, user, userSettledTrips, tripsLoaded, profileLoaded]);
+  }, [settlementSignature, user, userSettledTrips, tripsLoaded, profileLoaded, previewEmail]);
 
   const getDateTime = (value?: DateLike) => {
     if (!value) return 0;
@@ -247,6 +263,7 @@ const Home: React.FC = () => {
   const dashboardReady = tripsLoaded && profileLoaded && settlementLoaded;
 
   const togglePinnedTrip = async (tripId: string) => {
+    if (previewEmail) return;
     if (!user) return;
     const nextPinned = pinnedTripIds.includes(tripId)
       ? pinnedTripIds.filter((id) => id !== tripId)
@@ -264,6 +281,7 @@ const Home: React.FC = () => {
   };
 
   const toggleTripSettled = async (trip: Trip) => {
+    if (previewEmail) return;
     if (!user || settlingTripIds.has(trip.id)) return;
 
     const nextSettled = !settledTripIds.has(trip.id);
@@ -347,7 +365,8 @@ const Home: React.FC = () => {
   };
 
   const toggleTripArchive = async (trip: Trip) => {
-    if (!user?.email || trip.createdBy?.toLowerCase() !== user.email.toLowerCase()) return;
+    if (previewEmail) return;
+    if (!user?.email || previewEmail || trip.createdBy?.toLowerCase() !== (previewEmail || user.email).toLowerCase()) return;
     const nextActive = trip.isActive === false;
     if (!nextActive && !window.confirm(`Archive “${trip.name}”? Members will keep read-only access, and you can reactivate it later.`)) return;
     try {
@@ -376,11 +395,11 @@ const Home: React.FC = () => {
     return (
       <Card
         key={trip.id}
-        onClick={() => navigate(`/trip/${trip.id}`)}
+        onClick={() => navigate(tripPath(trip.id))}
         onKeyDown={(event) => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
-            navigate(`/trip/${trip.id}`);
+            navigate(tripPath(trip.id));
           }
         }}
         role="link"
@@ -446,7 +465,7 @@ const Home: React.FC = () => {
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
               ₹{Math.round(trip.totalAmount || 0).toLocaleString('en-IN')} spent · {trip.expenseCount || 0} expense{trip.expenseCount === 1 ? '' : 's'} · {trip.photoCount || 0} media item{trip.photoCount === 1 ? '' : 's'}
             </Typography>
-            <Button size="small" variant="outlined" onClick={(event) => { event.stopPropagation(); navigate(`/trip/${trip.id}`); }} sx={{ mt: 1.25 }}>
+            <Button size="small" variant="outlined" onClick={(event) => { event.stopPropagation(); navigate(tripPath(trip.id)); }} sx={{ mt: 1.25 }}>
               Open trip
             </Button>
           </Box>
@@ -531,7 +550,6 @@ const Home: React.FC = () => {
               ))}
             </Box>
 
-            <PageBottomAd adSlot={AD_SLOTS.homeBottom} />
           </Stack>
         </Container>
       </Box>
@@ -701,7 +719,6 @@ const Home: React.FC = () => {
             </CardContent>
           </Card>
         )}
-        <PageBottomAd adSlot={AD_SLOTS.homeBottom} />
       </Container>
       <Fab color="primary" variant="extended" aria-label="Add an expense" onClick={() => { setExpenseTripId(currentTrips[0]?.id || trips[0]?.id || ''); setExpensePickerOpen(true); }} sx={{ position: 'fixed', right: { xs: 16, sm: 28 }, bottom: 'calc(var(--app-fixed-bottom-raised) + 16px)', zIndex: (theme) => theme.zIndex.speedDial, boxShadow: 4, minHeight: 56, px: 2.5, borderRadius: 999, fontSize: '0.95rem', fontWeight: 700 }}><MoneyIcon sx={{ mr: 1 }} />Add expense</Fab>
       <ResponsiveFormDialog

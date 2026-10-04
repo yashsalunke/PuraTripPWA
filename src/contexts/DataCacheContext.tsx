@@ -4,6 +4,7 @@ import { auth, db } from '../firebase/config';
 import { collection, onSnapshot, query, where, orderBy, limit, getDocs } from 'firebase/firestore';
 import type { AppUserProfile } from '../types/domain';
 import type { TripExpense, TripMedia, TripPayment, TripWorkspace } from '../features/trip/tripWorkspaceTypes';
+import { getAdminPreviewEmail } from '../utils/adminPreview';
 
 type TripData = {
   trip: TripWorkspace | null;
@@ -44,7 +45,8 @@ export const DataCacheProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
 
       // Subscribe to trips where the current user is a member
-      const tripsQuery = query(collection(db, 'trips'), where('users', 'array-contains', user.email || user.uid));
+      const previewEmail = getAdminPreviewEmail();
+      const tripsQuery = previewEmail ? query(collection(db, 'trips')) : query(collection(db, 'trips'), where('users', 'array-contains', user.email || user.uid));
 
       const tripsUnsub = onSnapshot(tripsQuery, (snapshot) => {
         const memberEmails = Array.from(new Set(snapshot.docs.flatMap((d) => (d.data().users || []) as string[]))).filter(Boolean);
@@ -59,6 +61,7 @@ export const DataCacheProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             .catch((error) => console.warn('Failed to load trip member profiles', error));
         }
         snapshot.forEach((d) => {
+          if (previewEmail && !(Array.isArray(d.data().users) && (d.data().users as unknown[]).some((member: unknown) => String(member).toLowerCase() === previewEmail))) return;
           const tripId = d.id;
           // set basic trip object
           setTrips(prev => ({

@@ -24,6 +24,8 @@ import {
   Menu,
   Drawer,
   Chip,
+  Switch,
+  FormControlLabel,
 } from '@mui/material';
 import {
   AttachMoney,
@@ -43,6 +45,7 @@ import {
   Download as DownloadIcon,
   PictureAsPdf as PdfIcon,
   FilterList as FilterListIcon,
+  InfoOutlined as InfoIcon,
 } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
 import { auth } from '../firebase/config';
@@ -51,6 +54,7 @@ import { functions } from '../firebase/config';
 import type { Timestamp } from 'firebase/firestore';
 import { buildFinanceCsv, buildFinancePdf, downloadFinanceFile } from '../utils/financeExport';
 import { calculateExpenseShares } from '../utils/tripUtils';
+import { getAdminPreviewEmail } from '../utils/adminPreview';
 import MobilePrimaryAction from './MobilePrimaryAction';
 
 interface Expense {
@@ -151,6 +155,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
   const [pendingSettlement, setPendingSettlement] = useState<{ from: string; to: string; amount: number } | null>(null);
   const [exportMenuAnchor, setExportMenuAnchor] = useState<HTMLElement | null>(null);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [onlyMine, setOnlyMine] = useState(true);
   const [mobileFilterDraft, setMobileFilterDraft] = useState({
     search: '',
     category: '',
@@ -174,6 +179,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
 
   const balances = calculateBalances();
   const suggestions = calculateSettlementSuggestions();
+  const currentUserEmail = getAdminPreviewEmail() || auth.currentUser?.email || '';
   const expenseCategories = Array.from(new Set(expenses.map((expense) => expense.category || 'Other'))).sort();
   const sortedUsers = [...trip.users].sort((first, second) => getUserName(first).localeCompare(getUserName(second)));
   const filteredExpenses = expenses.filter((expense) => {
@@ -181,7 +187,8 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
     const expenseDate = expense.timestamp?.toDate ? expense.timestamp.toDate() : null;
     const fromDate = expenseDateFrom ? new Date(`${expenseDateFrom}T00:00:00`) : null;
     const toDate = expenseDateTo ? new Date(`${expenseDateTo}T23:59:59.999`) : null;
-    return (!categoryFilter || (expense.category || 'Other') === categoryFilter)
+    return (!onlyMine || includedPeople.includes(currentUserEmail) || expense.paidBy === currentUserEmail)
+      && (!categoryFilter || (expense.category || 'Other') === categoryFilter)
       && (!spenderFilter || expense.paidBy === spenderFilter)
       && (!includedPersonFilter || includedPeople.includes(includedPersonFilter))
       && (!expenseSearch || expense.description.toLowerCase().includes(expenseSearch.trim().toLowerCase()))
@@ -189,7 +196,6 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
       && (!toDate || Boolean(expenseDate && expenseDate <= toDate));
   });
   const filteredExpenseTotal = filteredExpenses.reduce((sum, expense) => sum + expense.amount, 0);
-  const currentUserEmail = auth.currentUser?.email || '';
   const nonZeroBalances = Object.entries(balances)
     .filter(([, balance]) => Math.round(balance) !== 0)
     .sort(([firstEmail], [secondEmail]) => {
@@ -205,6 +211,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
   const myBalance = balances[currentUserEmail] || 0;
   const roundedMyBalance = Math.round(myBalance);
   const displayUserName = (email: string) => email === currentUserEmail ? 'You' : getUserName(email);
+  const getMyShare = (expense: Expense) => calculateExpenseShares(expense, trip).find(({ email }) => email === currentUserEmail)?.amount || 0;
   const getPaymentDetails = (email: string) => {
     const profile = users[email];
     if (!profile) return '';
@@ -369,8 +376,22 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
         </Menu>
       </Stack>
 
-      <Card sx={{ mb: 1.25, color: 'primary.contrastText', background: 'linear-gradient(135deg, #102a43 0%, #176b87 100%)' }}>
-        <CardContent sx={{ py: 0.75, px: { xs: 1, md: 1.5 }, '&:last-child': { pb: 0.75 } }}>
+      <Card sx={{
+        mb: 1.5,
+        color: theme.palette.mode === 'dark' ? '#F3F7FF' : '#FFFFFF',
+        background: theme.palette.mode === 'dark'
+          ? 'linear-gradient(135deg, #18263B 0%, #164A5B 100%)'
+          : 'linear-gradient(135deg, #102A43 0%, #176B87 100%)',
+        borderColor: theme.palette.mode === 'dark' ? 'rgba(151, 211, 230, 0.28)' : 'transparent',
+      }}>
+        <CardContent sx={{ py: 1.5, px: { xs: 1.5, md: 2 }, '&:last-child': { pb: 1.5 } }}>
+          <Stack direction="row" spacing={1} alignItems="flex-start" sx={{ mb: mySettlements.length ? 1.25 : 0 }}>
+            <InfoIcon sx={{ mt: 0.25, opacity: 0.85 }} />
+            <Box>
+              <Typography variant="caption" sx={{ opacity: 0.85 }}>Your trip money summary</Typography>
+              <Typography variant="body2" sx={{ mt: 0.25, opacity: 0.9 }}>This shows what you need to pay or receive after shared expenses and payments.</Typography>
+            </Box>
+          </Stack>
           {mySettlements.length > 0 ? (
             <Stack spacing={0.5}>
               {mySettlements.map((settlement) => {
@@ -381,15 +402,28 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
 
                 return (
                   <Stack key={`${settlement.from}-${settlement.to}-${settlement.amount}`} direction="row" spacing={0.75} alignItems="center" justifyContent="space-between">
-                    <Typography variant="body2" sx={{ fontWeight: 700, lineHeight: 1.2 }}>{text}</Typography>
-                    {!readOnly && <Button variant="contained" color="secondary" size="small" onClick={() => setPendingSettlement(settlement)} sx={{ minWidth: 92, px: 1, fontWeight: 800, whiteSpace: 'nowrap' }}>Settle up</Button>}
+                    <Typography variant="body1" sx={{ fontWeight: 800, lineHeight: 1.25 }}>{text}</Typography>
+                    {!readOnly && (isPaying ? (
+                      <Button variant="contained" color="secondary" size="small" onClick={() => setPendingSettlement(settlement)} sx={{ minWidth: 92, px: 1, fontWeight: 800, whiteSpace: 'nowrap' }}>Pay now</Button>
+                    ) : (
+                      <Stack direction="row" spacing={0.25}>
+                        <Button variant="text" size="small" disabled={remindingKey === `${settlement.from}-${settlement.to}`} onClick={async () => {
+                          const key = `${settlement.from}-${settlement.to}`;
+                          setRemindingKey(key);
+                          try {
+                            await httpsCallable(functions, 'sendPaymentReminder')({ tripId: trip.id, debtor: settlement.from, amount: settlement.amount });
+                          } finally { setRemindingKey(''); }
+                        }}>{remindingKey === `${settlement.from}-${settlement.to}` ? 'Sending…' : 'Remind'}</Button>
+                        <Button variant="outlined" size="small" onClick={() => setPendingSettlement(settlement)} sx={{ whiteSpace: 'nowrap' }}>Mark paid</Button>
+                      </Stack>
+                    ))}
                   </Stack>
                 );
               })}
             </Stack>
           ) : (
             <Stack direction="row" spacing={0.75} alignItems="center">
-              <Typography variant="body2" sx={{ fontWeight: 700 }}>{settlementTitle}</Typography>
+              <Typography variant="h6" sx={{ fontWeight: 800 }}>{settlementTitle}</Typography>
             </Stack>
           )}
         </CardContent>
@@ -574,7 +608,12 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                   <TextField size="small" label="From date" type="date" value={expenseDateFrom} onChange={(event) => setExpenseDateFrom(event.target.value)} InputLabelProps={{ shrink: true }} />
                   <TextField size="small" label="To date" type="date" value={expenseDateTo} onChange={(event) => setExpenseDateTo(event.target.value)} InputLabelProps={{ shrink: true }} />
                 </Box>
-                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+                <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} sx={{ mb: 2, gap: 0.5 }}>
+                  <FormControlLabel
+                    sx={{ m: 0, alignSelf: { xs: 'flex-start', sm: 'auto' } }}
+                    control={<Switch size="small" checked={onlyMine} onChange={(event) => setOnlyMine(event.target.checked)} />}
+                    label={<Typography variant="body2">Only show what affects me</Typography>}
+                  />
                   <Typography variant="body2" color="text.secondary">{filteredExpenses.length} of {expenses.length} · Total {currency(filteredExpenseTotal)}</Typography>
                   {hasExpenseFilters && <Button size="small" onClick={clearExpenseFilters}>Clear filters</Button>}
                 </Stack>
@@ -590,6 +629,9 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                           <Box sx={{ minWidth: 0 }}>
                             <Typography variant="subtitle1" sx={{ fontWeight: 750, lineHeight: 1.3, wordBreak: 'break-word', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{expense.description}</Typography>
                             <Typography variant="body2" color="text.secondary">Paid by {displayUserName(expense.paidBy)} · {expense.timestamp?.toDate ? expense.timestamp.toDate().toLocaleString() : 'Unknown'}</Typography>
+                            <Typography variant="body2" sx={{ color: expense.paidBy === currentUserEmail ? 'success.main' : 'text.primary', fontWeight: 700 }}>
+                              {expense.paidBy === currentUserEmail ? `You paid ${currency(expense.amount)}` : `Your share: ${currency(getMyShare(expense))}`}
+                            </Typography>
                             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                               Split with {(expense.splitWith && expense.splitWith.length > 0 ? expense.splitWith : trip.users).map(displayUserName).join(', ')}
                             </Typography>
@@ -712,7 +754,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
             <Typography><strong>To:</strong> {displayUserName(pendingSettlement.to)}</Typography>
             <Typography><strong>Amount:</strong> {currency(pendingSettlement.amount)}</Typography>
             {getPaymentDetails(pendingSettlement.to) && <Typography variant="body2" color="text.secondary">{getPaymentDetails(pendingSettlement.to)}</Typography>}
-            <Typography variant="body2" color="text.secondary">Continue to choose the payment method and record this payment.</Typography>
+            <Typography variant="body2" color="text.secondary">Choose a payment method next, then record it so everyone’s balance updates.</Typography>
           </Stack>
         )}
       </DialogContent>
