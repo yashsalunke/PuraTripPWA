@@ -1,3 +1,4 @@
+// The single background messaging worker. Do not register a second FCM worker.
 /// <reference lib="webworker" />
 import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
 

@@ -1,3 +1,4 @@
+// Notification work must respect consent and topic preferences before delivery.
 // src/components/NotificationService.tsx
 import React, { useEffect, useState } from 'react';
 import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';

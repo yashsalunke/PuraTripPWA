@@ -1,3 +1,5 @@
+// Plan and More are menu-only mobile controls; navigation occurs after a child
+// section is selected to avoid duplicate destinations.
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Badge, BottomNavigation, BottomNavigationAction, Box, Button, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Paper, Tab, Tabs } from '@mui/material';
 import { AttachMoney, PermMedia, People, Edit, Chat, LocationOn, Description, Timeline, AutoAwesome, Checklist, EventNote, HowToVote, HealthAndSafety, ChevronLeft, ChevronRight, ExpandMore } from '@mui/icons-material';

@@ -4,6 +4,8 @@ PuraTrip is a React, TypeScript, Vite, and Firebase Progressive Web App for grou
 
 Use this folder as the project handover and demonstration pack.
 
+For developer onboarding, coding standards, implementation methods, and infrastructure handoff, start with [DeveloperDocumentation](../DeveloperDocumentation/README.md).
+
 ## Documents
 
 - [Project Overview](./01-project-overview.md): product purpose, users, core value, and feature map.

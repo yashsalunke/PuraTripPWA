@@ -198,3 +198,6 @@ Key root docs:
 ## Verification Notes
 
 `npm.cmd run test` runs the local regression tests. `npm.cmd run build` verifies TypeScript and frontend bundle health. Neither proves deployed Cloud Functions, SMTP email delivery, Firestore rules, FCM delivery, Maps key configuration, or live AdSense fill.
+# Developer handoff
+
+Engineering onboarding, coding standards, implementation methods, Firebase architecture, infrastructure, testing, security, and troubleshooting are maintained in [DeveloperDocumentation](./DeveloperDocumentation/README.md). Product and operations documentation remains in [Documentations](./Documentations/README.md).

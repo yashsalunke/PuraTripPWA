@@ -477,7 +477,10 @@ const TripDetails: React.FC = () => {
   }, [plannerEditMode]);
 
   const shareTripLink = async (invite: boolean) => {
-    if (!tripId || !trip) return;
+    if (!tripId || !trip) {
+      financeSubmitInProgressRef.current = false;
+      return;
+    }
     const url = `${window.location.origin}/${invite ? 'invite' : 'trip'}/${tripId}`;
     if (navigator.share) {
       try {
@@ -876,7 +879,10 @@ const TripDetails: React.FC = () => {
       return;
     }
 
-    if (!tripId || !trip) return;
+    if (!tripId || !trip) {
+      financeSubmitInProgressRef.current = false;
+      return;
+    }
 
     try {
       const actor = auth.currentUser?.email;
@@ -1171,13 +1177,21 @@ const TripDetails: React.FC = () => {
   };
 
   const handleAddExpense = async () => {
-    if (!validateExpenseForm()) return;
+    // Lock before validation so rapid clicks cannot enter while React is rendering the disabled state.
+    if (financeSubmitInProgressRef.current) return;
+    financeSubmitInProgressRef.current = true;
+
+    if (!validateExpenseForm()) {
+      financeSubmitInProgressRef.current = false;
+      return;
+    }
     if (!tripId || !trip) return;
     
     const user = auth.currentUser;
-    if (!user) return;
-    if (financeSubmitInProgressRef.current) return;
-    financeSubmitInProgressRef.current = true;
+    if (!user) {
+      financeSubmitInProgressRef.current = false;
+      return;
+    }
 
     const amount = Math.round(parseFloat(expenseAmount));
     const recipients = getUniqueTripUsers([expensePaidBy, ...expenseSplitWith]);
@@ -1344,13 +1358,21 @@ const TripDetails: React.FC = () => {
   };
   
   const handleAddPayment = async () => {
-    if (!validatePaymentForm()) return;
+    // Lock before validation so rapid clicks cannot enter while React is rendering the disabled state.
+    if (financeSubmitInProgressRef.current) return;
+    financeSubmitInProgressRef.current = true;
+
+    if (!validatePaymentForm()) {
+      financeSubmitInProgressRef.current = false;
+      return;
+    }
     if (!tripId || !trip) return;
 
     const user = auth.currentUser;
-    if (!user) return;
-    if (financeSubmitInProgressRef.current) return;
-    financeSubmitInProgressRef.current = true;
+    if (!user) {
+      financeSubmitInProgressRef.current = false;
+      return;
+    }
 
     const amount = Math.round(parseFloat(paymentAmount));
     const recipients = getUniqueTripUsers([paymentFromUser, paymentToUser]);

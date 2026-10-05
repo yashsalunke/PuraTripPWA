@@ -1,3 +1,5 @@
+// Downloads use the authenticated backend proxy; a Storage URL is not an auth
+// boundary exposed directly to the browser.
 import { auth, functionsBaseUrl, storage } from '../firebase/config';
 
 export async function downloadUrl(url: string, filename: string) {

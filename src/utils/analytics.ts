@@ -1,3 +1,4 @@
+// Analytics payloads are allowlisted and avoid route, UID, email, and UGC.
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../firebase/config';
 import { logFirebaseAnalyticsEvent } from '../firebase/config';

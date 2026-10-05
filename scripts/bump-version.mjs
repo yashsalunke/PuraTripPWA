@@ -1,3 +1,4 @@
+// Runs before builds/deploys so the PWA update prompt can identify new assets.
 import { readFile, writeFile } from 'node:fs/promises';
 
 const versionSourcePath = 'src/config/appVersion.ts';

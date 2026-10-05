@@ -1,3 +1,4 @@
+// Refresh stale assets without deleting IndexedDB or Auth persistence.
 import { registerSW } from 'virtual:pwa-register';
 
 type UpdateListener = () => void;

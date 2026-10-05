@@ -1,3 +1,5 @@
+// Reads are user-scoped; announcement logs prevent repeated presentation after
+// a user has acknowledged an item.
 import React, { useEffect, useState } from 'react';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
 import { onAuthStateChanged, type User } from 'firebase/auth';

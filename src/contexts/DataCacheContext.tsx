@@ -1,3 +1,5 @@
+// Shared read cache only: Firestore listeners remain authoritative and must be
+// unsubscribed whenever the authenticated user or trip scope changes.
 import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../firebase/config';

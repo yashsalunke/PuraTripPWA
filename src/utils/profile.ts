@@ -1,5 +1,6 @@
 import type { User } from 'firebase/auth';
 import { collection, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
+import { isPossiblePhoneNumber, parsePhoneNumberFromString } from 'libphonenumber-js';
 import { db } from '../firebase/config';
 
 export interface AppUserProfile {
@@ -26,23 +27,13 @@ export interface AppUserProfile {
 export const normalizePhoneNumber = (value: string): string => {
   const trimmed = value.trim();
   if (!trimmed) return '';
-
-  const cleaned = trimmed.replace(/[^\d+]/g, '');
-  if (cleaned.startsWith('+')) {
-    return `+${cleaned.slice(1).replace(/\D/g, '')}`;
-  }
-
-  const digits = cleaned.replace(/\D/g, '');
-  if (digits.length === 10) {
-    return `+91${digits}`;
-  }
-
-  return digits ? `+${digits}` : '';
+  const parsed = parsePhoneNumberFromString(trimmed, 'IN');
+  return parsed?.isValid() ? parsed.number : '';
 };
 
 export const looksLikePhoneNumber = (value: string): boolean => {
-  const digits = value.replace(/\D/g, '');
-  return digits.length >= 10;
+  const trimmed = value.trim();
+  return Boolean(trimmed) && isPossiblePhoneNumber(trimmed, 'IN');
 };
 
 export const findUserByPhoneNumber = async (phoneNumber: string): Promise<AppUserProfile | null> => {

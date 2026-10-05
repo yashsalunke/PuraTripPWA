@@ -1,3 +1,5 @@
+// Ranking helpers are deterministic so realtime updates can be re-evaluated
+// without duplicate writes or notifications.
 export const sanitizeRanking = (optionIds: string[], ranking: string[] = []) => {
   const valid = new Set(optionIds);
   return [...new Set(ranking.filter((optionId) => valid.has(optionId)))];

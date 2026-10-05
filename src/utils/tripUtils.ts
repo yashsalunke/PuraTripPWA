@@ -1,3 +1,5 @@
+// Pure finance calculations are shared by Home, Finances, dashboard summaries,
+// and admin preview without reads, writes, or UI side effects.
 interface Expense {
   id: string;
   description: string;

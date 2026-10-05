@@ -1,9 +1,12 @@
+// App owns the global provider stack and route table. Feature state belongs to
+// the page or component that consumes it.
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
 import { lazy, Suspense, useEffect } from 'react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { useMediaQuery, Box } from '@mui/material';
 import CssBaseline from '@mui/material/CssBaseline';
 import { ToastContainer } from 'react-toastify';
+import { Helmet } from 'react-helmet-async';
 import 'react-toastify/dist/ReactToastify.css';
 import ProtectedRoute from './components/ProtectedRoute';
 import NotificationService from './components/NotificationService';
@@ -16,7 +19,7 @@ import Footer from './components/Footer';
 import UploadProgressPanel from './components/UploadProgressPanel';
 import PageLoadingSkeleton from './components/PageLoadingSkeleton';
 import { DataCacheProvider } from './contexts/DataCacheContext';
-import { updateSeo } from './utils/seo';
+import { getSeoMetadata } from './utils/seo';
 import { auth } from './firebase/config';
 import { onAuthStateChanged } from 'firebase/auth';
 import { logAnalyticsEvent, logNativeAnalyticsEvent } from './utils/analytics';
@@ -182,12 +185,31 @@ const getTheme = (mode: 'light' | 'dark') => {
 
 const SeoManager = () => {
   const location = useLocation();
-
-  useEffect(() => {
-    updateSeo(location.pathname);
-  }, [location.pathname]);
-
-  return null;
+  const metadata = getSeoMetadata(location.pathname);
+  return <Helmet>
+    <title>{metadata.title}</title>
+    <meta name="description" content={metadata.description} />
+    <meta name="keywords" content={metadata.keywords} />
+    <meta name="robots" content={metadata.robots} />
+    <meta name="author" content="PuraTrip" />
+    <meta name="theme-color" content="#2457D6" />
+    <meta name="application-name" content="PuraTrip" />
+    <meta name="apple-mobile-web-app-title" content="PuraTrip" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta property="og:title" content={metadata.title} />
+    <meta property="og:description" content={metadata.description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="PuraTrip" />
+    <meta property="og:image" content={metadata.imageUrl} />
+    <meta property="og:url" content={metadata.canonicalUrl} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={metadata.title} />
+    <meta name="twitter:description" content={metadata.description} />
+    <meta name="twitter:image" content={metadata.imageUrl} />
+    <link rel="canonical" href={metadata.canonicalUrl} />
+    {metadata.structuredData && <script type="application/ld+json">{JSON.stringify(metadata.structuredData)}</script>}
+  </Helmet>;
 };
 
 const AnalyticsTracker = () => {

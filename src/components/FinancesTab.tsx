@@ -1,3 +1,5 @@
+// Finance UI presents the signed-in user's net position first; group settlement
+// detail remains available below for progressive disclosure.
 import React, { useState } from 'react';
 import {
   Typography,
@@ -236,7 +238,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
   };
   const exportFilename = (extension: string) => `${trip.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'trip'}-finances.${extension}`;
   const exportCsv = () => downloadFinanceFile(buildFinanceCsv(exportData), exportFilename('csv'), 'text/csv;charset=utf-8');
-  const exportPdf = () => downloadFinanceFile(buildFinancePdf(exportData), exportFilename('pdf'), 'application/pdf');
+  const exportPdf = async () => downloadFinanceFile(await buildFinancePdf(exportData), exportFilename('pdf'), 'application/pdf');
   const clearExpenseFilters = () => {
     setCategoryFilter('');
     setSpenderFilter('');

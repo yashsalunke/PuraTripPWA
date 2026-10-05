@@ -1,0 +1,23 @@
+# Firebase and data access
+
+## Services
+
+- Firebase Auth: Google/email identity and session persistence.
+- Firestore: users, trips, trip subcollections, notifications, operational records, and summaries.
+- Storage: trip media and files.
+- Cloud Functions: trusted writes, notifications, scheduled work, download authorization, maintenance, and summaries.
+- Hosting: dev/prod SPA delivery, headers, rewrites, and `/download`.
+
+## Data rules
+
+Firestore paths and fields are documented in `Documentations/04-data-model.md`. Read that file before changing a collection. Expense/payment changes maintain trip totals and `balanceSummary` through backend triggers; legacy records may require recomputation tools.
+
+Use trip-scoped reads. Avoid global `users` listeners and unbounded subcollection reads. For large datasets, add pagination or server-maintained summaries before shipping.
+
+## Cache and offline behavior
+
+`DataCacheContext` and page-level listeners provide shared data and realtime updates. Preserve Firebase Auth persistence when clearing PWA caches. A refresh must not delete IndexedDB broadly because Auth may use it.
+
+## Error handling
+
+Translate expected Firebase errors into user-safe messages. Keep the technical error in controlled operational logging, with sensitive values removed. Do not silently treat permission errors as empty data.

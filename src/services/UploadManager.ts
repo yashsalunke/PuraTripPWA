@@ -1,3 +1,4 @@
+// Centralizes progress, cancellation, and cleanup for large media uploads.
 /* eslint-disable @typescript-eslint/no-unused-vars */
 /* eslint-disable no-empty */
 import { auth, storage, db, functionsBaseUrl } from '../firebase/config';

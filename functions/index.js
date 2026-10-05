@@ -1,3 +1,5 @@
+// Trusted-side boundary: validate auth/input here and make triggers idempotent
+// because Firebase can retry deliveries.
 // Use v1 compatibility layer for existing function styles while upgrading `firebase-functions` package
 const functions = require('firebase-functions/v1');
 const { onRequest } = require('firebase-functions/v2/https');

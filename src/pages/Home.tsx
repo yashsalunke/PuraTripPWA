@@ -1,3 +1,5 @@
+// Home summarizes trips; detailed finance/activity reads stay in TripDetails so
+// the dashboard does not duplicate feature listeners.
 // src/pages/Home.tsx
 import React, { useEffect, useState } from 'react';
 import { Container, Typography, Card, CardContent, Box, Button, Stack, Avatar, Alert, Collapse, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Snackbar, Fab, Skeleton, FormControl, InputLabel, Select, Chip } from '@mui/material';
@@ -388,7 +390,7 @@ const Home: React.FC = () => {
     const balance = summary?.balance || 0;
     const roundedBalance = Math.round(balance);
     const hasOutstandingBalance = Math.abs(roundedBalance) > 0;
-    const balanceLabel = roundedBalance > 0 ? 'You are owed' : roundedBalance < 0 ? 'You owe' : 'Your balance';
+    const balanceLabel = roundedBalance > 0 ? 'You get' : roundedBalance < 0 ? 'You pay' : 'Your balance';
     const balanceValue = hasOutstandingBalance ? formatBalance(roundedBalance) : 'Settled up';
     const tripStatus = trip.isActive === false ? 'Archived' : isSettled ? 'Settled' : hasOutstandingBalance ? 'Needs attention' : 'Active';
 
@@ -616,7 +618,7 @@ const Home: React.FC = () => {
             <Card sx={{ maxWidth: 900, width: '100%', bgcolor: 'transparent', boxShadow: 'none', border: 0 }}>
               <CardContent sx={{ px: 0, py: { xs: 1, sm: 1.5 }, '&:last-child': { pb: { xs: 1, sm: 1.5 } } }}>
                 <Typography variant="h5" sx={{ fontSize: { xs: '1.35rem', sm: '1.65rem' }, fontWeight: 700 }}>
-                  Overall, you {roundedOverallBalance > 0 ? 'are owed' : roundedOverallBalance < 0 ? 'owe' : 'are settled up'}{' '}
+                  Overall, you {roundedOverallBalance > 0 ? 'will get' : roundedOverallBalance < 0 ? 'will pay' : 'are settled up'}{' '}
                   {Math.abs(roundedOverallBalance) > 0 && <Box component="span" sx={{ color: roundedOverallBalance > 0 ? 'success.main' : 'error.main' }}>₹{Math.abs(roundedOverallBalance).toLocaleString('en-IN')}</Box>}
                 </Typography>
                 <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1.25 }}>

@@ -1,3 +1,4 @@
+// Update UX replaces stale assets without deleting IndexedDB or Firebase Auth.
 import { useEffect, useState } from 'react';
 import { Alert, Button, Snackbar } from '@mui/material';
 import { applyPwaUpdate, subscribeToPwaUpdate } from '../pwaUpdate';

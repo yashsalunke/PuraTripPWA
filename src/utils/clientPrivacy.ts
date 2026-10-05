@@ -1,3 +1,4 @@
+// Clear app-owned client data explicitly; broad storage deletion can affect Auth.
 import { clearIndexedDbPersistence } from 'firebase/firestore';
 import { auth, db } from '../firebase/config';
 
