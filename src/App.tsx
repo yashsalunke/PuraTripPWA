@@ -24,6 +24,7 @@ import { auth } from './firebase/config';
 import { onAuthStateChanged } from 'firebase/auth';
 import { logAnalyticsEvent, logNativeAnalyticsEvent } from './utils/analytics';
 import AppErrorBoundary from './components/AppErrorBoundary';
+import AppTour from './components/AppTour';
 import { getErrorDetails, reportOperationalEvent } from './utils/operationalEvents';
 
 // Lazy load pages for code splitting
@@ -288,6 +289,7 @@ function App() {
           <PwaUpdatePrompt />
       <WhatsNewDialog />
       <AnnouncementService />
+      <AppTour />
       <ToastContainer
         position="top-right"
         autoClose={5000}

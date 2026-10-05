@@ -1,7 +1,7 @@
 // src/components/Header.tsx
 import React from 'react';
 import { AppBar, Toolbar, Typography, Box, Avatar, Stack, Tooltip, IconButton, Menu, MenuItem, Divider, ListItemIcon, Button } from '@mui/material';
-import { Home as HomeIcon, AccountCircle as AccountIcon, AdminPanelSettings as AdminIcon, Search as SearchIcon, Person as PersonIcon, NotificationsActive as NotificationsIcon, AccountBalance as AccountBalanceIcon, Security as SecurityIcon, Logout as LogoutIcon } from '@mui/icons-material';
+import { Home as HomeIcon, AccountCircle as AccountIcon, AdminPanelSettings as AdminIcon, Search as SearchIcon, Person as PersonIcon, NotificationsActive as NotificationsIcon, AccountBalance as AccountBalanceIcon, Security as SecurityIcon, Logout as LogoutIcon, HelpOutline as HelpIcon } from '@mui/icons-material';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
@@ -120,6 +120,7 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
             <MenuItem onClick={() => openProfileSection('notifications')}><ListItemIcon><NotificationsIcon fontSize="small" /></ListItemIcon>Notifications</MenuItem>
             <MenuItem onClick={() => openProfileSection('settlement-payment-details')}><ListItemIcon><AccountBalanceIcon fontSize="small" /></ListItemIcon>Settlement payment details</MenuItem>
             <MenuItem onClick={() => openProfileSection('account-and-privacy')}><ListItemIcon><SecurityIcon fontSize="small" /></ListItemIcon>Account and privacy</MenuItem>
+            <MenuItem onClick={() => { closeProfileMenu(); navigate('/support'); }}><ListItemIcon><HelpIcon fontSize="small" /></ListItemIcon>Help Center</MenuItem>
             <Divider />
             <MenuItem onClick={() => void handleSignOut()}><ListItemIcon><LogoutIcon fontSize="small" /></ListItemIcon>Sign out</MenuItem>
           </Menu>

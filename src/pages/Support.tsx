@@ -27,8 +27,11 @@ import {
   ReceiptLong as ExpenseIcon,
   TravelExplore as TravelIcon,
   Web as WebIcon,
+  ExpandMore as ExpandMoreIcon,
 } from '@mui/icons-material';
+import { Accordion, AccordionDetails, AccordionSummary } from '@mui/material';
 import Header from '../components/Header';
+import AppTour from '../components/AppTour';
 import PageBottomAd from '../components/PageBottomAd';
 import { AD_SLOTS } from '../config/ads';
 
@@ -77,7 +80,17 @@ const requestChecklist = [
   'Steps to reproduce the issue',
 ];
 
+const howTo = [
+  ['How do I create or join a trip?', 'From Home, choose Create a trip to start a workspace. To join an existing trip, open the invite link shared by a trip member and sign in.'],
+  ['How do I add an expense?', 'Open a trip, choose Finances, then Add expense. Enter what was paid, who paid, and who shared it. Finances will show your personal balance and suggested payments.'],
+  ['How do I record a payment?', 'Open Finances and choose Add payment. Select the person paid, enter the amount and method, then save it so the group balance stays current.'],
+  ['Where are trip tools on mobile?', 'Inside a trip, Dashboard and Finances are always available at the bottom. Plan and More open grouped tools; choose a child item to navigate.'],
+  ['How do I change my name or phone number?', 'Open the account menu, choose Account, then update your profile. Verify a mobile number if other people should be able to add you by phone.'],
+  ['How do I install PuraTrip?', 'Use your browser’s Add to Home screen or Install app option when it appears. PuraTrip works as a Progressive Web App on modern browsers.'],
+];
+
 const Support: React.FC = () => {
+  const [tourOpen, setTourOpen] = React.useState(false);
   const handleEmailClick = () => {
     window.location.href = `mailto:${supportEmail}?subject=PuraTrip Support Request`;
   };
@@ -96,7 +109,19 @@ const Support: React.FC = () => {
           <Typography variant="h6" color="text.secondary" sx={{ maxWidth: 760, mx: 'auto' }}>
             Get help with trip planning, shared expenses, mobile verification, media uploads, notifications, and account access.
           </Typography>
+          <Button sx={{ mt: 2 }} variant="outlined" startIcon={<HelpIcon />} onClick={() => setTourOpen(true)}>Take the app tour again</Button>
         </Box>
+
+        <Card sx={{ mb: 3 }}>
+          <CardContent sx={{ p: { xs: 2, md: 3 } }}>
+            <Typography variant="h5" component="h2" sx={{ mb: 1 }}>How to use PuraTrip</Typography>
+            <Typography color="text.secondary" sx={{ mb: 2 }}>Quick answers for the things users ask most often.</Typography>
+            {howTo.map(([question, answer]) => <Accordion key={question} disableGutters elevation={0} sx={{ borderTop: 1, borderColor: 'divider', '&:before': { display: 'none' } }}>
+              <AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography fontWeight={700}>{question}</Typography></AccordionSummary>
+              <AccordionDetails><Typography color="text.secondary">{answer}</Typography></AccordionDetails>
+            </Accordion>)}
+          </CardContent>
+        </Card>
 
         <Card sx={{ mb: 3 }}>
           <CardContent sx={{ p: { xs: 3, md: 4 } }}>
@@ -209,6 +234,7 @@ const Support: React.FC = () => {
         </Card>
         <PageBottomAd adSlot={AD_SLOTS.supportBottom} />
       </Container>
+      <AppTour forceOpen={tourOpen} onClose={() => setTourOpen(false)} />
     </Box>
   );
 };
