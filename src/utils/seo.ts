@@ -27,6 +27,7 @@ export interface SeoMetadata {
   structuredData?: Record<string, unknown>;
 }
 
+// Maps a URL path to its metadata definition; it changes no state and feeds the document-head manager.
 const getRouteMatch = (pathname: string) => {
   if (pathname.startsWith('/trip/') && pathname.endsWith('/analytics')) return '/trip/:tripId/analytics';
   if (pathname.startsWith('/trip/')) return '/trip/:tripId';
@@ -36,6 +37,7 @@ const getRouteMatch = (pathname: string) => {
 
 // Return declarative metadata for Helmet. Keeping this pure makes route changes
 // testable and prevents manual head-tag cleanup from racing React rendering.
+// Builds title/description/robots/canonical metadata for a route without mutating the DOM.
 export const getSeoMetadata = (pathname: string): SeoMetadata => {
   const normalizedPath = pathname.split('?')[0] || '/';
   const routeMatch = getRouteMatch(normalizedPath);

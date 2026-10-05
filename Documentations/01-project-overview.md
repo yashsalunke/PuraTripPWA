@@ -1,5 +1,9 @@
 # Project Overview
 
+## Current implementation update — October 5, 2026
+
+Finance duplicate-submit protection, maintained utility libraries, and clearer personal balance wording are included in the current working tree.
+
 ## Purpose
 
 PuraTrip helps groups manage a trip from one shared workspace. It combines planning, expenses, payments, documents, media, live location sharing, chat, and notifications so every participant can stay aligned.

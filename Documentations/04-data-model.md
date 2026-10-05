@@ -1,5 +1,9 @@
 # Data Model
 
+## Current implementation update — October 5, 2026
+
+No Firestore schema changes were introduced by the current finance safeguards or utility-library migrations.
+
 This document describes the logical Firestore and Storage model used by the current codebase.
 
 ## Firestore Collections

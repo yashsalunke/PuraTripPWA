@@ -4,6 +4,10 @@
 
 PuraTrip is a Firebase-backed React PWA. The browser handles most product workflows with Firebase SDKs. Cloud Functions provide derived data, notifications, email, maintenance, and authenticated file proxying.
 
+## Current implementation notes — October 5, 2026
+
+The frontend uses `DOMPurify` for constrained HTML sanitization, `pdf-lib` for async finance PDF generation, `libphonenumber-js` for phone validation, and `react-helmet-async` for route metadata. Finance create/edit handlers also use a ref-backed duplicate-submit lock. These are client safeguards; deployed behavior still requires live verification.
+
 ```text
 React PWA
   |

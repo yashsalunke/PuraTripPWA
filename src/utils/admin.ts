@@ -1,6 +1,7 @@
 import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 import { db } from '../firebase/config';
 
+// Reads the admin allow-list; it changes no client state and controls privileged UI/callable access decisions.
 export const isAdminEmail = async (email: string | null | undefined): Promise<boolean> => {
   if (!email) return false;
 

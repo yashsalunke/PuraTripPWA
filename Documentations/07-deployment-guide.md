@@ -1,5 +1,9 @@
 # Deployment Guide
 
+## Current implementation update — October 5, 2026
+
+The current code includes finance duplicate-submit protection and maintained libraries for PDF export, sanitization, phone validation, and route metadata. These changes do not confirm successful deployment.
+
 ## Prerequisites
 
 - Node.js compatible with the project dependencies.

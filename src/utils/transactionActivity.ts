@@ -49,6 +49,7 @@ type TransactionChange = {
   | { transactionType: 'payment'; after: PaymentSnapshot | null }
 );
 
+// Captures the normalized expense state used by audit history and retry reconciliation.
 const expenseSnapshot = (data: DocumentData, tripUsers: string[]): ExpenseSnapshot => ({
   description: data.description || '',
   amount: data.amount,
@@ -59,6 +60,7 @@ const expenseSnapshot = (data: DocumentData, tripUsers: string[]): ExpenseSnapsh
   splitValues: data.splitValues || {},
 });
 
+// Captures the normalized payment state used by audit history and retry reconciliation.
 const paymentSnapshot = (data: DocumentData): PaymentSnapshot => ({
   fromUser: data.fromUser || '',
   toUser: data.toUser || '',
@@ -67,6 +69,7 @@ const paymentSnapshot = (data: DocumentData): PaymentSnapshot => ({
 });
 
 /** Save the mutation and its history together, reading the latest transaction on retries. */
+// Atomically changes an expense/payment and writes its activity event; downstream Timeline reads the event.
 export const changeTransactionWithActivity = async (
   db: Firestore,
   tripId: string,
@@ -107,6 +110,7 @@ export const changeTransactionWithActivity = async (
 };
 
 /** Rename a trip and preserve the exact before/after names in Timeline atomically. */
+// Renames a trip and records before/after values so Timeline can explain the change.
 export const changeTripNameWithActivity = async (
   db: Firestore,
   tripId: string,

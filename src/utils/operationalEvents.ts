@@ -34,6 +34,7 @@ const reportCallable = httpsCallable(functions, 'reportClientOperationalEvent');
 const listCallable = httpsCallable(functions, 'getOperationalEvents');
 const updateCallable = httpsCallable(functions, 'updateOperationalEventStatus');
 
+// Removes unsupported/oversized metadata before an operational event is persisted.
 const cleanMetadata = (metadata: Record<string, unknown>) => Object.fromEntries(
   Object.entries(metadata).slice(0, 12).map(([key, value]) => [
     key.slice(0, 40),
@@ -41,6 +42,7 @@ const cleanMetadata = (metadata: Record<string, unknown>) => Object.fromEntries(
   ])
 );
 
+// Normalizes unknown thrown values into stable logging fields without mutating the error.
 export const getErrorDetails = (error: unknown) => {
   if (error instanceof Error) {
     return { message: error.message || error.name, stack: error.stack?.slice(0, 1200) || '' };
@@ -48,6 +50,7 @@ export const getErrorDetails = (error: unknown) => {
   return { message: String(error || 'Unknown error'), stack: '' };
 };
 
+// Records a sanitized operational event; the write feeds admin diagnostics and does not alter product records.
 export const reportOperationalEvent = (
   eventType: string,
   message: string,
@@ -72,12 +75,13 @@ export const reportOperationalEvent = (
   });
 };
 
+// Loads filtered operational events for admin monitoring; caller state controls display/loading.
 export const getOperationalEvents = async (filters: OperationalEventFilters = {}) => {
   const response = await listCallable(filters);
   return response.data as { events: OperationalEvent[]; openCount: number; totalCount: number };
 };
 
+// Updates an event's admin status; downstream panels reflect the new operational workflow state.
 export const updateOperationalEventStatus = async (eventId: string, status: OperationalStatus) => {
   await updateCallable({ eventId, status });
 };
-

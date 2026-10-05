@@ -1,5 +1,9 @@
 # Testing and QA
 
+## Current implementation update — October 5, 2026
+
+Include rapid double-click finance checks, CSV/PDF export checks, phone validation, sanitized rich text, and route metadata. Local checks do not replace deployed Firebase or browser/device validation.
+
 ## Automated Checks
 
 Run before release:

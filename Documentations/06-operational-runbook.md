@@ -1,5 +1,9 @@
 # Operational Runbook
 
+## Current implementation update — October 5, 2026
+
+Include finance duplicate-submit protection and utility-library changes in release review. Run TypeScript, tests, build, and `git diff --check`; then separately verify deployed behavior.
+
 ## Routine Checks
 
 Run these before a normal release:

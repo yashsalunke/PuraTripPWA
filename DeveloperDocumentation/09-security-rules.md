@@ -1,5 +1,9 @@
 # Security rules and privacy
 
+## Current implementation update — October 5, 2026
+
+Client sanitization and duplicate-submit protection are defense-in-depth only; deployed Firestore and Storage rules remain authoritative.
+
 ## Required review
 
 Review `firestore.rules`, `storage.rules`, callable authorization, Hosting headers, and secret configuration together. Client-side route protection is UX; it is not authorization.

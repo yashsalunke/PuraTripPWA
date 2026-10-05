@@ -1,5 +1,9 @@
 # Implementation methods
 
+## Current implementation update — October 5, 2026
+
+Acquire the finance ref-backed submission lock before validation and release it on every invalid or completed path. Keep PDF export async, preserve the sanitizer allow-list, and treat preview identity as read-only.
+
 ## New frontend feature
 
 1. Identify the route, owning page, existing context, data source, and mobile behavior.

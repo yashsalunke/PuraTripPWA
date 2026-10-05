@@ -4,6 +4,10 @@
 
 Users can sign in with Google. Returning users who have linked and verified a mobile number can also sign in with phone OTP. Protected pages redirect unauthenticated users to `/login`.
 
+## Current implementation update — October 5, 2026
+
+Finance create/edit actions reject rapid duplicate submissions. Finance PDF export is asynchronous and uses `pdf-lib`; CSV export is unchanged. Home balance labels use `You pay` and `You get`.
+
 The root route `/` is public. Signed-out visitors see app information and login actions. Trip data and other user-specific features remain hidden until sign-in.
 
 Profile setup supports name, profile photo, and verified mobile number. A verified number lets other users add that account to a trip by phone number.

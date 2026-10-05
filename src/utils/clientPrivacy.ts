@@ -2,6 +2,7 @@
 import { clearIndexedDbPersistence } from 'firebase/firestore';
 import { auth, db } from '../firebase/config';
 
+// Removes consent-scoped client caches while preserving Firebase Auth persistence; this affects future local reads.
 export const clearClientPrivacyData = async () => {
   try { localStorage.clear(); sessionStorage.clear(); } catch { /* storage may be unavailable */ }
   try { await clearIndexedDbPersistence(db); } catch { /* active listeners can defer this until the next load */ }
@@ -16,6 +17,7 @@ export const clearClientPrivacyData = async () => {
   }
 };
 
+// Signs out, then clears permitted client data; downstream routes return to the public login state.
 export const signOutAndClearClientData = async () => {
   await auth.signOut();
   await clearClientPrivacyData();

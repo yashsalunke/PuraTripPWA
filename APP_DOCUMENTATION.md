@@ -4,6 +4,14 @@
 
 PuraTrip is a collaborative trip management PWA. It gives every trip a shared workspace for members, expenses, payments, media, documents, live locations, chat, planner content, and notifications.
 
+## Current implementation notes — October 5, 2026
+
+- Finance writes use a ref-backed lock to reject rapid duplicate submissions.
+- Finance PDF reports are generated asynchronously with `pdf-lib`; CSV export remains supported.
+- HTML sanitization uses `DOMPurify`, phone normalization uses `libphonenumber-js`, and route metadata uses `react-helmet-async`.
+- Admin preview remains read-only and preserves `?viewAs=<email>`.
+- Local checks do not prove deployed Firebase, PWA lifecycle, push, consent, or browser/device behavior.
+
 Primary users:
 
 - Trip organizers

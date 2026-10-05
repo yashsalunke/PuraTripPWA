@@ -1,5 +1,9 @@
 # Developer onboarding
 
+## Current implementation update — October 5, 2026
+
+Review the current release notes and testing checklist for finance duplicate-submit protection and maintained utility libraries before making changes.
+
 ## Prerequisites
 
 - Node.js compatible with the repository lockfile and Firebase Functions Node 22.

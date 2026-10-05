@@ -1,5 +1,11 @@
 # Troubleshooting and known risks
 
+## Current implementation update — October 5, 2026
+
+- PDF export is asynchronous; callers must await `buildFinancePdf`.
+- Sanitization, phone parsing, and metadata depend on their libraries being bundled.
+- The client lock reduces rapid-click duplicates but does not replace backend authorization.
+
 ## Common issues
 
 - Auth popup/CSP problems: inspect deployed Hosting headers and authorized domains, not only local config.

@@ -6,6 +6,8 @@ Use this folder as the project handover and demonstration pack.
 
 For developer onboarding, coding standards, implementation methods, and infrastructure handoff, start with [DeveloperDocumentation](../DeveloperDocumentation/README.md).
 
+The October 5, 2026 update added finance duplicate-submit protection, maintained libraries for PDF export, sanitization, phone validation, and route metadata, plus clearer Home balance language. See [release notes](../RELEASE_NOTES.md) and [testing and QA](./09-testing-and-qa.md).
+
 ## Documents
 
 - [Project Overview](./01-project-overview.md): product purpose, users, core value, and feature map.

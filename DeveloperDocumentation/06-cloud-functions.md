@@ -1,5 +1,9 @@
 # Cloud Functions
 
+## Current implementation update — October 5, 2026
+
+No Cloud Function contract changed in the current finance duplicate-submit or client utility updates. Verify Functions separately after deployment.
+
 ## Function groups
 
 - Operational events and health: `reportClientOperationalEvent`, `getOperationalEvents`, `updateOperationalEventStatus`, `monitorProductionHealth`.

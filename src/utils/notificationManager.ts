@@ -58,6 +58,7 @@ export type NotificationType =
   | 'itinerary_reminder'
   | 'payment_reminder';
 
+// Maps notification types to user preference keys; it controls filtering without changing notifications.
 const preferenceForType = (type: NotificationType): 'chat' | 'expenses' | 'payments' | 'media' | 'planner' | null => {
   if (type.startsWith('chat_')) return 'chat';
   if (type.startsWith('expense_')) return 'expenses';
@@ -70,6 +71,7 @@ const preferenceForType = (type: NotificationType): 'chat' | 'expenses' | 'payme
 /**
  * Create a new notification in Firestore
  */
+// Persists one notification and triggers downstream unread/push consumers.
 export async function createNotification(
   userEmail: string,
   tripId: string,
@@ -108,6 +110,7 @@ export async function createNotification(
 /**
  * Get unread notifications for a user (globally or filtered by trip)
  */
+// Loads unread notifications for the selected user/trip; it changes no notification state.
 export async function getUnreadNotifications(
   userEmail: string,
   tripIdFilter?: string
@@ -134,6 +137,7 @@ export async function getUnreadNotifications(
 /**
  * Get all notifications for a user (globally or filtered by trip)
  */
+// Loads paginated notification history; pagination state remains with the caller.
 export async function getAllNotifications(
   userEmail: string,
   tripIdFilter?: string,
@@ -166,6 +170,7 @@ export async function getAllNotifications(
 /**
  * Mark a single notification as read
  */
+// Marks one notification read, reducing future unread counts and badges.
 export async function markNotificationAsRead(notificationId: string): Promise<void> {
   const notifRef = doc(db, 'notifications', notificationId);
   await updateDoc(notifRef, { read: true });
@@ -174,6 +179,7 @@ export async function markNotificationAsRead(notificationId: string): Promise<vo
 /**
  * Mark all notifications as read (for a user globally or in a trip)
  */
+// Marks matching notifications read in a batch, updating future center counts.
 export async function markAllNotificationsAsRead(userEmail: string, tripIdFilter?: string): Promise<void> {
   const constraints: QueryConstraint[] = [where('userEmail', '==', userEmail), where('read', '==', false)];
   if (tripIdFilter) {
@@ -196,6 +202,7 @@ export async function markAllNotificationsAsRead(userEmail: string, tripIdFilter
 /**
  * Delete a notification
  */
+// Deletes one notification and removes it from subsequent history reads.
 export async function deleteNotification(notificationId: string): Promise<void> {
   const notifRef = doc(db, 'notifications', notificationId);
   await deleteDoc(notifRef);
@@ -204,6 +211,7 @@ export async function deleteNotification(notificationId: string): Promise<void> 
 /**
  * Delete all notifications for a user (globally or in a trip)
  */
+// Deletes matching notifications in a batch; it affects only notification history.
 export async function deleteAllNotifications(userEmail: string, tripIdFilter?: string): Promise<void> {
   const constraints: QueryConstraint[] = [where('userEmail', '==', userEmail)];
 

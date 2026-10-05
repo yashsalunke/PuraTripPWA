@@ -1,5 +1,14 @@
 # PuraTrip Release Notes
 
+## Latest improvements - October 5, 2026
+
+### Safer and Clearer Trip Workflows
+
+- Finance actions now prevent accidental duplicate submissions from rapid clicks.
+- Finance reports continue to support CSV and use a maintained PDF library.
+- Phone numbers, HTML content, and page metadata use maintained libraries.
+- Home balance wording now clearly says `You pay` and `You get`.
+
 ## Latest improvements - October 4, 2026
 
 ### Clearer Finance Summaries

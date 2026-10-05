@@ -1,5 +1,9 @@
 # Maintenance Notes
 
+## Current implementation update — October 5, 2026
+
+Maintain the library-backed boundaries in `sanitizeHtml.ts`, `financeExport.ts`, `profile.ts`, and `App.tsx`/`main.tsx`. Keep the finance duplicate-submit lock around async create/edit writes.
+
 ## Project Conventions
 
 - Use `npm.cmd run build` after frontend changes.

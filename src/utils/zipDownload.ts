@@ -19,13 +19,20 @@ export type DownloadHistoryEntry = { id: string; startedAt: number; finishedAt?:
 const HISTORY_KEY = 'puratrip-download-history';
 const PENDING_QUEUE_KEY = 'puratrip-pending-downloads';
 const activeDownloadKeys = new Set<string>();
+// Reads local download history; this state is optional and never changes Firestore.
 export const getDownloadHistory = (): DownloadHistoryEntry[] => { try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); } catch { return []; } };
+// Adds one local history entry, affecting only the user's browser history list.
 export const recordDownloadHistory = (entry: DownloadHistoryEntry) => { try { localStorage.setItem(HISTORY_KEY, JSON.stringify([entry, ...getDownloadHistory()].slice(0, 50))); } catch { /* storage optional */ } };
+// Clears local download history without deleting downloaded source files.
 export const clearDownloadHistory = () => { try { localStorage.removeItem(HISTORY_KEY); } catch { /* storage optional */ } };
 export type PendingDownload = { id: string; createdAt: number; zipName: string; entries: FileEntry[] };
+// Reads queued downloads used to resume interrupted browser work.
 export const getPendingDownloads = (): PendingDownload[] => { try { return JSON.parse(localStorage.getItem(PENDING_QUEUE_KEY) || '[]'); } catch { return []; } };
+// Persists the bounded pending queue; changes only local resume state.
 const savePendingDownloads = (items: PendingDownload[]) => { try { localStorage.setItem(PENDING_QUEUE_KEY, JSON.stringify(items.slice(-10))); } catch { /* storage optional */ } };
+// Removes one pending item after completion/cancellation.
 export const removePendingDownload = (id: string) => savePendingDownloads(getPendingDownloads().filter((item) => item.id !== id));
+// Requests service-worker background sync when supported; it affects retry scheduling only.
 export const registerDownloadBackgroundSync = async () => {
   try {
     const registration = await navigator.serviceWorker?.ready;
@@ -33,10 +40,12 @@ export const registerDownloadBackgroundSync = async () => {
   } catch { /* Background Sync is optional and not available on every mobile browser. */ }
 };
 
+// Requests a screen wake lock during long downloads; it changes device power state only.
 export const requestDownloadWakeLock = async () => {
   try { return await (navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen'); } catch { return undefined; }
 };
 
+// Runs download jobs with bounded concurrency and reports active/total state to the UI.
 export async function queueDownloads<T>(jobs: Array<() => Promise<T>>, onChange?: (active: number, total: number) => void) {
   const results: T[] = []; for (let i = 0; i < jobs.length; i++) { onChange?.(i, jobs.length); results.push(await jobs[i]()); } onChange?.(jobs.length, jobs.length); return results;
 }
@@ -51,6 +60,7 @@ export interface DownloadControls {
 }
 
 let lastNotifiedPercent = -1;
+// Forwards normalized progress to the caller; it changes no persistent state.
 export function emitDownloadProgress(progress: DownloadProgress, onProgress?: (progress: DownloadProgress) => void) {
   onProgress?.(progress);
   if (progress.stage === 'cancelled') return;
@@ -63,6 +73,7 @@ export function emitDownloadProgress(progress: DownloadProgress, onProgress?: (p
   ) as Promise<void>);
 }
 
+// Creates cancellation/pause controls shared by download workers and UI buttons.
 export const createDownloadControls = (): DownloadControls => {
   let paused = false;
   let resolveWaiters: Array<() => void> = [];
@@ -85,6 +96,7 @@ export const createDownloadControls = (): DownloadControls => {
   };
 };
 
+// Detects whether the browser can share file objects; this selects native share vs ZIP fallback.
 const canShareFiles = () => {
   if (typeof navigator === 'undefined' || typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return false;
   try {
@@ -94,6 +106,7 @@ const canShareFiles = () => {
   }
 };
 
+// Makes duplicate filenames unique so downloaded files do not overwrite each other.
 function uniquifyFilenames(entries: FileEntry[]) {
   const seen = new Map<string, number>();
 
@@ -117,6 +130,7 @@ function uniquifyFilenames(entries: FileEntry[]) {
 }
 
 // Simple limited concurrency fetch helper with retries and basic HTML/error detection
+// Fetches selected files with bounded parallelism and progress/cancellation propagation.
 async function fetchWithConcurrency(entries: FileEntry[], concurrency = 4, onProgress?: (progress: DownloadProgress) => void, controls?: DownloadControls) {
   const results: Array<{ entry: FileEntry; data?: ArrayBuffer; error?: { message: string; status?: number; url?: string; isHtml?: boolean } }> = [];
   let index = 0;
@@ -280,6 +294,7 @@ async function fetchWithConcurrency(entries: FileEntry[], concurrency = 4, onPro
   return results;
 }
 
+// Fetches files, creates a ZIP, and triggers a browser download; local progress state is reported to the caller.
 export async function downloadAsZip(entries: FileEntry[], zipName = 'media.zip', onProgress?: (progress: DownloadProgress) => void, controls?: DownloadControls): Promise<DownloadResult | undefined> {
   if (!entries || entries.length === 0) return undefined;
   const downloadKey = entries.map((entry) => entry.url).sort().join('|');
@@ -360,6 +375,7 @@ export async function downloadAsZip(entries: FileEntry[], zipName = 'media.zip',
   return { failedEntries, downloadedBytes: fetched.reduce((sum, item) => sum + (item.data?.byteLength || 0), 0) };
 }
 
+// Fetches files and invokes native sharing when available, otherwise returns a result for fallback handling.
 export async function shareAsFiles(entries: FileEntry[], title: string, onProgress?: (progress: DownloadProgress) => void, controls?: DownloadControls) {
   if (!entries.length || !canShareFiles()) return false;
   const fetched = await fetchWithConcurrency(entries, 4, onProgress, controls);

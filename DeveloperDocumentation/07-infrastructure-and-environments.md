@@ -1,5 +1,9 @@
 # Infrastructure and environments
 
+## Current implementation update — October 5, 2026
+
+Local library migrations and client safeguards still require Hosting, Functions, PWA, push, and device verification in the target environment.
+
 ## Firebase targets
 
 - Project: `pura-trip-firebase`.

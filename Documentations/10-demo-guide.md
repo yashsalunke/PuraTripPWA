@@ -1,5 +1,9 @@
 # Demo Guide
 
+## Current implementation update — October 5, 2026
+
+During the finance demo, verify rapid repeated clicks create one submission and show both CSV and PDF export. Home uses `You pay` and `You get` wording.
+
 ## Short Pitch
 
 PuraTrip is a shared trip workspace. A group can create a trip, invite members, track expenses and settlements, upload media/documents, share live locations, chat, and receive notifications from one installable web app.

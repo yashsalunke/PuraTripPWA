@@ -21,6 +21,7 @@ interface Trip {
   users: string[];
 }
 
+// Calculates each member's net balance from complete expenses/payments; consumers use it for badges and settlement views.
 export const calculateBalances = (expenses: Expense[], payments: Payment[], trip: Trip): Record<string, number> => {
   const balances: Record<string, number> = {};
 
@@ -61,6 +62,7 @@ export const calculateBalances = (expenses: Expense[], payments: Payment[], trip
 };
 
 /** Build display-ready whole-rupee shares while keeping equal/percentage totals exact. */
+// Allocates one expense across participants; it is pure and drives personal shares and exports.
 export const calculateExpenseShares = (expense: Expense, trip: Trip): Array<{ email: string; amount: number; percentage?: number }> => {
   const participants = (expense.splitWith?.length ? expense.splitWith : trip.users)
     .filter((email, index, users) => email && users.indexOf(email) === index);
@@ -98,6 +100,7 @@ export const calculateExpenseShares = (expense: Expense, trip: Trip): Array<{ em
   }));
 };
 
+// Converts balances into payment suggestions; the result drives finance actions without writing data.
 export const calculateSettlementSuggestions = (expenses: Expense[], payments: Payment[], trip: Trip): Array<{ from: string; to: string; amount: number }> => {
   const exactBalances = calculateBalances(expenses, payments, trip);
   const balances = Object.fromEntries(Object.entries(exactBalances).map(([email, balance]) => [email, Math.round(balance)]));

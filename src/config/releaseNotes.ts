@@ -1,3 +1,4 @@
+// Defines the What's New payload; changing the id causes clients to show the release dialog once.
 export const CURRENT_RELEASE = {
   id: '2026-10-04-finance-settlement-improvements',
   title: "What's New",

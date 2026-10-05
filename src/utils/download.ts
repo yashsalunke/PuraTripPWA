@@ -2,6 +2,7 @@
 // boundary exposed directly to the browser.
 import { auth, functionsBaseUrl, storage } from '../firebase/config';
 
+// Downloads a Storage URL directly or through the authenticated proxy; it changes only local/browser download state.
 export async function downloadUrl(url: string, filename: string) {
   // Robust download helper:
   // 1) Try to fetch the URL and ensure it returns a binary (not HTML).
@@ -10,6 +11,7 @@ export async function downloadUrl(url: string, filename: string) {
   //    try to resolve a signed download URL via the Storage SDK and retry.
   // 4) If all else fails, open the URL in a new tab as a last resort.
 
+  // Fetches bytes with the selected URL and saves them as the requested filename.
   async function tryFetchAndDownload(fetchUrl: string) {
     const res = await fetch(fetchUrl, { cache: 'no-store' });
     if (!res.ok) throw new Error(`Network response was not ok (${res.status})`);
@@ -55,6 +57,7 @@ export async function downloadUrl(url: string, filename: string) {
     }
   }
 
+  // Parses Firebase Storage URLs so protected files can use the Cloud Function proxy.
   function getStorageInfo(storageUrl: string): { bucket: string; objectPath: string } | null {
     const storageMatch = storageUrl.match(/https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/([^/]+)\/o\/(.+)$/);
     if (!storageMatch) return null;
@@ -65,11 +68,13 @@ export async function downloadUrl(url: string, filename: string) {
     };
   }
 
+  // Extracts a trip id from a Storage path for proxy authorization context.
   function getTripIdFromObjectPath(objectPath: string): string | null {
     const match = objectPath.match(/^trips\/([^/]+)\//);
     return match ? match[1] : null;
   }
 
+  // Reads the current Firebase ID token for authenticated proxy requests.
   async function getAuthHeaders(): Promise<Record<string, string>> {
     try {
       const user = auth.currentUser;
@@ -84,6 +89,7 @@ export async function downloadUrl(url: string, filename: string) {
     return {};
   }
 
+  // Fetches protected Storage bytes through the backend and preserves response filename handling.
   async function fetchProxyDownload(bucket: string, objectPath: string) {
     const params = new URLSearchParams({
       path: objectPath,

@@ -2,6 +2,10 @@
 
 Use `PuraTripPWA` as the single working checkout.
 
+## Current release notes
+
+The October 5, 2026 implementation includes finance duplicate-submit protection, maintained utility libraries, and clearer Home balance wording. Run local checks before deployment, but verify Hosting, Functions, PWA updates, push, consent, and browser/device behavior separately.
+
 ## Commands
 
 - Local dev: `npm run dev`

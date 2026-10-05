@@ -1,5 +1,9 @@
 # Security and Privacy
 
+## Current implementation update — October 5, 2026
+
+User HTML continues to use a narrow allow-list through `DOMPurify`. Phone normalization uses `libphonenumber-js`; unverified numbers remain ineligible for lookup. Admin preview remains read-only.
+
 ## Authentication
 
 The app uses Firebase Authentication.

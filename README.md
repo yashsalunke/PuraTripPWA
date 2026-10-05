@@ -198,6 +198,14 @@ Key root docs:
 ## Verification Notes
 
 `npm.cmd run test` runs the local regression tests. `npm.cmd run build` verifies TypeScript and frontend bundle health. Neither proves deployed Cloud Functions, SMTP email delivery, Firestore rules, FCM delivery, Maps key configuration, or live AdSense fill.
+
+## Recent implementation notes
+
+- Finance writes guard against rapid duplicate submissions.
+- Finance PDF export uses `pdf-lib`; CSV export remains available.
+- Sanitization, phone validation, and route metadata use maintained libraries.
+- Home balance wording uses `You pay` and `You get`.
+- Local checks do not prove deployed Firebase, PWA, push, consent, or device behavior.
 # Developer handoff
 
 Engineering onboarding, coding standards, implementation methods, Firebase architecture, infrastructure, testing, security, and troubleshooting are maintained in [DeveloperDocumentation](./DeveloperDocumentation/README.md). Product and operations documentation remains in [Documentations](./Documentations/README.md).

@@ -8,6 +8,7 @@ type AnalyticsMetadata = Record<string, string | number | boolean | null | undef
 const logCallable = httpsCallable(functions, 'logAnalyticsEvent');
 const adminAnalyticsCallable = httpsCallable(functions, 'getAdminAnalytics');
 
+// Records a privacy-filtered browser event; analytics state is external and does not alter product data.
 export const logAnalyticsEvent = (eventName: string, _route = window.location.pathname, _metadata: AnalyticsMetadata = {}) => {
   void logCallable({ eventName }).catch(() => {
     if (import.meta.env.DEV) console.warn('Manual analytics event failed', { eventName });
@@ -15,12 +16,14 @@ export const logAnalyticsEvent = (eventName: string, _route = window.location.pa
 };
 
 // Keep native GA4 and the existing manual Firestore analytics in parallel.
+// Sends a native analytics event when the Firebase analytics client is available.
 export const logNativeAnalyticsEvent = (eventName: string, parameters: AnalyticsMetadata = {}) => {
   void logFirebaseAnalyticsEvent(eventName, parameters).catch((error) => {
     if (import.meta.env.DEV) console.warn('Firebase Analytics event failed', { eventName, error });
   });
 };
 
+// Loads aggregate admin analytics for the requested window; callers own loading/error UI state.
 export const getAdminAnalytics = async (days = 30) => {
   const response = await adminAnalyticsCallable({ days });
   return response.data as {

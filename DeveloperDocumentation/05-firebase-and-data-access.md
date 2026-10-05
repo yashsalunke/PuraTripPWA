@@ -1,5 +1,9 @@
 # Firebase and data access
 
+## Current implementation update — October 5, 2026
+
+The current utility migrations do not replace Firebase authorization, Firestore rules, or read/write boundaries. Admin preview remains read-only.
+
 ## Services
 
 - Firebase Auth: Google/email identity and session persistence.

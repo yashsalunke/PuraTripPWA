@@ -1,5 +1,9 @@
 # Coding standards
 
+## Current implementation update — October 5, 2026
+
+Preserve the existing sanitizer allow-list, await async PDF generation, and keep finance submission locks balanced on every exit path.
+
 ## TypeScript and React
 
 - Keep strict types; avoid `any` unless the boundary is documented.

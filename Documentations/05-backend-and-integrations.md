@@ -1,5 +1,9 @@
 # Backend and Integrations
 
+## Current implementation update — October 5, 2026
+
+The utility migrations do not change Firestore schemas or Cloud Function contracts. Live Functions, rules, push, and Hosting behavior still require deployment verification.
+
 ## Firebase Services
 
 | Service | Usage |

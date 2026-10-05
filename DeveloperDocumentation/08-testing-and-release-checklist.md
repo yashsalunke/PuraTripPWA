@@ -1,5 +1,12 @@
 # Testing and release checklist
 
+## Current implementation update — October 5, 2026
+
+- Test rapid finance double-clicks and invalid-form retry behavior.
+- Test CSV export and async PDF export.
+- Test phone normalization, sanitized HTML, and route metadata.
+- Record live Firebase, PWA, push, consent, and device checks separately.
+
 ## Before merge
 
 - `npm.cmd run lint`

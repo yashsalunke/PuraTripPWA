@@ -1,7 +1,9 @@
 import type { TransactionActivity } from './transactionActivity';
 
+// Formats transaction amounts for activity labels without changing stored values.
 const formatAmount = (amount: number) => `₹${Math.round(amount).toLocaleString('en-IN')}`;
 
+// Converts an activity record into readable change lines; it affects Timeline presentation only.
 export const describeTransactionActivity = (
   activity: TransactionActivity,
   getUserName: (email: string) => string,

@@ -1,6 +1,8 @@
 # PuraTrip Engineering Handoff
 
 This folder is the primary onboarding pack for developers working on PuraTrip.
+
+Recent work added finance duplicate-submit protection, maintained utility libraries, and clearer Home balance wording. Use the testing checklist and release notes when validating or deploying these changes.
 Read in this order:
 
 1. [Developer onboarding](./01-developer-onboarding.md)

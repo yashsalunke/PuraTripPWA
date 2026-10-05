@@ -1,5 +1,9 @@
 # Troubleshooting
 
+## Current implementation update — October 5, 2026
+
+Finance PDF export is asynchronous and should be awaited. If local checks pass but live behavior fails, verify deployment and browser/device state separately.
+
 ## Build Fails
 
 Run:

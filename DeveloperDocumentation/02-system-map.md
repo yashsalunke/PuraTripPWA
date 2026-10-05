@@ -1,5 +1,9 @@
 # System map
 
+## Current implementation update — October 5, 2026
+
+Utility boundaries include `DOMPurify`, `pdf-lib`, `libphonenumber-js`, and `react-helmet-async`; finance writes also have a client duplicate-submit lock.
+
 ## Runtime flow
 
 `src/main.tsx` -> `src/App.tsx` -> route/page -> feature components -> contexts/services -> Firebase SDK -> Firestore, Storage, Auth, Functions, Analytics, or Messaging.

@@ -24,6 +24,7 @@ export interface AppUserProfile {
   [key: string]: unknown;
 }
 
+// Converts a local/international phone value to E.164; this affects profile writes and participant lookup keys.
 export const normalizePhoneNumber = (value: string): string => {
   const trimmed = value.trim();
   if (!trimmed) return '';
@@ -31,11 +32,13 @@ export const normalizePhoneNumber = (value: string): string => {
   return parsed?.isValid() ? parsed.number : '';
 };
 
+// Validates phone structure without changing state; callers use the result to allow or reject profile actions.
 export const looksLikePhoneNumber = (value: string): boolean => {
   const trimmed = value.trim();
   return Boolean(trimmed) && isPossiblePhoneNumber(trimmed, 'IN');
 };
 
+// Queries the normalized phone index; the result controls whether a contact can be resolved.
 export const findUserByPhoneNumber = async (phoneNumber: string): Promise<AppUserProfile | null> => {
   const normalized = normalizePhoneNumber(phoneNumber);
   if (!normalized) return null;
@@ -54,6 +57,7 @@ export const findUserByPhoneNumber = async (phoneNumber: string): Promise<AppUse
   return { uid: match.id, ...(match.data() as AppUserProfile) };
 };
 
+// Loads or creates the signed-in user's profile; creation changes Firestore and enables downstream profile-dependent UI.
 export const ensureUserProfileDocument = async (user: User): Promise<AppUserProfile> => {
   const userRef = doc(db, 'users', user.uid);
   const userSnap = await getDoc(userRef);
