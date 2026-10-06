@@ -25,8 +25,8 @@ jobs:
     outputs:
       artifact: ${{ steps.meta.outputs.artifact }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -36,7 +36,7 @@ jobs:
       - run: npm run build
       - id: meta
         run: echo "artifact=dist-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: dist-${{ github.sha }}
           path: dist
@@ -48,12 +48,12 @@ jobs:
     runs-on: ubuntu-latest
     environment: development
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
         with:
           name: dist-${{ github.sha }}
           path: dist
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: npm ci --ignore-scripts
@@ -64,7 +64,7 @@ jobs:
       - name: Smoke test development
         run: node scripts/deployment-smoke-test.mjs "$DEPLOYMENT_URL"
         env:
-          DEPLOYMENT_URL: ${{ vars.DEV_BASE_URL }}
+          DEPLOYMENT_URL: ${{ vars.DEV_BASE_URL || 'https://puratripdev.web.app' }}
 
   prod:
     name: Deploy production
@@ -73,12 +73,12 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
         with:
           name: dist-${{ github.sha }}
           path: dist
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: npm ci --ignore-scripts
@@ -89,4 +89,4 @@ jobs:
       - name: Smoke test production
         run: node scripts/deployment-smoke-test.mjs "$DEPLOYMENT_URL"
         env:
-          DEPLOYMENT_URL: ${{ vars.PROD_BASE_URL }}
+          DEPLOYMENT_URL: ${{ vars.PROD_BASE_URL || 'https://puratrip.web.app' }}
