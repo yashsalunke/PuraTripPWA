@@ -3,6 +3,11 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function self(uid) { return signedIn() && request.auth.uid == uid; }
+    function tripMember(tripId) {
+      return signedIn()
+        && request.auth.token.email != null
+        && get(/databases/$(database)/documents/trips/$(tripId)).data.users.hasAny([request.auth.token.email]);
+    }
     match /users/{uid} {
       // Trip members need profile names for shared trip UI. Writes remain owner-only.
       allow read: if signedIn();
@@ -16,13 +21,12 @@ service cloud.firestore {
       allow read, write: if signedIn();
     }
     match /trips/{tripId} {
-      // Keep existing trip screens working while legacy trip member emails are normalized.
-      allow read: if signedIn();
+      allow read: if tripMember(tripId);
       allow create: if signedIn();
-      allow update, delete: if signedIn();
+      allow update, delete: if tripMember(tripId);
     }
     match /trips/{tripId}/{document=**} {
-      allow read, write: if signedIn();
+      allow read, write: if tripMember(tripId);
     }
     match /notifications/{notificationId} {
       allow read, write: if signedIn();
