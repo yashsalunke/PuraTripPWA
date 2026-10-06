@@ -2,7 +2,7 @@ Recommended order
 *2. Add Firebase Emulator authorization tests.
 *3. Add CI for typecheck, lint, tests, build, dependency audit, and rules tests.
 *4. Add E2E tests for login, invites, trips, finance, uploads, permissions, and account deletion.
-5. Separate dev, staging, and production deployment promotion.
+5. Separate development and production deployment promotion.
 6. Add deployment smoke tests and rollback documentation.
 7. Fix all lint failures.
 8. Split the largest orchestrator files.

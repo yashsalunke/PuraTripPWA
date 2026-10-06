@@ -9,9 +9,6 @@
         "dev": [
           "puratripdev"
         ],
-        "staging": [
-          "puratripstaging"
-        ],
         "prod": [
           "puratrip"
         ]

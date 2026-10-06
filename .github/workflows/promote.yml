@@ -9,7 +9,6 @@ on:
         type: choice
         options:
           - dev
-          - staging
           - prod
 
 permissions:
@@ -45,7 +44,7 @@ jobs:
   dev:
     name: Deploy development
     needs: build
-    if: inputs.target == 'dev' || inputs.target == 'staging' || inputs.target == 'prod'
+    if: inputs.target == 'dev' || inputs.target == 'prod'
     runs-on: ubuntu-latest
     environment: development
     steps:
@@ -67,34 +66,9 @@ jobs:
         env:
           DEPLOYMENT_URL: ${{ vars.DEV_BASE_URL }}
 
-  staging:
-    name: Deploy staging
-    needs: dev
-    if: inputs.target == 'staging' || inputs.target == 'prod'
-    runs-on: ubuntu-latest
-    environment: staging
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: dist-${{ github.sha }}
-          path: dist
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm ci --ignore-scripts
-      - run: npx firebase deploy --project "$FIREBASE_PROJECT_ID" --token "$FIREBASE_TOKEN" --only hosting:staging
-        env:
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-      - name: Smoke test staging
-        run: node scripts/deployment-smoke-test.mjs "$DEPLOYMENT_URL"
-        env:
-          DEPLOYMENT_URL: ${{ vars.STAGING_BASE_URL }}
-
   prod:
     name: Deploy production
-    needs: staging
+    needs: dev
     if: inputs.target == 'prod'
     runs-on: ubuntu-latest
     environment: production
