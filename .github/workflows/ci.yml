@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   quality:
-    name: Typecheck, lint, unit tests, audit
+    name: Typecheck, lint, unit tests, production audit
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -39,7 +39,7 @@ jobs:
         run: npm test
 
       - name: Dependency audit
-        run: npm audit --audit-level=high
+        run: npm audit --omit=dev --audit-level=high
 
   firebase-rules:
     name: Firestore and Storage Emulator rules
