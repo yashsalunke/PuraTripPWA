@@ -4,10 +4,8 @@ import {
   assertFails,
   assertSucceeds,
   initializeTestEnvironment,
-  withSecurityRulesDisabled,
 } from '@firebase/rules-unit-testing';
-import { doc, setDoc } from 'firebase/firestore';
-import { ref, uploadString } from 'firebase/storage';
+import { getDownloadURL, ref, uploadString } from 'firebase/storage';
 
 const projectId = process.env.GCLOUD_PROJECT || 'pura-trip-emulator';
 let testEnv;
@@ -19,12 +17,15 @@ before(async () => {
     storage: { rules: await import('node:fs/promises').then(({ readFile }) => readFile('storage.rules', 'utf8')) },
   });
 
-  await withSecurityRulesDisabled(testEnv, async (context) => {
-    await setDoc(doc(context.firestore(), 'trips/trip-1'), {
-      name: 'Test trip',
-      users: ['member@example.com'],
-    });
+  const seedResponse = await fetch(`http://127.0.0.1:8080/v1/projects/${projectId}/databases/(default)/documents/trips/trip-1`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer owner' },
+    body: JSON.stringify({ fields: {
+      name: { stringValue: 'Test trip' },
+      users: { arrayValue: { values: [{ stringValue: 'member@example.com' }] } },
+    } }),
   });
+  if (!seedResponse.ok) throw new Error(`Could not seed Firestore emulator: ${seedResponse.status} ${await seedResponse.text()}`);
 });
 
 after(async () => {
@@ -61,7 +62,7 @@ test('Storage denies a non-member from reading or uploading trip media', async (
   const storage = testEnv.authenticatedContext('other-uid', { email: 'other@example.com' }).storage();
   const file = ref(storage, 'trips/trip-1/media/photo.txt');
   await assertFails(uploadString(file, 'test content'));
-  await assertFails(file.getDownloadURL());
+  await assertFails(getDownloadURL(file));
 });
 
 test('Storage allows a user to access only their own profile files', async () => {

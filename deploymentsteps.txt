@@ -1,0 +1,71 @@
+Recommended flow:
+
+1. Develop locally
+
+```powershell
+npm.cmd run dev
+```
+
+2. Validate locally
+
+```powershell
+npm.cmd run typecheck
+npm.cmd run lint
+npm.cmd test
+npm.cmd run test:rules
+git diff --check
+```
+
+3. Deploy to development
+
+```powershell
+npm.cmd run deploy:dev
+```
+
+Then test manually and run:
+
+```powershell
+$env:SMOKE_BASE_URL='https://puratripdev.web.app'
+npm.cmd run smoke:deployment
+```
+
+4. Promote to staging
+
+Use GitHub Actions:
+
+```text
+Actions → Promote release → target: staging
+```
+
+This builds one artifact, deploys development, then staging, and runs smoke tests.
+
+5. Validate staging
+
+- Login
+- Invite/join
+- Trip access
+- Finance
+- Uploads
+- Permissions
+- PWA refresh
+- Notifications
+
+6. Promote to production
+
+Use GitHub Actions:
+
+```text
+Actions → Promote release → target: prod
+```
+
+Production should require protected-environment approval.
+
+7. Roll back if needed
+
+```powershell
+firebase.cmd hosting:rollback --project pura-trip-firebase --site puratrip
+```
+
+Then rerun the smoke test.
+
+Avoid using `deploy:prod` directly for normal releases. Use the promotion workflow so the exact same artifact moves through dev → staging → production.
