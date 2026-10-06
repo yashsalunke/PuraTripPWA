@@ -14,7 +14,7 @@ dist-ssr
 .env.*
 !.env.example
 *.local
-src/firebase
+# Firebase client configuration is source code; runtime values come from VITE_* environment variables.
 functions/.env
 functions/.env.*
 functions/.secret.local
