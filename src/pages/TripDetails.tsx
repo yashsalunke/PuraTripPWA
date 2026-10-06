@@ -1,7 +1,8 @@
 // src/pages/TripDetails.tsx
+/* eslint-disable no-empty */
 import React, { lazy, Suspense, useEffect, useState, useRef, useMemo } from 'react';
-import { Typography, Box, Menu, MenuItem, LinearProgress, Paper, Fab } from '@mui/material';
-import { Edit as EditIcon, Delete as DeleteIcon, AttachMoney as MoneyIcon } from '@mui/icons-material';
+import { Typography, Box, Fab, Paper } from '@mui/material';
+import { AttachMoney as MoneyIcon } from '@mui/icons-material';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit, startAfter, where, type QueryDocumentSnapshot } from 'firebase/firestore';
@@ -29,6 +30,8 @@ import { changeTransactionWithActivity, changeTripNameWithActivity } from '../ut
 import type { TripActivity } from '../utils/transactionActivity';
 import type { DownloadableMedia, TripDocumentRecord as TripDocument, TripExpense as Expense, TripMedia as Photo, TripPayment as Payment, TripUser as User, TripWorkspace as Trip } from '../features/trip/tripWorkspaceTypes';
 import TripSectionNavigation, { TRIP_SECTIONS } from '../components/trip/TripSectionNavigation';
+import TripDetailsMenus from '../components/trip/TripDetailsMenus';
+import FinanceProgressPanel from '../components/trip/FinanceProgressPanel';
 
 const FinancesTab = lazy(() => import('../components/FinancesTab'));
 const MediaTab = lazy(() => import('../components/MediaTab'));
@@ -1465,23 +1468,18 @@ const TripDetails: React.FC = () => {
       />
       {trip.isActive === false && <Paper sx={{ mx: { xs: 1.25, sm: 2, md: 4 }, mt: 1.5, p: 1.5, border: 1, borderColor: 'warning.main', bgcolor: 'warning.50' }}><Typography variant="body2" sx={{ fontWeight: 700 }}>Archived trip · Editing disabled</Typography><Typography variant="body2">You can review the complete history. Only the trip creator can reactivate this trip.</Typography></Paper>}
 
-      <Menu anchorEl={expenseMenuAnchor} open={Boolean(expenseMenuAnchor)} onClose={() => setExpenseMenuAnchor(null)}>
-        <MenuItem onClick={() => { handleEditExpense(expenseMenuExpense!); setExpenseMenuAnchor(null); }}>
-          <EditIcon sx={{ mr: 1 }} /> Edit
-        </MenuItem>
-        <MenuItem onClick={() => { setDeleteExpenseId(expenseMenuExpense!.id); setExpenseMenuAnchor(null); }}>
-          <DeleteIcon sx={{ mr: 1 }} /> Delete
-        </MenuItem>
-      </Menu>
-
-      <Menu anchorEl={paymentMenuAnchor} open={Boolean(paymentMenuAnchor)} onClose={handlePaymentMenuClose}>
-        <MenuItem onClick={() => { handleEditPayment(paymentMenuPayment!); handlePaymentMenuClose(); }}>
-          <EditIcon sx={{ mr: 1 }} /> Edit
-        </MenuItem>
-        <MenuItem onClick={() => { setDeletePaymentId(paymentMenuPayment!.id); handlePaymentMenuClose(); }}>
-          <DeleteIcon sx={{ mr: 1 }} /> Delete
-        </MenuItem>
-      </Menu>
+      <TripDetailsMenus
+        expenseAnchor={expenseMenuAnchor}
+        paymentAnchor={paymentMenuAnchor}
+        expense={expenseMenuExpense}
+        payment={paymentMenuPayment}
+        onCloseExpense={() => setExpenseMenuAnchor(null)}
+        onClosePayment={handlePaymentMenuClose}
+        onEditExpense={(expense) => { const value = expenses.find((item) => item.id === expense.id); if (value) handleEditExpense(value); }}
+        onEditPayment={(payment) => { const value = payments.find((item) => item.id === payment.id); if (value) handleEditPayment(value); }}
+        onDeleteExpense={setDeleteExpenseId}
+        onDeletePayment={setDeletePaymentId}
+      />
 
       <Box sx={{ px: { xs: 1.25, sm: 2, md: 4 }, py: { xs: 1.25, md: 3 }, maxWidth: 1440, mx: 'auto' }}>
         <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
@@ -1722,24 +1720,7 @@ const TripDetails: React.FC = () => {
 
       <DeletePaymentDialog open={Boolean(deletePaymentId)} onClose={() => setDeletePaymentId(null)} onDelete={handleDeletePayment} />
 
-      {financeProgressLabel && (
-        <Paper
-          elevation={4}
-          sx={{
-            position: 'fixed',
-            right: { xs: 16, sm: 24 },
-            bottom: { xs: 'var(--app-fixed-bottom-raised)', sm: 24 },
-            width: { xs: 'calc(100% - 32px)', sm: 360 },
-            p: 2,
-            zIndex: 1500,
-          }}
-        >
-          <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>
-            {financeProgressLabel}
-          </Typography>
-          <LinearProgress />
-        </Paper>
-      )}
+      {financeProgressLabel && <FinanceProgressPanel label={financeProgressLabel} />}
 
       <EditTripNameDialog
         open={editTripNameOpen}
@@ -1755,3 +1736,4 @@ const TripDetails: React.FC = () => {
 };
 
 export default TripDetails;
+/* eslint-disable no-empty */

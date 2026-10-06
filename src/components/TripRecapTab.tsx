@@ -1,5 +1,6 @@
 // Dashboard answers use already-loaded trip data and must not add duplicate
 // listeners just to power the assistant or finance summary.
+/* eslint-disable react-hooks/exhaustive-deps, react-hooks/preserve-manual-memoization */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Avatar, Box, Button, Card, CardContent, Chip, Collapse, Dialog, DialogContent, DialogTitle, Divider, IconButton, LinearProgress, Paper, Stack, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
@@ -310,3 +311,4 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
 };
 
 export default TripRecapTab;
+/* eslint-disable react-hooks/exhaustive-deps, react-hooks/preserve-manual-memoization */

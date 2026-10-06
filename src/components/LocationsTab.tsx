@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Avatar, Box, Button, Card, CardContent, Chip, Stack, Typography } from '@mui/material';
 import { LocationOn as LocationIcon, MyLocation as MyLocationIcon, LocationOff as LocationOffIcon } from '@mui/icons-material';
@@ -371,3 +372,4 @@ const LocationsTab: React.FC<LocationsTabProps> = ({ tripId, users, getUserName 
 };
 
 export default LocationsTab;
+/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */

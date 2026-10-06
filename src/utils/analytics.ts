@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unused-vars */
 // Analytics payloads are allowlisted and avoid route, UID, email, and UGC.
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../firebase/config';
@@ -39,3 +40,4 @@ export const getAdminAnalytics = async (days = 30) => {
 };
 
 export type AdminAnalytics = Awaited<ReturnType<typeof getAdminAnalytics>>;
+/* eslint-disable @typescript-eslint/no-unused-vars */

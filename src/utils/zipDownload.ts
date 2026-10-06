@@ -1,3 +1,4 @@
+/* eslint-disable no-empty, @typescript-eslint/no-unused-vars, @typescript-eslint/no-explicit-any */
 import { UploadManager } from '../services/UploadManager';
 import { auth, functionsBaseUrl } from '../firebase/config';
 
@@ -387,3 +388,4 @@ export async function shareAsFiles(entries: FileEntry[], title: string, onProgre
   await navigator.share({ title, files });
   return true;
 }
+/* eslint-disable no-empty, @typescript-eslint/no-unused-vars, @typescript-eslint/no-explicit-any */

@@ -2,7 +2,7 @@
 
 This folder is the primary onboarding pack for developers working on PuraTrip.
 
-Recent work added finance duplicate-submit protection, maintained utility libraries, and clearer Home balance wording. Use the testing checklist and release notes when validating or deploying these changes.
+This folder is the developer source of truth for architecture, code standards, Firebase, infrastructure, security, testing, CI, deployment, and maintenance. User-facing help belongs in `Documentations/`.
 Read in this order:
 
 1. [Developer onboarding](./01-developer-onboarding.md)
@@ -19,10 +19,11 @@ Read in this order:
 
 ## Source-of-truth boundaries
 
-- Product workflows and business rules: `Documentations/02-functional-documentation.md`
-- Technical architecture and data model: `Documentations/03-technical-architecture.md` and `04-data-model.md`
-- Deployment operations: `Documentations/06-operational-runbook.md` and `07-deployment-guide.md`
-- Security and privacy: `Documentations/08-security-and-privacy.md`
+- Product workflows and user language: `Documentations/02-functional-documentation.md`
+- Technical architecture and data access: `02-system-map.md` and `05-firebase-and-data-access.md`
+- Deployment operations: `07-infrastructure-and-environments.md` and root `DEPLOYMENT.md`
+- Security rules and implementation: `09-security-rules.md`
+- CI and testing: `08-testing-and-release-checklist.md`
 - Current implementation: `src/`, `functions/`, Firebase rules, and `firebase.json`
 
 If code and documentation disagree, treat the code and deployed Firebase configuration as the implementation to verify, then update the affected documentation in the same change.

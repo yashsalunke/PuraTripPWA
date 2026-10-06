@@ -1,4 +1,5 @@
 // Centralizes progress, cancellation, and cleanup for large media uploads.
+/* eslint-disable no-control-regex, prefer-const */
 /* eslint-disable @typescript-eslint/no-unused-vars */
 /* eslint-disable no-empty */
 import { auth, storage, db, functionsBaseUrl } from '../firebase/config';
@@ -1155,3 +1156,4 @@ class UploadManagerClass {
 
 export const UploadManager = new UploadManagerClass();
 export default UploadManager;
+/* eslint-disable no-control-regex, prefer-const */

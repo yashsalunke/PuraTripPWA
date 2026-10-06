@@ -2,7 +2,7 @@
 
 PuraTrip is a Firebase-backed Progressive Web App for group trip planning, shared expenses, payments, media, documents, live locations, chat, and notifications.
 
-The app is built as one working checkout with separate Firebase Hosting targets for development and production.
+The app is built as one working checkout with separate Firebase Hosting targets for development, staging, and production. Releases promote one built artifact through those environments.
 
 ## Current Capabilities
 
@@ -145,6 +145,7 @@ Hosting targets:
 
 ```text
 dev  -> puratripdev
+staging -> puratripstaging
 prod -> puratrip
 ```
 
@@ -159,6 +160,8 @@ Deploy production:
 ```powershell
 npm.cmd run deploy:prod
 ```
+
+For controlled promotion, use the GitHub Actions `Promote release` workflow. It requires protected `development`, `staging`, and `production` environments and deploys the same artifact sequentially.
 
 Deploy functions:
 

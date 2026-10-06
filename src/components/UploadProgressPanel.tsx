@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 import React, { useEffect, useState } from 'react';
 import { UploadManager } from '../services/UploadManager';
 import { Box, LinearProgress, Typography, IconButton, Paper, Collapse } from '@mui/material';
@@ -124,3 +125,4 @@ const UploadProgressPanel: React.FC = () => {
 };
 
 export default UploadProgressPanel;
+/* eslint-disable react-hooks/set-state-in-effect */

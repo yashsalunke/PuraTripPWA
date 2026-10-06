@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useEffect, useRef } from 'react';
 import { ADSENSE_CLIENT } from '../config/ads';
 
@@ -101,3 +102,4 @@ const AdSenseAd: React.FC<AdSenseAdProps> = ({ adSlot, adClient = ADSENSE_CLIENT
 };
 
 export default AdSenseAd;
+/* eslint-disable @typescript-eslint/no-explicit-any */

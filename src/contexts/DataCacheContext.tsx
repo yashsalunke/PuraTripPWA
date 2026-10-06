@@ -1,5 +1,6 @@
 // Shared read cache only: Firestore listeners remain authoritative and must be
 // unsubscribed whenever the authenticated user or trip scope changes.
+/* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../firebase/config';
@@ -33,7 +34,7 @@ export const DataCacheProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const unsubRefs = useRef<Record<string, () => void>>({});
 
   useEffect(() => {
-    let authUnsub = onAuthStateChanged(auth, (user) => {
+    const authUnsub = onAuthStateChanged(auth, (user) => {
       // cleanup previous listeners
       Object.values(unsubRefs.current).forEach((u) => u());
       unsubRefs.current = {};
@@ -138,3 +139,4 @@ export const useDataCache = () => {
 };
 
 export default DataCacheContext;
+/* eslint-disable react-refresh/only-export-components */

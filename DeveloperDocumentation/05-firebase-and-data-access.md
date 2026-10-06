@@ -14,7 +14,7 @@ The current utility migrations do not replace Firebase authorization, Firestore 
 
 ## Data rules
 
-Firestore paths and fields are documented in `Documentations/04-data-model.md`. Read that file before changing a collection. Expense/payment changes maintain trip totals and `balanceSummary` through backend triggers; legacy records may require recomputation tools.
+Firestore paths and fields are maintained in the implementation and this developer documentation. Read the rules and relevant source before changing a collection. Expense/payment changes maintain trip totals and `balanceSummary` through backend triggers; legacy records may require recomputation tools.
 
 Use trip-scoped reads. Avoid global `users` listeners and unbounded subcollection reads. For large datasets, add pagination or server-maintained summaries before shipping.
 

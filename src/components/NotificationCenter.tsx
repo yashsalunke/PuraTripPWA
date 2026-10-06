@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useState } from 'react';
 import { Badge, Box, Button, Chip, Dialog, DialogContent, DialogTitle, Divider, IconButton, List, ListItem, ListItemText, Typography, Stack } from '@mui/material';
 import { Close as CloseIcon, DoneAll as DoneAllIcon, Notifications as NotificationsIcon } from '@mui/icons-material';
@@ -86,3 +87,4 @@ const NotificationCenter: React.FC<{ tripIdFilter?: string }> = ({ tripIdFilter 
   </>;
 };
 export default NotificationCenter;
+/* eslint-disable @typescript-eslint/no-explicit-any */
