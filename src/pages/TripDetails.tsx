@@ -5,8 +5,10 @@ import { Typography, Box, Fab, Paper } from '@mui/material';
 import { AttachMoney as MoneyIcon } from '@mui/icons-material';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit, startAfter, where, type QueryDocumentSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, setDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit, startAfter, where, type QueryDocumentSnapshot } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
+import { functions } from '../firebase/config';
+import { httpsCallable } from 'firebase/functions';
 import { useDataCache } from '../contexts/DataCacheContext';
 import { getAdminPreviewEmail, isAdminPreviewMode } from '../utils/adminPreview';
 import PageLoadingSkeleton from '../components/PageLoadingSkeleton';
@@ -28,7 +30,7 @@ import { formatUserNameEmail } from '../utils/userDisplay';
 import { findUserByPhoneNumber, looksLikePhoneNumber } from '../utils/profile';
 import { changeTransactionWithActivity, changeTripNameWithActivity } from '../utils/transactionActivity';
 import type { TripActivity } from '../utils/transactionActivity';
-import type { DownloadableMedia, TripDocumentRecord as TripDocument, TripExpense as Expense, TripMedia as Photo, TripPayment as Payment, TripUser as User, TripWorkspace as Trip } from '../features/trip/tripWorkspaceTypes';
+import type { DownloadableMedia, DummyTripUser, TripDocumentRecord as TripDocument, TripExpense as Expense, TripMedia as Photo, TripPayment as Payment, TripUser as User, TripWorkspace as Trip } from '../features/trip/tripWorkspaceTypes';
 import TripSectionNavigation, { TRIP_SECTIONS } from '../components/trip/TripSectionNavigation';
 import TripDetailsMenus from '../components/trip/TripDetailsMenus';
 import FinanceProgressPanel from '../components/trip/FinanceProgressPanel';
@@ -76,6 +78,7 @@ const TripDetails: React.FC = () => {
   const [mediaAuditLogs, setMediaAuditLogs] = useState<Array<{ id: string; action: string; count?: number; actor?: string; createdAt?: Timestamp }>>([]);
   const transactionActivities = transactionHistory && transactionHistory.tripId === tripId ? transactionHistory.activities : [];
   const [users, setUsers] = useState<Record<string, User>>({});
+  const [dummyUsers, setDummyUsers] = useState<DummyTripUser[]>([]);
   const previewMode = isAdminPreviewMode();
   const perspectiveEmail = getAdminPreviewEmail() || auth.currentUser?.email || '';
   const [tabValue, setTabValue] = useState(0);
@@ -130,9 +133,11 @@ const TripDetails: React.FC = () => {
 
   const getUserName = (email: string) => {
     const profile = users[email] || users[email.toLowerCase()];
-    return profile?.name || (profile as User & { displayName?: string } | undefined)?.displayName || email;
+    return profile?.name || (profile as User & { displayName?: string } | undefined)?.displayName || dummyUsers.find((user) => user.id === email)?.username || email;
   };
   const getUserLabel = (email: string) => formatUserNameEmail(email, getUserName);
+  const participantIds = useMemo(() => [...trip?.users || [], ...dummyUsers.filter((user) => !user.mergedInto).map((user) => user.id)], [trip?.users, dummyUsers]);
+  const financeTrip = useMemo(() => ({ ...(trip || {}), users: participantIds } as Trip), [trip, participantIds]);
   const validateEmail = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const formatRupeeAmount = (amount: number): string => `₹${Math.round(amount).toLocaleString('en-IN')}`;
   const setTripSection = (nextValue: number, replace = false) => {
@@ -202,7 +207,7 @@ const TripDetails: React.FC = () => {
         setExpenseAmount(expense.amount.toString());
         setExpenseCategory(expense.category || 'Food');
         setExpensePaidBy(expense.paidBy);
-        setExpenseSplitWith(expense.splitWith || trip?.users || []);
+        setExpenseSplitWith(expense.splitWith || participantIds);
         setExpenseSplitMode(expense.splitMode || 'equal');
         setExpenseSplitValues(expense.splitValues || {});
         setAddExpenseOpen(true);
@@ -230,6 +235,9 @@ const TripDetails: React.FC = () => {
     }
     return acc;
   }, {} as Record<string, User>) : {};
+  dummyUsers.filter((user) => !user.mergedInto).forEach((user) => {
+    tripUsers[user.id] = { email: user.id, name: user.username };
+  });
 
   /** Create per-recipient notification records; rename events can include the actor. */
   const notifyTrip = async (
@@ -256,7 +264,7 @@ const TripDetails: React.FC = () => {
   };
 
   const getUniqueTripUsers = (emails: Array<string | undefined | null>) => {
-    const tripUserSet = new Set(trip?.users || []);
+    const tripUserSet = new Set(participantIds);
     return Array.from(new Set(emails.filter((email): email is string => Boolean(email))))
       .filter((email) => tripUserSet.has(email));
   };
@@ -322,7 +330,24 @@ const TripDetails: React.FC = () => {
         setTrip({ ...(doc.data() as Trip), id: doc.id });
       }
     });
-
+    const unsubscribeDummyUsers = onSnapshot(
+      collection(db, 'trips', tripId, 'dummyUsers'),
+      (snapshot) => {
+        const loadedDummyUsers = snapshot.docs.map((entry) => ({ id: entry.id, ...(entry.data() as Omit<DummyTripUser, 'id'>) }));
+        console.info('[TripDetails] Dummy users loaded', {
+          path: `trips/${tripId}/dummyUsers`,
+          count: loadedDummyUsers.length,
+          usernames: loadedDummyUsers.map((user) => user.username),
+        });
+        setDummyUsers(loadedDummyUsers);
+      },
+      (error) => console.error('[TripDetails] Dummy users listener failed', {
+        path: `trips/${tripId}/dummyUsers`,
+        code: error.code,
+        message: error.message,
+        auth: auth.currentUser ? { uid: auth.currentUser.uid, email: auth.currentUser.email } : null,
+      }),
+    );
     const unsubscribeExpenses = onSnapshot(
       query(collection(db, 'trips', tripId, 'expenses'), orderBy('timestamp', 'desc')),
       (snapshot) => {
@@ -389,12 +414,13 @@ const TripDetails: React.FC = () => {
 
     return () => {
       unsubscribeTrip();
+      unsubscribeDummyUsers();
       unsubscribeExpenses();
       unsubscribePhotos();
       unsubscribeDocuments();
       unsubscribePayments();
     };
-  }, [tripId, trip?.users]);
+  }, [tripId, trip?.users?.join('|')]);
 
   useEffect(() => {
     if (!tripId) return;
@@ -1038,6 +1064,33 @@ const TripDetails: React.FC = () => {
     }
   };
 
+  const handleAddDummyUser = async (username: string) => {
+    if (!tripId || !trip || perspectiveEmail !== trip.createdBy) throw new Error('Only the trip creator can add dummy users.');
+    const existing = dummyUsers.some((user) => user.username.toLowerCase() === username.toLowerCase() && !user.mergedInto);
+    if (existing) throw new Error('A dummy user with this username already exists.');
+    const id = `dummy_${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`;
+    await setDoc(doc(db, 'trips', tripId, 'dummyUsers', id), { username, createdBy: perspectiveEmail, createdAt: Timestamp.now() });
+  };
+
+  const handleRemoveDummyUser = async (id: string) => {
+    if (!tripId || !trip || perspectiveEmail !== trip.createdBy) return;
+    const dummy = dummyUsers.find((user) => user.id === id);
+    if (!dummy) return;
+    if (expenses.some((expense) => expense.paidBy === id || expense.splitWith?.includes(id)) || payments.some((payment) => payment.fromUser === id || payment.toUser === id)) {
+      toast.error('This dummy user has financial records. Merge it into a real user instead.');
+      return;
+    }
+    await deleteDoc(doc(db, 'trips', tripId, 'dummyUsers', id));
+  };
+
+  const handleMergeDummyUser = async (id: string, email: string) => {
+    if (!tripId || !trip || perspectiveEmail !== trip.createdBy) return;
+    const target = trip.users.find((member) => member.toLowerCase() === email.trim().toLowerCase());
+    if (!target) throw new Error('The target must be an existing real trip member email.');
+    await httpsCallable(functions, 'mergeDummyTripUser')({ tripId, dummyId: id, targetEmail: target });
+    toast.success('Dummy user merged. Financial records now belong to the real user.');
+  };
+
   const handleLeaveTrip = async () => {
     if (!tripId) return;
     if (!trip) return;
@@ -1303,7 +1356,7 @@ const TripDetails: React.FC = () => {
     setExpenseAmount(expense.amount.toString());
     setExpenseCategory(expense.category || 'Food');
     setExpensePaidBy(expense.paidBy);
-    setExpenseSplitWith(expense.splitWith || trip?.users || []);
+    setExpenseSplitWith(expense.splitWith || participantIds);
     setExpenseSplitMode(expense.splitMode || 'equal');
     setExpenseSplitValues(expense.splitValues || {});
     setAddExpenseOpen(true);
@@ -1311,7 +1364,7 @@ const TripDetails: React.FC = () => {
 
   const openAddExpenseDialog = () => {
     setExpensePaidBy(perspectiveEmail);
-    setExpenseSplitWith(trip?.users || []);
+    setExpenseSplitWith(participantIds);
     setExpenseSplitMode('equal');
     setExpenseSplitValues({});
     setEditingExpense(null);
@@ -1446,7 +1499,7 @@ const TripDetails: React.FC = () => {
 
   const isArchived = trip.isActive === false;
   const currentUserEmailForBadge = perspectiveEmail.toLowerCase();
-  const personalSettlementCount = calculateSettlementSuggestions(expenses, payments, trip)
+  const personalSettlementCount = calculateSettlementSuggestions(expenses, payments, financeTrip)
     .filter((settlement) => settlement.from?.toLowerCase() === currentUserEmailForBadge || settlement.to?.toLowerCase() === currentUserEmailForBadge)
     .length;
 
@@ -1499,13 +1552,13 @@ const TripDetails: React.FC = () => {
         } : {}) }}>
         {tabValue === 1 && (
           <FinancesTab
-            trip={trip}
+            trip={financeTrip}
             expenses={expenses}
             payments={payments}
             users={tripUsers}
             getUserName={getUserName}
-            calculateBalances={() => calculateBalances(expenses, payments, trip)}
-            calculateSettlementSuggestions={() => calculateSettlementSuggestions(expenses, payments, trip)}
+            calculateBalances={() => calculateBalances(expenses, payments, financeTrip)}
+            calculateSettlementSuggestions={() => calculateSettlementSuggestions(expenses, payments, financeTrip)}
             onExpenseMenuOpen={(e, expense) => { setExpenseMenuAnchor(e.currentTarget); setExpenseMenuExpense(expense); }}
             onPaymentMenuOpen={(e, payment) => { handlePaymentMenuOpen(e, payment); }}
             onSettlementClick={(from, to, amount) => {
@@ -1580,6 +1633,10 @@ const TripDetails: React.FC = () => {
             onInviteMember={handleInviteMember}
             onRemoveParticipant={handleRemoveParticipant}
             onLeaveTrip={handleLeaveTrip}
+            dummyUsers={dummyUsers}
+            onAddDummyUser={handleAddDummyUser}
+            onRemoveDummyUser={handleRemoveDummyUser}
+            onMergeDummyUser={handleMergeDummyUser}
           />
         )}
 
@@ -1633,7 +1690,7 @@ const TripDetails: React.FC = () => {
             photos={photos}
             documents={documents}
             getUserName={getUserName}
-            settlements={calculateSettlementSuggestions(expenses, payments, trip)}
+            settlements={calculateSettlementSuggestions(expenses, payments, financeTrip)}
             activities={transactionActivities}
             onNavigate={(section) => {
               const target = TRIP_SECTIONS.find((item) => item.slug === section);
@@ -1679,7 +1736,7 @@ const TripDetails: React.FC = () => {
         setExpenseSplitMode={setExpenseSplitMode}
         expenseSplitValues={expenseSplitValues}
         setExpenseSplitValues={setExpenseSplitValues}
-        trip={trip}
+        trip={financeTrip}
         getUserName={getUserName}
         expenseDescError={expenseDescError}
         expenseAmountError={expenseAmountError}
@@ -1708,7 +1765,7 @@ const TripDetails: React.FC = () => {
         setPaymentAmount={setPaymentAmount}
         paymentMethod={paymentMethod}
         setPaymentMethod={setPaymentMethod}
-        trip={trip}
+        trip={financeTrip}
         getUserName={getUserName}
         paymentFromError={paymentFromError}
         paymentToError={paymentToError}

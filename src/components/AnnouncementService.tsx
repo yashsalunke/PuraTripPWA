@@ -15,6 +15,13 @@ const AnnouncementService: React.FC = () => {
   const [open, setOpen] = useState(false);
 
   const showAnnouncement = async (id?: string, fallback?: { title?: string; body?: string }) => {
+    if (!auth.currentUser) {
+      if (id && fallback?.title && fallback.body) {
+        setAnnouncement({ id, title: fallback.title, body: fallback.body });
+        setOpen(true);
+      }
+      return;
+    }
     try {
       const snapshot = id
         ? await getDoc(doc(db, 'announcements', id))

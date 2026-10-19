@@ -1,13 +1,14 @@
 // src/pages/Login.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import { Button, Typography, Box, Card, CardContent, Avatar, CircularProgress, Stack, TextField, Alert, Divider } from '@mui/material';
+import { Button, Typography, Box, Card, CardContent, Avatar, CircularProgress, Stack, TextField, Alert, Divider, Link } from '@mui/material';
 import { Google as GoogleIcon, TravelExplore as TravelIcon, ReceiptLong as ExpenseIcon, Groups as GroupsIcon, PhoneIphone as PhoneIcon } from '@mui/icons-material';
-import { GoogleAuthProvider, signInWithRedirect, signInWithPopup, getRedirectResult, onAuthStateChanged, RecaptchaVerifier, signInWithPhoneNumber, type ConfirmationResult, type User } from 'firebase/auth';
-import { doc, increment, serverTimestamp, setDoc } from 'firebase/firestore';
+import { GoogleAuthProvider, signInWithRedirect, signInWithPopup, onAuthStateChanged, RecaptchaVerifier, signInWithPhoneNumber, signOut, type ConfirmationResult, type User } from 'firebase/auth';
+import { doc, getDoc, increment, serverTimestamp, setDoc } from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
 import { db } from '../firebase/config';
-import { auth } from '../firebase/config';
+import { auth, functions } from '../firebase/config';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { ensureUserProfileDocument, findUserByPhoneNumber, normalizePhoneNumber } from '../utils/profile';
+import { ensureUserProfileDocument, looksLikePhoneNumber, normalizePhoneNumber } from '../utils/profile';
 
 interface LocationState {
   from?: string;
@@ -26,23 +27,10 @@ const Login: React.FC = () => {
   const [phoneLoading, setPhoneLoading] = useState(false);
   const [phoneMessage, setPhoneMessage] = useState('');
   const [phoneError, setPhoneError] = useState('');
+  const [phoneTouched, setPhoneTouched] = useState(false);
 
   useEffect(() => {
-    let redirectHandled = false;
     let mounted = true;
-
-    const handleRedirectResult = async () => {
-      if (redirectHandled || !mounted) return;
-
-      try {
-        const result = await getRedirectResult(auth);
-        if (result && result.user && !redirectHandled) {
-          redirectHandled = true;
-        }
-      } catch (error) {
-        console.error('Redirect authentication error:', error);
-      }
-    };
 
     const unsubscribe = onAuthStateChanged(auth, async (user: User | null) => {
       if (user?.uid) {
@@ -64,8 +52,6 @@ const Login: React.FC = () => {
         }, 100);
       }
     });
-
-    handleRedirectResult();
 
     return () => {
       mounted = false;
@@ -97,7 +83,7 @@ const Login: React.FC = () => {
     } catch (error) {
       console.error('Popup authentication failed:', error);
       const errorObj = error as { code?: string };
-      if (errorObj.code === 'auth/popup-blocked' || errorObj.code === 'auth/popup-closed-by-user') {
+      if (errorObj.code === 'auth/popup-blocked') {
         try {
           await signInWithRedirect(auth, provider);
         } catch (redirectError) {
@@ -116,17 +102,22 @@ const Login: React.FC = () => {
 
     const normalizedPhone = normalizePhoneNumber(phoneNumber);
 
-    if (!normalizedPhone || normalizedPhone.length < 11) {
-      setPhoneError('Enter a valid mobile number with country code, or a 10 digit Indian mobile number.');
+    setPhoneTouched(true);
+    if (!looksLikePhoneNumber(phoneNumber) || !normalizedPhone) {
+      setPhoneError('Enter a valid 10-digit Indian mobile number, for example +91 9876543210.');
       return;
     }
 
     try {
       setPhoneLoading(true);
-      const linkedUser = await findUserByPhoneNumber(normalizedPhone);
-
-      if (!linkedUser) {
-        setPhoneError('This mobile number is not linked to any PuraTrip account. Please sign in with Google first and link your mobile number from Profile.');
+      setPhoneMessage('Checking your linked mobile number...');
+      const checkPhone = httpsCallable<{ phoneNumber: string }, { exists: boolean }>(functions, 'checkPhoneLoginEligibility');
+      const eligibility = await Promise.race([
+        checkPhone({ phoneNumber: normalizedPhone }),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Phone lookup timed out. Please try again.')), 12000)),
+      ]);
+      if (!eligibility.data.exists) {
+        setPhoneError('This mobile number is not linked to a PuraTrip account. Sign in with Google first and link it from Profile.');
         return;
       }
 
@@ -135,7 +126,19 @@ const Login: React.FC = () => {
       setPhoneNumber(normalizedPhone);
       setPhoneMessage('OTP sent. Enter the verification code to continue.');
     } catch (error) {
-      setPhoneError((error as Error).message || 'Could not send OTP. Please try again.');
+      console.error('Phone login eligibility/OTP error:', error);
+      const code = (error as { code?: string }).code;
+      const messages: Record<string, string> = {
+        'functions/resource-exhausted': 'Too many checks. Please wait a few minutes and try again.',
+        'functions/invalid-argument': 'Enter a valid mobile number with country code.',
+        'functions/unavailable': 'Phone login is temporarily unavailable. Please try again later.',
+        'auth/invalid-phone-number': 'Enter a valid mobile number with country code.',
+        'auth/too-many-requests': 'Firebase temporarily blocked SMS requests for this number/device. Wait before trying again, or use a Firebase Console test phone number while testing. Signing out does not reset this limit.',
+        'auth/quota-exceeded': 'OTP service is temporarily unavailable. Please try again later.',
+        'auth/operation-not-allowed': 'Phone login is not enabled for this app. Please contact support.',
+      };
+      setPhoneError(messages[code || ''] || (error instanceof Error ? error.message : 'Could not send OTP. Please check the number and try again.'));
+      setPhoneMessage('');
       recaptchaVerifierRef.current?.clear();
       recaptchaVerifierRef.current = null;
     } finally {
@@ -156,10 +159,25 @@ const Login: React.FC = () => {
 
     try {
       setPhoneLoading(true);
-      await confirmation.confirm(otp.trim());
+      const credential = await confirmation.confirm(otp.trim());
+      const profileSnapshot = await getDoc(doc(db, 'users', credential.user.uid));
+      const profile = profileSnapshot.data() as { phoneNumber?: string; mobileNumber?: string; phoneLinked?: boolean } | undefined;
+      const linkedPhone = credential.user.phoneNumber;
+      const profileMatchesPhone = profile?.phoneNumber === linkedPhone || profile?.mobileNumber === linkedPhone;
+      if (!profileSnapshot.exists() || !profileMatchesPhone || profile?.phoneLinked !== true) {
+        await signOut(auth);
+        setConfirmation(null);
+        setPhoneError('This mobile number is not linked to a PuraTrip account. Sign in with Google first and link it from Profile.');
+        return;
+      }
       setPhoneMessage('Phone verified. Redirecting...');
     } catch (error) {
-      setPhoneError((error as Error).message || 'Invalid OTP. Please try again.');
+      const code = (error as { code?: string }).code;
+      const messages: Record<string, string> = {
+        'auth/invalid-verification-code': 'The OTP is incorrect. Check it and try again.',
+        'auth/code-expired': 'This OTP has expired. Request a new one.',
+      };
+      setPhoneError(messages[code || ''] || 'Invalid OTP. Please try again.');
     } finally {
       setPhoneLoading(false);
     }
@@ -183,7 +201,7 @@ const Login: React.FC = () => {
                 <Avatar src="/ic_launcher.webp" sx={{ width: 56, height: 56 }} />
                 <Box>
                   <Typography variant="h4" component="h1">
-                    PuraTrip
+                    <Link component="button" onClick={() => navigate('/')} underline="hover" color="inherit" sx={{ font: 'inherit', fontWeight: 'inherit' }}>PuraTrip</Link>
                   </Typography>
                   <Typography color="text.secondary">Trip planning for the whole group</Typography>
                 </Box>
@@ -250,13 +268,15 @@ const Login: React.FC = () => {
                     value={phoneNumber}
                     onChange={(event) => {
                       setPhoneNumber(event.target.value);
+                      setPhoneTouched(true);
                       setConfirmation(null);
                       setOtp('');
                       if (phoneError) setPhoneError('');
                       if (phoneMessage) setPhoneMessage('');
                     }}
-                    inputProps={{ inputMode: 'tel' }}
-                    helperText="Example: +919876543210"
+                    inputProps={{ inputMode: 'tel', autoComplete: 'tel' }}
+                    error={phoneTouched && Boolean(phoneNumber) && !looksLikePhoneNumber(phoneNumber)}
+                    helperText={phoneTouched && Boolean(phoneNumber) && !looksLikePhoneNumber(phoneNumber) ? 'Use a valid 10-digit Indian mobile number, e.g. +91 9876543210.' : 'Example: +919876543210'}
                   />
                   <Button variant="outlined" onClick={handleSendPhoneOtp} disabled={phoneLoading} sx={{ minWidth: 120, height: 56 }}>
                     {phoneLoading && !confirmation ? <CircularProgress size={20} /> : 'Send OTP'}

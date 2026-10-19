@@ -25,6 +25,15 @@ export interface TripRecord {
   [key: string]: unknown;
 }
 
+export interface DummyTripUser {
+  id: string;
+  username: string;
+  createdBy: string;
+  createdAt?: Timestamp;
+  mergedInto?: string;
+  mergedAt?: Timestamp;
+}
+
 export interface ExpenseRecord {
   id: string;
   description: string;
@@ -69,4 +78,3 @@ export interface MediaRecord {
   favorite?: boolean;
   [key: string]: unknown;
 }
-

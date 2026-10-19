@@ -25,6 +25,15 @@ export interface TripWorkspace {
   planner?: string;
 }
 
+export interface DummyTripUser {
+  id: string;
+  username: string;
+  createdBy: string;
+  createdAt?: Timestamp;
+  mergedInto?: string;
+  mergedAt?: Timestamp;
+}
+
 export interface TripExpense {
   id: string;
   description: string;

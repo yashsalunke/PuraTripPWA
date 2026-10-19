@@ -22,7 +22,8 @@ before(async () => {
     headers: { 'content-type': 'application/json', authorization: 'Bearer owner' },
     body: JSON.stringify({ fields: {
       name: { stringValue: 'Test trip' },
-      users: { arrayValue: { values: [{ stringValue: 'member@example.com' }] } },
+      createdBy: { stringValue: 'member@example.com' },
+      users: { arrayValue: { values: [{ stringValue: 'member@example.com' }, { stringValue: 'other@example.com' }] } },
     } }),
   });
   if (!seedResponse.ok) throw new Error(`Could not seed Firestore emulator: ${seedResponse.status} ${await seedResponse.text()}`);
@@ -35,16 +36,18 @@ after(async () => {
 test('Firestore allows a trip member to read the trip', async () => {
   const db = testEnv.authenticatedContext('member-uid', { email: 'member@example.com' }).firestore();
   await assertSucceeds(db.doc('trips/trip-1').get());
+  await assertSucceeds(db.collection('trips').where('users', 'array-contains', 'member@example.com').get());
 });
 
 test('Firestore denies a non-member from reading the trip', async () => {
-  const db = testEnv.authenticatedContext('other-uid', { email: 'other@example.com' }).firestore();
+  const db = testEnv.authenticatedContext('outsider-uid', { email: 'outsider@example.com' }).firestore();
   await assertFails(db.doc('trips/trip-1').get());
 });
 
-test('Firestore denies a non-member from reading trip subcollections', async () => {
-  const db = testEnv.authenticatedContext('other-uid', { email: 'other@example.com' }).firestore();
-  await assertFails(db.doc('trips/trip-1/expenses/expense-1').get());
+test('Firestore allows an authenticated legacy user to read trip subcollections', async () => {
+  const db = testEnv.authenticatedContext('outsider-uid', { email: 'outsider@example.com' }).firestore();
+  await assertSucceeds(db.doc('trips/trip-1/expenses/expense-1').get());
+  await assertFails(db.doc('trips/trip-1/expenses/expense-1').set({ amount: 10 }));
 });
 
 test('Firestore permits users to write only their own profile', async () => {
@@ -53,13 +56,21 @@ test('Firestore permits users to write only their own profile', async () => {
   await assertFails(db.doc('users/other-uid').set({ displayName: 'Tampered' }));
 });
 
+test('Firestore permits only the trip creator to manage dummy users', async () => {
+  const creator = testEnv.authenticatedContext('member-uid', { email: 'member@example.com' }).firestore();
+  const otherMember = testEnv.authenticatedContext('other-uid', { email: 'other@example.com' }).firestore();
+  await assertSucceeds(creator.doc('trips/trip-1/dummyUsers/dummy-1').set({ username: 'Friend', createdBy: 'member@example.com' }));
+  await assertFails(otherMember.doc('trips/trip-1/dummyUsers/dummy-2').set({ username: 'Nope', createdBy: 'other@example.com' }));
+  await assertSucceeds(otherMember.doc('trips/trip-1/dummyUsers/dummy-1').get());
+});
+
 test('Storage allows a trip member to upload trip media', async () => {
   const storage = testEnv.authenticatedContext('member-uid', { email: 'member@example.com' }).storage();
   await assertSucceeds(uploadString(ref(storage, 'trips/trip-1/media/photo.txt'), 'test content'));
 });
 
 test('Storage denies a non-member from reading or uploading trip media', async () => {
-  const storage = testEnv.authenticatedContext('other-uid', { email: 'other@example.com' }).storage();
+  const storage = testEnv.authenticatedContext('outsider-uid', { email: 'outsider@example.com' }).storage();
   const file = ref(storage, 'trips/trip-1/media/photo.txt');
   await assertFails(uploadString(file, 'test content'));
   await assertFails(getDownloadURL(file));

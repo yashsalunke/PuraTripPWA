@@ -1,5 +1,14 @@
 # PuraTrip Release Notes
 
+## Latest improvements - October 8, 2026
+
+### Trip-only Participants
+
+- Trip creators can add dummy participants using usernames when someone is not joining the trip.
+- Dummy participants can be included in expenses, payments, and settlement calculations.
+- Dummy participants can be merged into real trip members, reassigning their financial records.
+- Merging uses a guided dialog with a dropdown of real trip members.
+
 ## Latest improvements - October 5, 2026
 
 ### Safer and Clearer Trip Workflows

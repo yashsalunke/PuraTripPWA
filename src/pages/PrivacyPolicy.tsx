@@ -59,6 +59,7 @@ const sections = [
       'Trip content is shared with users who are invited to, added to, or otherwise become participants in the same trip.',
       'Your name, email address, profile photo, and linked account identity may be visible to trip participants.',
       'Expenses and settlements may be visible to relevant trip participants so the group can understand balances and payment status.',
+      'Settlement payment details such as UPI ID, account holder name, bank name, IFSC code, and account number are optional profile fields. They are shown to relevant trip participants when needed to settle money and are not used to process payments.',
       'Chat messages, mentions, plans, photos, videos, and files you add to a trip may be visible to other participants in that trip.',
     ],
   },
@@ -103,6 +104,7 @@ const sections = [
       'You can choose whether to link a mobile number. Some features, such as being added by phone number or phone OTP login, require a verified linked mobile number.',
       'You can manage browser, device, email, and push notification settings using your browser, operating system, or email app.',
       'You can leave trips or ask the trip organizer to remove you where applicable.',
+      'The account export downloads profile data and trip membership documents available to your account; it is not a complete export of every cached file, notification, analytics record, or data belonging to other participants.',
     ],
   },
   {

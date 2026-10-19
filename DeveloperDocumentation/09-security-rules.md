@@ -11,6 +11,7 @@ Review `firestore.rules`, `storage.rules`, callable authorization, Hosting heade
 ## Sensitive areas
 
 - Trip membership and creator permissions.
+- Creator-only dummy-user management; dummy users cannot authenticate or access another trip.
 - User profiles and email identity matching.
 - Media/file paths and the authorized `/download` proxy.
 - Admin-only operational and broadcast data.

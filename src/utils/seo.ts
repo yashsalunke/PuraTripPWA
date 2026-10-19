@@ -1,5 +1,6 @@
 const APP_NAME = 'PuraTrip';
 const PRODUCTION_ORIGIN = 'https://puratrip.web.app';
+const SOCIAL_PREVIEW = `${PRODUCTION_ORIGIN}/social-preview.png`;
 const DEFAULT_DESCRIPTION = 'PuraTrip helps groups plan trips, split expenses, share photos, and manage travel budgets in one place.';
 const DEFAULT_KEYWORDS = 'trip planning app, travel budget app, group trip planner, shared expenses app, trip organizer';
 
@@ -42,7 +43,7 @@ export const getSeoMetadata = (pathname: string): SeoMetadata => {
   const normalizedPath = pathname.split('?')[0] || '/';
   const routeMatch = getRouteMatch(normalizedPath);
   const matchedRouteMeta = ROUTE_META[routeMatch];
-  const routeMeta = matchedRouteMeta ?? ROUTE_META['/'];
+  const routeMeta = matchedRouteMeta ?? { title: 'Page not found', description: 'This PuraTrip page could not be found. Return home to continue planning your trip.', keywords: DEFAULT_KEYWORDS };
   const description = routeMeta.description || DEFAULT_DESCRIPTION;
   const title = `${routeMeta.title} | ${APP_NAME}`;
   const imageUrl = `${PRODUCTION_ORIGIN}/ic_launcher.webp`;
@@ -52,7 +53,7 @@ export const getSeoMetadata = (pathname: string): SeoMetadata => {
     keywords: routeMeta.keywords || DEFAULT_KEYWORDS,
     robots: matchedRouteMeta?.indexable ? 'index,follow,max-image-preview:large,max-snippet:-1' : 'noindex,nofollow',
     canonicalUrl: `${PRODUCTION_ORIGIN}${normalizedPath === '/' ? '' : normalizedPath}`,
-    imageUrl,
+    imageUrl: SOCIAL_PREVIEW,
   };
   if (matchedRouteMeta?.indexable && routeMatch === '/') {
     metadata.structuredData = {

@@ -135,7 +135,20 @@ const Home: React.FC = () => {
         if (!previewEmail || (Array.isArray(data.users) && data.users.some((member) => String(member).toLowerCase() === dashboardEmail.toLowerCase()))) tripsData.push({ id: doc.id, ...data } as Trip);
       });
       setTrips(tripsData); writeCachedTrips(dashboardEmail, tripsData); setTripsLoaded(true);
-    }, () => { setTripsError('Trips could not be loaded. Check your connection and try again.'); setTripsLoaded(true); });
+    }, (error) => {
+      console.error('[Home] Firestore trips listener failed', {
+        code: error?.code,
+        name: error?.name,
+        message: error?.message,
+        stack: error?.stack,
+        customData: error?.customData,
+        path: 'trips',
+        query: previewEmail ? 'collection(trips)' : `where(users, array-contains, ${dashboardEmail})`,
+        auth: { uid: user?.uid, email: user?.email, emailVerified: user?.emailVerified },
+        previewEmail: previewEmail || null,
+      });
+      setTripsError('Trips could not be loaded. Check your connection and try again.'); setTripsLoaded(true);
+    });
     return () => unsubscribe();
   }, [user, tripLoadAttempt, previewEmail]);
 
@@ -528,7 +541,33 @@ const Home: React.FC = () => {
                 <Button variant="contained" size="large" onClick={() => navigate('/login')}>
                   Get Started
                 </Button>
+                <Button variant="outlined" size="large" onClick={() => navigate('/support')}>
+                  Take the app tour
+                </Button>
               </Stack>
+            </Box>
+
+            <Box component="img" src="/social-preview.png" alt="PuraTrip product preview" sx={{ display: 'block', width: '100%', maxWidth: 900, mx: 'auto', borderRadius: 3, boxShadow: 4 }} />
+
+            <Box component="section" aria-labelledby="how-it-works-title">
+              <Typography id="how-it-works-title" variant="h5" sx={{ fontWeight: 800 }}>See how a trip comes together</Typography>
+              <Typography color="text.secondary" sx={{ mt: 0.5 }}>Create the space, bring in your group, then plan and split everything in one place.</Typography>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 2, mt: 2 }}>
+                {[
+                  { step: '01', title: 'Create a trip', body: 'Set the name, dates, destination, and the details your group needs.', accent: '#2457D6' },
+                  { step: '02', title: 'Invite your group', body: 'Share one invite link so everyone joins the same planning workspace.', accent: '#087D73' },
+                  { step: '03', title: 'Plan and split', body: 'Build the itinerary, record shared costs, and see clear settlement suggestions.', accent: '#B26A00' },
+                ].map((item) => (
+                  <Card key={item.step} variant="outlined" sx={{ overflow: 'hidden' }}>
+                    <Box sx={{ height: 118, p: 2, bgcolor: item.accent, color: 'white', position: 'relative' }}>
+                      <Typography variant="caption" sx={{ opacity: .85, fontWeight: 800 }}>PURATRIP · {item.step}</Typography>
+                      <Typography variant="h6" sx={{ mt: 3, fontWeight: 800 }}>{item.title}</Typography>
+                      <Box sx={{ position: 'absolute', right: 16, top: 16, width: 42, height: 42, borderRadius: 2, bgcolor: 'rgba(255,255,255,.18)', border: '1px solid rgba(255,255,255,.35)' }} />
+                    </Box>
+                    <CardContent><Typography color="text.secondary">{item.body}</Typography></CardContent>
+                  </Card>
+                ))}
+              </Box>
             </Box>
 
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, minmax(0, 1fr))' }, gap: 2 }}>

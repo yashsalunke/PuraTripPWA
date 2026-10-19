@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Typography, Card, CardContent, Avatar, Chip, IconButton, Grow, Box, Button, Stack, Tooltip, TextField, Alert, Autocomplete, createFilterOptions } from '@mui/material';
-import { People as PeopleIcon, Delete as DeleteIcon, ExitToApp as LeaveIcon, PersonAdd as PersonAddIcon, Share as ShareIcon } from '@mui/icons-material';
+import { Typography, Card, CardContent, Avatar, Chip, IconButton, Grow, Box, Button, Stack, Tooltip, TextField, Alert, Autocomplete, createFilterOptions, Dialog, DialogTitle, DialogContent, DialogActions, MenuItem } from '@mui/material';
+import { People as PeopleIcon, Delete as DeleteIcon, ExitToApp as LeaveIcon, PersonAdd as PersonAddIcon, Share as ShareIcon, PersonOutline as DummyPersonIcon, MergeType as MergeIcon } from '@mui/icons-material';
 import { auth } from '../firebase/config';
 import { formatUserNameEmail } from '../utils/userDisplay';
 
@@ -16,6 +16,7 @@ interface UserProfile {
   name: string;
   photoURL?: string;
 }
+interface DummyUser { id: string; username: string; mergedInto?: string; }
 
 interface ParticipantsTabProps {
   trip: Trip;
@@ -26,6 +27,10 @@ interface ParticipantsTabProps {
   onInviteMember: () => void;
   onRemoveParticipant: (email: string) => void;
   onLeaveTrip: () => void;
+  dummyUsers: DummyUser[];
+  onAddDummyUser: (username: string) => Promise<void>;
+  onRemoveDummyUser: (id: string) => Promise<void>;
+  onMergeDummyUser: (id: string, email: string) => Promise<void>;
 }
 
 const ParticipantsTab: React.FC<ParticipantsTabProps> = ({
@@ -37,12 +42,20 @@ const ParticipantsTab: React.FC<ParticipantsTabProps> = ({
   onInviteMember,
   onRemoveParticipant,
   onLeaveTrip,
+  dummyUsers,
+  onAddDummyUser,
+  onRemoveDummyUser,
+  onMergeDummyUser,
 }) => {
   const [contacts, setContacts] = useState<string[]>([]);
   const [contactInput, setContactInput] = useState('');
   const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [dummyName, setDummyName] = useState('');
+  const [mergeDummy, setMergeDummy] = useState<DummyUser | null>(null);
+  const [mergeTarget, setMergeTarget] = useState('');
+  const [merging, setMerging] = useState(false);
   const isCreator = auth.currentUser?.email === trip.createdBy;
   const canAddParticipants = isCreator || Boolean(auth.currentUser?.email && trip.users.includes(auth.currentUser.email));
   const existingMembers = new Set(trip.users.map((email) => email.toLowerCase()));
@@ -50,6 +63,25 @@ const ParticipantsTab: React.FC<ParticipantsTabProps> = ({
     .filter((email) => users[email])
     .filter((email) => !existingMembers.has(email.toLowerCase()))
     .sort((first, second) => getUserName(first).localeCompare(getUserName(second)) || first.localeCompare(second));
+  const handleAddDummy = async () => {
+    const username = dummyName.trim();
+    if (!username) return setError('Enter a dummy username.');
+    try { await onAddDummyUser(username); setDummyName(''); setMessage(`${username} added to this trip.`); setError(''); } catch (err) { setError((err as Error).message); }
+  };
+  const handleMerge = async () => {
+    if (!mergeDummy || !mergeTarget || merging) return;
+    try {
+      setMerging(true);
+      await onMergeDummyUser(mergeDummy.id, mergeTarget);
+      setMergeDummy(null);
+      setMergeTarget('');
+      setMessage(`${mergeDummy.username} merged successfully.`);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setMerging(false);
+    }
+  };
 
   const handleAdd = async () => {
     if (adding) return;
@@ -195,7 +227,37 @@ const ParticipantsTab: React.FC<ParticipantsTabProps> = ({
             </Card>
           </Grow>
         ))}
+        {dummyUsers.some((user) => !user.mergedInto) && (
+          <Typography variant="subtitle1" sx={{ gridColumn: '1 / -1', mt: 1, fontWeight: 700 }}>
+            Trip-only participants
+          </Typography>
+        )}
+        {dummyUsers.filter((user) => !user.mergedInto).map((dummy) => (
+          <Card key={dummy.id}>
+            <CardContent sx={{ p: { xs: 2, md: 2.5 }, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
+                <Avatar sx={{ mr: 1.5, bgcolor: 'warning.main' }}><DummyPersonIcon /></Avatar>
+                <Box><Typography variant="h6" sx={{ fontSize: '1rem' }}>{dummy.username}</Typography><Typography variant="caption" color="text.secondary">Dummy participant</Typography></Box>
+              </Box>
+              {isCreator && <Stack direction="row"><Tooltip title="Merge into real user"><IconButton size="small" onClick={() => { setMergeDummy(dummy); setMergeTarget(''); setError(''); }}><MergeIcon /></IconButton></Tooltip><IconButton size="small" color="error" onClick={() => void onRemoveDummyUser(dummy.id)}><DeleteIcon /></IconButton></Stack>}
+            </CardContent>
+          </Card>
+        ))}
       </Box>
+      {isCreator && <Card sx={{ mt: 2 }}><CardContent><Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}><TextField label="Dummy username" value={dummyName} onChange={(event) => setDummyName(event.target.value)} helperText="Trip-only participant; cannot sign in." /><Button variant="outlined" startIcon={<DummyPersonIcon />} onClick={() => void handleAddDummy()}>Add dummy user</Button></Stack></CardContent></Card>}
+      <Dialog open={Boolean(mergeDummy)} onClose={() => !merging && setMergeDummy(null)} fullWidth maxWidth="xs">
+        <DialogTitle>Merge dummy user</DialogTitle>
+        <DialogContent>
+          <Typography sx={{ mb: 2 }}>Merge <strong>{mergeDummy?.username}</strong> into a real trip member. All financial records will be reassigned.</Typography>
+          <TextField select fullWidth label="Real trip member" value={mergeTarget} onChange={(event) => setMergeTarget(event.target.value)}>
+            {trip.users.map((email) => <MenuItem key={email} value={email}>{getUserName(email)} ({email})</MenuItem>)}
+          </TextField>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setMergeDummy(null)} disabled={merging}>Cancel</Button>
+          <Button variant="contained" onClick={() => void handleMerge()} disabled={!mergeTarget || merging}>{merging ? 'Merging...' : 'Merge user'}</Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };

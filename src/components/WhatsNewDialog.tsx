@@ -28,13 +28,13 @@ const WhatsNewDialog: React.FC = () => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
 
-      try {
-        const localSeenRelease = window.localStorage.getItem(LOCAL_RELEASE_KEY);
-        if (!currentUser) {
-          setOpen(localSeenRelease !== CURRENT_RELEASE.id);
-          return;
-        }
+      // Release notes are for returning signed-in users, not the first public visit.
+      if (!currentUser) {
+        setOpen(false);
+        return;
+      }
 
+      try {
         const userSnap = await getDoc(doc(db, 'users', currentUser.uid));
         const lastSeenReleaseId = userSnap.exists() ? userSnap.data().lastSeenReleaseId : null;
         // Authenticated users are tracked per account. A shared browser must not
@@ -42,7 +42,7 @@ const WhatsNewDialog: React.FC = () => {
         setOpen(lastSeenReleaseId !== CURRENT_RELEASE.id);
       } catch (error) {
         console.error('Failed to load release note status', error);
-        setOpen(currentUser ? true : window.localStorage.getItem(LOCAL_RELEASE_KEY) !== CURRENT_RELEASE.id);
+        setOpen(true);
       }
     });
 

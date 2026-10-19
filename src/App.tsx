@@ -25,7 +25,9 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { logAnalyticsEvent, logNativeAnalyticsEvent } from './utils/analytics';
 import AppErrorBoundary from './components/AppErrorBoundary';
 import AppTour from './components/AppTour';
+import AuthenticatedAdSection from './components/AuthenticatedAdSection';
 import { getErrorDetails, reportOperationalEvent } from './utils/operationalEvents';
+import { measureInitialLoad } from './utils/performance';
 
 // Lazy load pages for code splitting
 const Login = lazy(() => import('./pages/Login'));
@@ -39,6 +41,7 @@ const Admin = lazy(() => import('./pages/Admin'));
 const Support = lazy(() => import('./pages/Support'));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
 const TermsOfService = lazy(() => import('./pages/TermsOfService'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
 // Loading fallback component
 const LoadingFallback = () => <PageLoadingSkeleton />;
@@ -278,6 +281,7 @@ const OperationalErrorTracker = () => {
 function App() {
   const prefersDarkMode = useMediaQuery('(prefers-color-scheme: dark)');
   const theme = getTheme(prefersDarkMode ? 'dark' : 'light');
+  useEffect(() => { measureInitialLoad(); }, []);
 
   return (
     <ThemeProvider theme={theme}>
@@ -339,8 +343,10 @@ function App() {
                 <Route path="/create-trip" element={<ProtectedRoute><CreateTrip /></ProtectedRoute>} />
                 <Route path="/trip/:tripId" element={<ProtectedRoute><TripDetails /></ProtectedRoute>} />
                 <Route path="/trip/:tripId/analytics" element={<ProtectedRoute><TripAnalytics /></ProtectedRoute>} />
+                <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
+            <AuthenticatedAdSection />
           </Box>
           <Footer />
         </Box>

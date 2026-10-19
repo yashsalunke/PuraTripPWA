@@ -100,22 +100,22 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
               </IconButton>
             </Tooltip>
           )}
-          <NotificationCenter tripIdFilter={tripIdFilter} />
-          {showAdmin && (
+          {currentUser && <NotificationCenter tripIdFilter={tripIdFilter} />}
+          {showAdmin && currentUser && (
             <Tooltip title="Admin">
               <IconButton color="inherit" onClick={() => navigate('/admin')} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
                 <AdminIcon />
               </IconButton>
             </Tooltip>
           )}
-          <Tooltip title="Account menu">
+          {currentUser ? <Tooltip title="Account menu">
             <IconButton color="inherit" onClick={openProfileMenu} onMouseEnter={openProfileMenu} aria-label="Open account menu" aria-controls={profileMenuAnchor ? 'profile-menu' : undefined} aria-haspopup="true" size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
               <Avatar src={currentUser?.photoURL || undefined} sx={{ width: 30, height: 30, bgcolor: 'secondary.main' }}>
                 {currentUser?.displayName?.[0]?.toUpperCase() || currentUser?.email?.[0]?.toUpperCase() || <AccountIcon fontSize="small" />}
               </Avatar>
             </IconButton>
-          </Tooltip>
-          <Menu id="profile-menu" anchorEl={profileMenuAnchor} open={Boolean(profileMenuAnchor)} onClose={closeProfileMenu} MenuListProps={{ onMouseLeave: closeProfileMenu }}>
+          </Tooltip> : <Button variant="contained" size="small" onClick={() => navigate('/login')}>Sign in</Button>}
+          {currentUser && <Menu id="profile-menu" anchorEl={profileMenuAnchor} open={Boolean(profileMenuAnchor)} onClose={closeProfileMenu} MenuListProps={{ onMouseLeave: closeProfileMenu }}>
             <MenuItem onClick={() => openProfileSection('account')}><ListItemIcon><PersonIcon fontSize="small" /></ListItemIcon>Account</MenuItem>
             <MenuItem onClick={() => openProfileSection('notifications')}><ListItemIcon><NotificationsIcon fontSize="small" /></ListItemIcon>Notifications</MenuItem>
             <MenuItem onClick={() => openProfileSection('settlement-payment-details')}><ListItemIcon><AccountBalanceIcon fontSize="small" /></ListItemIcon>Settlement payment details</MenuItem>
@@ -123,7 +123,7 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
             <MenuItem onClick={() => { closeProfileMenu(); navigate('/support'); }}><ListItemIcon><HelpIcon fontSize="small" /></ListItemIcon>Help Center</MenuItem>
             <Divider />
             <MenuItem onClick={() => void handleSignOut()}><ListItemIcon><LogoutIcon fontSize="small" /></ListItemIcon>Sign out</MenuItem>
-          </Menu>
+          </Menu>}
 
           <Stack direction="row" spacing={0.25} sx={{ display: { xs: 'flex', md: 'none' } }}>
             <Tooltip title="Home">

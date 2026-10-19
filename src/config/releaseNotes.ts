@@ -1,14 +1,23 @@
 // Defines the What's New payload; changing the id causes clients to show the release dialog once.
 export const CURRENT_RELEASE = {
-  id: '2026-10-04-finance-settlement-improvements',
+  id: '2026-10-08-dummy-trip-participants',
   title: "What's New",
-  subtitle: 'See clearer balances and manage settlements with more confidence',
+  subtitle: 'Manage trip-only participants and shared expenses more easily',
   highlights: [
+    'Add trip-only dummy participants by username when someone is not joining the trip.',
+    'Include dummy participants in expenses, payments, and settlement calculations.',
+    'Merge a dummy participant into a real trip member using the guided member selector.',
     'See trip balances consistently on the Home dashboard and inside Finances.',
     'Use Pay now, Remind, or Mark paid based on whether money is owed or due to you.',
     'Get a smoother app refresh when a new version is available.',
   ],
   sections: [
+    { title: 'Trip-only Participants', items: [
+      'Add dummy participants with a username from Trip Participants.',
+      'Use dummy participants in shared expenses, payments, and settlement calculations.',
+      'Merge a dummy participant into a real trip member; existing financial records are reassigned.',
+      'Manage dummy participants with a guided dialog and real trip-member dropdown.',
+    ] },
     { title: 'Clearer Finance Summaries', items: [
       'Home dashboard balances now reflect the complete expense and payment history for each trip.',
       'Finance summaries show the correct person-specific amount you owe or should receive.',

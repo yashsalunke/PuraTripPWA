@@ -25,6 +25,31 @@ function enforceRateLimit(key, limit = 30, windowMs = 60 * 1000) {
 }
 function callerKey(context, name) { return `${name}:${context.auth?.uid || 'anonymous'}`; }
 
+// Returns only whether a verified linked phone exists; it never exposes profile data.
+exports.checkPhoneLoginEligibility = functions.https.onCall(async (data, context) => {
+  const phoneNumber = String(data?.phoneNumber || '').trim();
+  if (!/^\+[1-9]\d{7,14}$/.test(phoneNumber)) {
+    throw new functions.https.HttpsError('invalid-argument', 'A valid E.164 phone number is required.');
+  }
+
+  const requestIp = context.rawRequest?.ip || context.rawRequest?.headers?.['x-forwarded-for'] || 'unknown';
+  enforceRateLimit(`phone-login:${String(requestIp).split(',')[0].trim()}`, 12, 10 * 60 * 1000);
+
+  const users = admin.firestore().collection('users');
+  const [phoneSnapshot, mobileSnapshot] = await Promise.all([
+    users.where('phoneNumber', '==', phoneNumber).limit(10).get(),
+    users.where('mobileNumber', '==', phoneNumber).limit(10).get(),
+  ]);
+  const profiles = [...phoneSnapshot.docs, ...mobileSnapshot.docs];
+  const exists = profiles.some((entry) => {
+    const profile = entry.data() || {};
+    return profile.phoneLinked === true
+      && (profile.phoneNumber === phoneNumber || profile.mobileNumber === phoneNumber);
+  });
+
+  return { exists };
+});
+
 const runtimeConfigSecret = defineJsonSecret('RUNTIME_CONFIG');
 let cachedMailTransport = null;
 const DEFAULT_APP_BASE_URL = 'https://puratrip.web.app/';
@@ -1546,6 +1571,60 @@ exports.downloadFile = functions.https.onRequest(async (req, res) => {
     await writeOperationalEvent({ source: 'function', severity: 'error', eventType: 'download_proxy_failed', message: err.message || 'Download proxy failed', tripId: req.query.tripId, metadata: { path: String(req.query.path || '').slice(0, 300) } });
     try { res.status(500).send('Internal error'); } catch (e) {}
   }
+});
+
+// Merge a trip-only dummy participant into an authenticated trip member.
+// This runs server-side so every financial reference changes atomically and
+// the creator cannot partially migrate balances from the client.
+exports.mergeDummyTripUser = functions.https.onCall(async (data, context) => {
+  if (!context.auth?.token?.email) throw new functions.https.HttpsError('unauthenticated', 'Sign in required.');
+  const tripId = String(data?.tripId || '').trim();
+  const dummyId = String(data?.dummyId || '').trim();
+  const targetEmail = String(data?.targetEmail || '').trim().toLowerCase();
+  if (!tripId || !dummyId || !targetEmail) throw new functions.https.HttpsError('invalid-argument', 'Trip, dummy user, and target are required.');
+
+  const db = admin.firestore();
+  const tripRef = db.doc(`trips/${tripId}`);
+  const dummyRef = tripRef.collection('dummyUsers').doc(dummyId);
+  const [tripSnap, dummySnap] = await Promise.all([tripRef.get(), dummyRef.get()]);
+  if (!tripSnap.exists || tripSnap.data()?.createdBy !== context.auth.token.email) throw new functions.https.HttpsError('permission-denied', 'Only the trip creator can merge dummy users.');
+  if (!dummySnap.exists || dummySnap.data()?.mergedInto) throw new functions.https.HttpsError('failed-precondition', 'Dummy user is missing or already merged.');
+  const members = Array.isArray(tripSnap.data()?.users) ? tripSnap.data().users.map((value) => String(value).toLowerCase()) : [];
+  if (!members.includes(targetEmail)) throw new functions.https.HttpsError('invalid-argument', 'Target must be a real trip member.');
+
+  const collections = ['expenses', 'payments'];
+  const writes = [];
+  for (const collectionName of collections) {
+    const snapshot = await tripRef.collection(collectionName).get();
+    snapshot.forEach((entry) => {
+      const value = entry.data() || {};
+      const next = { ...value };
+      let changed = false;
+      if (collectionName === 'expenses') {
+        if (value.paidBy === dummyId) { next.paidBy = targetEmail; changed = true; }
+        if (Array.isArray(value.splitWith) && value.splitWith.includes(dummyId)) {
+          next.splitWith = Array.from(new Set(value.splitWith.map((item) => item === dummyId ? targetEmail : item)));
+          changed = true;
+        }
+        if (value.splitValues && Object.prototype.hasOwnProperty.call(value.splitValues, dummyId)) {
+          next.splitValues = { ...value.splitValues, [targetEmail]: Number(value.splitValues[targetEmail] || 0) + Number(value.splitValues[dummyId] || 0) };
+          delete next.splitValues[dummyId];
+          changed = true;
+        }
+      } else {
+        if (value.fromUser === dummyId) { next.fromUser = targetEmail; changed = true; }
+        if (value.toUser === dummyId) { next.toUser = targetEmail; changed = true; }
+      }
+      if (changed) writes.push({ ref: entry.ref, data: { ...next, mergedDummyUser: dummyId, mergedAt: admin.firestore.FieldValue.serverTimestamp() } });
+    });
+  }
+  for (let index = 0; index < writes.length; index += 400) {
+    const batch = db.batch();
+    writes.slice(index, index + 400).forEach((write) => batch.set(write.ref, write.data));
+    await batch.commit();
+  }
+  await dummyRef.update({ mergedInto: targetEmail, mergedAt: admin.firestore.FieldValue.serverTimestamp() });
+  return { tripId, dummyId, targetEmail, migratedRecords: writes.length };
 });
 
 // Generate a JPEG thumbnail server-side for videos that the browser cannot decode (for example HEVC/H.265).

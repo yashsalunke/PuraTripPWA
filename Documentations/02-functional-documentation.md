@@ -139,7 +139,7 @@ Document capabilities:
 
 ## Participants
 
-The trip participant list is derived from the trip `users` array and user profile documents. Members can be added by email or linked phone number. Members can leave a trip. Trip owners can remove participants depending on UI permissions in the participant tab.
+The trip participant list includes signed-in members and trip-only dummy users. The trip creator can add dummy users by username so expenses and payments can be planned before everyone joins. Dummy users cannot sign in or access other trips. The creator can later merge a dummy user into an existing signed-in member; financial records are reassigned to that member.
 
 ## Locations
 
@@ -199,7 +199,7 @@ Analytics visualizes total expense, each member's contribution, owed amounts, an
 
 ## What's New
 
-The app shows a What's New popup once per release. Release content is configured in `src/config/releaseNotes.ts`. Logged-in users save the last seen release id in their profile document; the browser also stores the last seen release id locally.
+The app shows a What's New popup once per release to signed-in users. Release content is configured in `src/config/releaseNotes.ts`. Logged-in users save the last seen release id in their profile document; the browser also stores the last seen release id locally. Signed-out first visits go directly to the public landing experience.
 
 If the release-status profile read fails, the popup remains visible for signed-in users so a failed status lookup does not incorrectly suppress an update.
 

@@ -10,7 +10,7 @@ const loadAdSenseScript = (adClient: string) => {
   if (adsenseScriptPromise) return adsenseScriptPromise;
 
   adsenseScriptPromise = new Promise((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>('script[data-puratrip-adsense]');
+    const existing = document.querySelector<HTMLScriptElement>('script[src*="pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"]');
     if (existing) {
       existing.addEventListener('load', () => resolve(), { once: true });
       existing.addEventListener('error', () => reject(new Error('AdSense failed to load')), { once: true });
@@ -20,7 +20,6 @@ const loadAdSenseScript = (adClient: string) => {
     const script = document.createElement('script');
     script.async = true;
     script.crossOrigin = 'anonymous';
-    script.dataset.puratripAdsense = 'true';
     script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(adClient)}`;
     script.onload = () => {
       (window as any).adsbygoogleScriptLoaded = true;
