@@ -74,7 +74,6 @@ const THUMBNAIL_MAX_SIZE = 480;
 const THUMBNAIL_QUALITY = 0.72;
 export const PHOTO_THUMBNAIL_VERSION = 2;
 export const VIDEO_THUMBNAIL_VERSION = 3;
-const MAX_MEDIA_FILE_SIZE = 500 * 1024 * 1024;
 const MAX_CONCURRENT_MEDIA_UPLOADS = 2;
 const MEDIA_UPLOAD_DB = 'puratrip-media-upload-queue';
 const MEDIA_UPLOAD_DB_VERSION = 1;
@@ -744,10 +743,6 @@ class UploadManagerClass {
         console.warn('Skipping unsupported media file', file.name);
         return false;
       }
-      if (file.size > MAX_MEDIA_FILE_SIZE) {
-        console.warn('Skipping media file over 500 MB', file.name);
-        return false;
-      }
       return true;
     });
     if (validFiles.length === 0) throw new Error('No supported media files were selected.');
@@ -772,10 +767,6 @@ class UploadManagerClass {
     if (!isImageFile(file) && !isVideoFile(file)) {
       throw new Error('Only image and video files can be uploaded here.');
     }
-    if (file.size > MAX_MEDIA_FILE_SIZE) {
-      throw new Error('Media files must be 500 MB or smaller.');
-    }
-
     const id = `${batchId}-${index}`;
     this.uploads[id] = {
       id,

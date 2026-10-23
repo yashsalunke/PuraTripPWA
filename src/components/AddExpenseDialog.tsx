@@ -84,7 +84,10 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
   const splitValuesValid = expenseSplitMode === 'equal'
     ? expenseSplitWith.length > 0
     : splitParticipants.length > 0
-      && splitParticipants.every((email) => Number.isFinite(Number(expenseSplitValues[email])) && Number(expenseSplitValues[email]) >= 0 && (expenseSplitMode === 'percentage' || Number.isInteger(Number(expenseSplitValues[email]))))
+      && splitParticipants.every((email) => {
+        const value = Number(expenseSplitValues[email] ?? 0);
+        return Number.isFinite(value) && value >= 0 && (expenseSplitMode === 'percentage' || Number.isInteger(value));
+      })
       && Math.abs(splitTotal - splitTarget) <= 0.01;
   const isFormValid = Boolean(
     expenseDesc.trim()

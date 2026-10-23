@@ -6,6 +6,7 @@ import { alpha, useTheme } from '@mui/material/styles';
 import { collection, addDoc, onSnapshot, query, orderBy, Timestamp, doc, runTransaction, FieldPath } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { createNotification } from '../utils/notificationManager';
+import { runWriteOnce } from '../utils/writeGate';
 import { formatUserNameEmail } from '../utils/userDisplay';
 import MobilePrimaryAction from './MobilePrimaryAction';
 
@@ -154,12 +155,12 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
     const { hasEveryoneMention, mentionedUsers } = getMentionTargets(newMessage, otherUsers);
     const mentions = hasEveryoneMention ? ['everyone'] : mentionedUsers;
 
-    await addDoc(collection(db, 'trips', tripId, 'messages'), {
+    await runWriteOnce(`chat-message:${tripId}:${currentUserEmail}:${newMessage.trim()}`, () => addDoc(collection(db, 'trips', tripId, 'messages'), {
       text: newMessage,
       sender: currentUserEmail,
       timestamp: Timestamp.now(),
       mentions,
-    });
+    }));
 
     // Create notifications for everyone on normal messages, only mentioned people on direct mentions,
     // and everyone on @everyone.
@@ -235,7 +236,7 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
     const options = pollOptions.map((option) => option.trim()).filter(Boolean);
     if (!currentUserEmail || !pollQuestion.trim() || options.length < 2) return;
 
-    await addDoc(collection(db, 'trips', tripId, 'messages'), {
+    await runWriteOnce(`chat-poll:${tripId}:${currentUserEmail}:${pollQuestion.trim()}:${options.join('|')}`, () => addDoc(collection(db, 'trips', tripId, 'messages'), {
       text: pollQuestion.trim(),
       sender: currentUserEmail,
       timestamp: Timestamp.now(),
@@ -247,7 +248,7 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
         allowMultiple: pollAllowMultiple,
         votes: {},
       },
-    });
+    }));
 
     setPollQuestion('');
     setPollOptions(['', '']);

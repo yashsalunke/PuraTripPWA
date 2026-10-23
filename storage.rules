@@ -7,8 +7,7 @@ service firebase.storage {
         && request.auth.token.email in firestore.get(/databases/(default)/documents/trips/$(tripId)).data.users;
     }
     match /trips/{tripId}/{allPaths=**} {
-      allow read, write: if member(tripId)
-        && (request.resource == null || request.resource.size < 200 * 1024 * 1024);
+      allow read, write: if member(tripId);
     }
     match /users/{uid}/{allPaths=**} {
       allow read, write: if signedIn() && request.auth.uid == uid;

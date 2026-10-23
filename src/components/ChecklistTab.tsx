@@ -7,6 +7,7 @@ import {
 import { Add as AddIcon, Delete as DeleteIcon, Checklist as ChecklistIcon } from '@mui/icons-material';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase/config';
+import { runWriteOnce } from '../utils/writeGate';
 
 interface ChecklistItem {
   id: string;
@@ -42,13 +43,13 @@ const ChecklistTab: React.FC<ChecklistTabProps> = ({ tripId, users }) => {
     if (!trimmed) return;
     try {
       setError('');
-      await addDoc(collection(db, 'trips', tripId, 'checklist'), {
+      await runWriteOnce(`checklist-add:${tripId}:${trimmed}:${assignedTo}:${kind}`, () => addDoc(collection(db, 'trips', tripId, 'checklist'), {
         title: trimmed,
         kind,
         assignedTo: assignedTo || null,
         completed: false,
         createdAt: serverTimestamp(),
-      });
+      }));
       setTitle('');
     } catch {
       setError('Could not add this checklist item.');

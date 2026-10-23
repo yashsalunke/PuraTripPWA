@@ -2,12 +2,13 @@
 import React, { useState } from 'react';
 import { Container, Typography, TextField, Button, Box, Chip, Card, CardContent, Avatar, Stack, Autocomplete, createFilterOptions } from '@mui/material';
 import { Add as AddIcon, Delete as DeleteIcon, GroupAdd as GroupAddIcon, TripOrigin as TripIcon, ArrowBack as ArrowBackIcon } from '@mui/icons-material';
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
 import { findUserByPhoneNumber, looksLikePhoneNumber } from '../utils/profile';
 import { formatUserNameEmail } from '../utils/userDisplay';
+import { runWriteOnce } from '../utils/writeGate';
 
 const CreateTrip: React.FC = () => {
   const [tripName, setTripName] = useState('');
@@ -89,7 +90,7 @@ const CreateTrip: React.FC = () => {
     const users = [user.email!, ...userEmails];
 
     try {
-      await addDoc(collection(db, 'trips'), {
+      await runWriteOnce(`create-trip:${user.uid}`, async () => setDoc(doc(db, 'trips', crypto.randomUUID()), {
         name: tripName,
         users,
         createdBy: user.email,
@@ -99,7 +100,7 @@ const CreateTrip: React.FC = () => {
         isActive: true,
         createdAtMillis: Date.now(),
         createdAt: serverTimestamp(),
-      });
+      }));
       navigate('/');
     } catch (error) {
       console.error('Error creating trip: ', error);

@@ -3,38 +3,57 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function self(uid) { return signedIn() && request.auth.uid == uid; }
-    function tripCreator(tripId) {
-      return signedIn() && get(/databases/$(database)/documents/trips/$(tripId)).data.createdBy == request.auth.token.email;
-    }
-    function tripMember(tripId) {
-      return signedIn()
-        && request.auth.token.email != null
-        && request.auth.token.email in get(/databases/$(database)/documents/trips/$(tripId)).data.users;
-    }
+    function email() { return signedIn() && request.auth.token.email != null ? request.auth.token.email : ''; }
+    function admin() { return signedIn() && request.auth.token.admin == true; }
+    function tripExists(id) { return exists(/databases/$(database)/documents/trips/$(id)); }
+    function trip(id) { return get(/databases/$(database)/documents/trips/$(id)).data; }
+    function member(id) { return signedIn() && tripExists(id) && email() in trip(id).users; }
+    function creator(id) { return signedIn() && tripExists(id) && trip(id).createdBy == email(); }
+    function tripWrite(id) { return member(id) || creator(id) || admin(); }
+
     match /users/{uid} {
-      // Trip members need profile names for shared trip UI. Writes remain owner-only.
       allow read: if signedIn();
       allow create, update, delete: if self(uid);
     }
-    // These collections are read by public/update screens before authentication
-    // is restored. Keep writes authenticated so anonymous clients cannot inject
-    // announcements, logs, broadcasts, or release records.
+    match /admin/{adminId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+    match /trips/{tripId} {
+      allow get: if admin() || (signedIn() && (email() in resource.data.users || resource.data.createdBy == email())) || (!signedIn() && resource.data.isActive != false);
+      allow list: if signedIn() && (admin() || email() in resource.data.users);
+      allow create: if signedIn() && request.resource.data.createdBy == email() && email() in request.resource.data.users;
+      allow update: if admin() || creator(tripId)
+        || (member(tripId) && request.resource.data.users == resource.data.users)
+        || (signedIn() && resource.data.isActive != false && request.resource.data.users.hasAll(resource.data.users)
+          && request.resource.data.users.size() == resource.data.users.size() + 1 && email() in request.resource.data.users);
+      allow delete: if admin() || creator(tripId);
+    }
+    match /trips/{tripId}/{document=**} {
+      allow read, write: if tripWrite(tripId);
+    }
     match /announcements/{announcementId} {
       allow read: if true;
-      allow write: if signedIn();
+      allow write: if admin();
     }
     match /announcementLogs/{logId} {
-      allow read: if true;
-      allow write: if signedIn();
+      allow read: if signedIn();
+      allow create, update: if signedIn();
+      allow delete: if admin();
     }
     match /adminbroadcasts/{broadcastId} {
       allow read: if true;
-      allow write: if signedIn();
+      allow write: if admin();
     }
     match /releaseNotifications/{notificationId} {
       allow read: if true;
-      allow write: if signedIn();
+      allow write: if admin();
     }
-    match /{document=**} { allow read, write: if signedIn(); }
+    match /notifications/{notificationId} {
+      allow read, update, delete: if signedIn() && resource.data.userEmail == email();
+      allow create: if signedIn() && request.resource.data.userEmail is string;
+    }
+    match /operationalEvents/{eventId} { allow read, write: if admin(); }
+    match /{document=**} { allow read, write: if false; }
   }
 }

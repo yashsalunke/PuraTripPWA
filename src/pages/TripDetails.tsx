@@ -1169,16 +1169,20 @@ const TripDetails: React.FC = () => {
       hasErrors = true;
     }
     
-    if (expenseSplitWith.length === 0) {
+    if (expenseSplitMode === 'equal' && expenseSplitWith.length === 0) {
       setExpenseSplitWithError('Please select at least one person to split with');
       hasErrors = true;
     }
 
     if (expenseSplitMode !== 'equal') {
-      const values = expenseSplitWith.map((email) => Number(expenseSplitValues[email] || 0));
+      const values = (expenseSplitMode === 'amount' ? trip?.users || [] : expenseSplitWith)
+        .map((email) => Number(expenseSplitValues[email] || 0));
       const total = values.reduce((sum, value) => sum + value, 0);
       const target = expenseSplitMode === 'percentage' ? 100 : Math.round(parseFloat(expenseAmount || '0'));
-      if (values.some((value) => value < 0 || (expenseSplitMode === 'amount' && !Number.isInteger(value))) || Math.abs(total - target) > 0.01) {
+      const hasParticipant = (expenseSplitMode === 'amount' || expenseSplitMode === 'percentage') && values.some((value) => value > 0);
+      if (values.some((value) => value < 0 || (expenseSplitMode === 'amount' && !Number.isInteger(value)))
+        || ((expenseSplitMode === 'amount' || expenseSplitMode === 'percentage') && !hasParticipant)
+        || Math.abs(total - target) > 0.01) {
         setExpenseSplitWithError(expenseSplitMode === 'percentage'
           ? 'Percentages for selected people must total exactly 100%.'
           : 'Custom amounts for selected people must total the expense amount.');
@@ -1250,7 +1254,13 @@ const TripDetails: React.FC = () => {
     }
 
     const amount = Math.round(parseFloat(expenseAmount));
-    const recipients = getUniqueTripUsers([expensePaidBy, ...expenseSplitWith]);
+    const persistedSplitWith = expenseSplitMode === 'amount' || expenseSplitMode === 'percentage'
+      ? (trip.users || []).filter((email) => Number(expenseSplitValues[email] || 0) > 0)
+      : expenseSplitWith;
+    const persistedSplitValues = expenseSplitMode === 'equal'
+      ? {}
+      : Object.fromEntries(persistedSplitWith.map((email) => [email, Number(expenseSplitValues[email] || 0)]));
+    const recipients = getUniqueTripUsers([expensePaidBy, ...persistedSplitWith]);
     const wasEditingExpense = Boolean(editingExpense);
     setFinanceProgressLabel(wasEditingExpense ? 'Saving expense...' : 'Adding expense...');
     setAddExpenseOpen(false);
@@ -1266,9 +1276,9 @@ const TripDetails: React.FC = () => {
             description: expenseDesc,
             amount,
             paidBy: expensePaidBy,
-            splitWith: expenseSplitWith,
+            splitWith: persistedSplitWith,
             splitMode: expenseSplitMode,
-            splitValues: expenseSplitMode === 'equal' ? {} : expenseSplitValues,
+            splitValues: persistedSplitValues,
             category: expenseCategory,
           },
         }, trip.users);
@@ -1278,9 +1288,9 @@ const TripDetails: React.FC = () => {
           description: expenseDesc,
           amount,
           paidBy: expensePaidBy,
-          splitWith: expenseSplitWith,
+          splitWith: persistedSplitWith,
           splitMode: expenseSplitMode,
-          splitValues: expenseSplitMode === 'equal' ? {} : expenseSplitValues,
+          splitValues: persistedSplitValues,
           category: expenseCategory,
         } : expense));
 
@@ -1299,9 +1309,9 @@ const TripDetails: React.FC = () => {
           description: expenseDesc,
           amount,
           paidBy: expensePaidBy,
-          splitWith: expenseSplitWith,
+          splitWith: persistedSplitWith,
           splitMode: expenseSplitMode,
-          splitValues: expenseSplitMode === 'equal' ? {} : expenseSplitValues,
+          splitValues: persistedSplitValues,
           timestamp,
           category: expenseCategory,
         });
@@ -1310,9 +1320,9 @@ const TripDetails: React.FC = () => {
           description: expenseDesc,
           amount,
           paidBy: expensePaidBy,
-          splitWith: expenseSplitWith,
+          splitWith: persistedSplitWith,
           splitMode: expenseSplitMode,
-          splitValues: expenseSplitMode === 'equal' ? {} : expenseSplitValues,
+          splitValues: persistedSplitValues,
           timestamp,
           category: expenseCategory,
         }, ...current]);
