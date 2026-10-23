@@ -1,5 +1,25 @@
 # PuraTrip Release Notes
 
+## Latest improvements - October 23, 2026
+
+### Easier Shared Expenses
+
+- Add a custom amount split by entering amounts only for the people sharing that expense.
+- Add a percentage split by entering percentages only for the people sharing that expense.
+- Save the expense when the entered amounts total the expense, or the percentages total 100%.
+- Avoid duplicate expenses when Save is tapped more than once.
+
+### More Reliable Trip Updates
+
+- Trip changes save more reliably after quick repeated taps.
+- Expenses, payments, decisions, documents, itinerary items, media details, and profile changes update more smoothly.
+- Upload and delete actions are less likely to create duplicate records.
+
+### Smoother App Updates
+
+- Refreshing after an update keeps your sign-in session.
+- The app continues to work more smoothly across phones and desktop browsers.
+
 ## Latest improvements - October 8, 2026
 
 ### Trip-only Participants

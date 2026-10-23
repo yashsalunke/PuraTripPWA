@@ -1,9 +1,13 @@
 // Defines the What's New payload; changing the id causes clients to show the release dialog once.
 export const CURRENT_RELEASE = {
-  id: '2026-10-08-dummy-trip-participants',
+  id: '2026-10-23-expenses-and-reliability',
   title: "What's New",
-  subtitle: 'Manage trip-only participants and shared expenses more easily',
+  subtitle: 'Share expenses more easily and save trip changes more reliably',
   highlights: [
+    'Split an expense by custom amounts or percentages without filling in every person.',
+    'Prevent duplicate expenses and repeated changes when you tap Save quickly.',
+    'Get smoother updates for expenses, payments, plans, documents, media, and profile changes.',
+    'Keep your sign-in session when the app refreshes after an update.',
     'Add trip-only dummy participants by username when someone is not joining the trip.',
     'Include dummy participants in expenses, payments, and settlement calculations.',
     'Merge a dummy participant into a real trip member using the guided member selector.',
@@ -12,6 +16,20 @@ export const CURRENT_RELEASE = {
     'Get a smoother app refresh when a new version is available.',
   ],
   sections: [
+    { title: 'Easier Shared Expenses', items: [
+      'Enter custom amounts only for the people sharing an expense.',
+      'Enter percentages only for the people sharing an expense.',
+      'Save when custom amounts total the expense or percentages total 100%.',
+      'Avoid duplicate expenses when Save is tapped more than once.',
+    ] },
+    { title: 'More Reliable Trip Updates', items: [
+      'Trip changes save more reliably after quick repeated taps.',
+      'Expenses, payments, plans, documents, media details, and profile changes update more smoothly.',
+      'Upload and delete actions are less likely to create duplicate records.',
+    ] },
+    { title: 'Smoother App Updates', items: [
+      'Keep your sign-in session when the app refreshes after an update.',
+    ] },
     { title: 'Trip-only Participants', items: [
       'Add dummy participants with a username from Trip Participants.',
       'Use dummy participants in shared expenses, payments, and settlement calculations.',
