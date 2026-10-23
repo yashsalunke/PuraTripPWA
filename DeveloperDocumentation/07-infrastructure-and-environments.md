@@ -24,7 +24,7 @@ firebase.cmd deploy --only functions
 firebase.cmd deploy
 ```
 
-Use the narrowest target. For releases, use the GitHub Actions `Promote release` workflow so one artifact moves development -> production. Protect both GitHub Environments. A build or local rule file does not prove deployed behavior. Record target, commit/version, timestamp, operator, and verification result after every approved deployment.
+Use the narrowest target. A build or local rule file does not prove deployed behavior. Record target, commit/version, timestamp, operator, and verification result after every approved deployment.
 
 After every Hosting deployment, run the deployment smoke test. If it fails, stop promotion and use the affected site's Firebase Hosting release history or `firebase hosting:rollback` after recording the incident and obtaining the environment's approval.
 

@@ -22,6 +22,7 @@ import { auth, db, googleApiKey, googleAppId } from '../firebase/config';
 import { UploadManager, isSupportedDocumentFile } from '../services/UploadManager';
 import { ACCESS_OPTIONS, DOCUMENT_ACCEPT, DRIVE_FOLDER_MIME, GOOGLE_EXPORTS, formatFileSize, getDeletedTime, getDocumentIcon, getExtension, getItemTime, getPreviewType, isDeleted, isFolder, isOwnedBy, type DocumentAccessLevel, type DriveFile, type GooglePickerApi, type GooglePickerDocument, type GooglePickerView, type PickedDriveItem, type TripDocument } from '../features/documents/documentModel';
 import MobilePrimaryAction from './MobilePrimaryAction';
+import { runWriteOnce } from '../utils/writeGate';
 
 interface DocumentsTabProps {
   tripId: string;
@@ -215,14 +216,14 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users, r
     if (!cleanName) return;
 
     try {
-      await addDoc(collection(db, 'trips', tripId, 'documents'), {
+      await runWriteOnce(`document-folder:${tripId}:${currentFolderId || 'root'}:${cleanName}`, () => addDoc(collection(db, 'trips', tripId, 'documents'), {
         type: 'folder',
         name: cleanName,
         parentId: currentFolderId,
         createdBy: currentUserEmail,
         uploadedBy: currentUserEmail,
         uploadedAt: Timestamp.now(),
-      });
+      }));
     } catch (error) {
       console.error('Folder create failed', error);
       toast.error('Folder not created');
@@ -720,10 +721,10 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users, r
 
     setRestoringIds((current) => new Set([...current, ...itemsToRestore.map((item) => item.id)]));
     try {
-      await Promise.all(itemsToRestore.map((item) => updateDoc(doc(db, 'trips', tripId, 'documents', item.id), {
+      await runWriteOnce(`document-restore:${tripId}:${itemsToRestore.map((item) => item.id).sort().join(',')}`, () => Promise.all(itemsToRestore.map((item) => updateDoc(doc(db, 'trips', tripId, 'documents', item.id), {
         deletedAt: deleteField(),
         deletedBy: deleteField(),
-      })));
+      }))));
       toast.success(`Restored ${itemsToRestore.length} item${itemsToRestore.length === 1 ? '' : 's'}`);
     } catch (error) {
       console.error('Document restore failed', error);
@@ -742,7 +743,7 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users, r
     if (!window.confirm('Move document to recycle bin?')) return;
 
     try {
-      await softDeleteItems([item]);
+      await runWriteOnce(`document-delete:${tripId}:${item.id}`, () => softDeleteItems([item]));
       setSelectedIds((current) => {
         const next = new Set(current);
         next.delete(item.id);
@@ -776,7 +777,7 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users, r
     if (!window.confirm(`Delete ${totalItems} selected item${totalItems === 1 ? '' : 's'}?`)) return;
 
     try {
-      await softDeleteItems([...documentsToDelete, ...foldersToDelete]);
+      await runWriteOnce(`document-delete-selected:${tripId}:${[...documentsToDelete, ...foldersToDelete].map((item) => item.id).sort().join(',')}`, () => softDeleteItems([...documentsToDelete, ...foldersToDelete]));
       toast.success(`Moved ${totalItems} item${totalItems === 1 ? '' : 's'} to recycle bin`);
     } catch (error) {
       console.error('Document delete failed', error);

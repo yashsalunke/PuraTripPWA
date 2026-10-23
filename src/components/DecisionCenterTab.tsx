@@ -20,6 +20,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '../firebase/config';
 import { calculateRankedScores, sanitizeRanking } from '../utils/decisionCenter';
+import { runWriteOnce } from '../utils/writeGate';
 import ResponsiveFormDialog from './ResponsiveFormDialog';
 
 type DecisionKind = 'destination' | 'hotel' | 'activity' | 'other';
@@ -126,6 +127,7 @@ const DecisionCenterTab: React.FC<Props> = ({ tripId, users }) => {
       return;
     }
     try {
+      const written = await runWriteOnce(`decision-save:${tripId}:${editing?.id || title.trim()}`, async () => {
       if (editing) {
         await updateDoc(doc(db, 'trips', tripId, 'decisions', editing.id), {
           title: title.trim(), kind, options: cleanOptions, deadlineAtMillis,
@@ -145,6 +147,8 @@ const DecisionCenterTab: React.FC<Props> = ({ tripId, users }) => {
           createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
         });
       }
+      });
+      if (written === undefined) return;
       setEditorOpen(false);
     } catch {
       setError('Could not save this decision.');
@@ -159,12 +163,13 @@ const DecisionCenterTab: React.FC<Props> = ({ tripId, users }) => {
       return;
     }
     try {
-      await updateDoc(
+      const written = await runWriteOnce(`decision-ranking:${tripId}:${decision.id}:${currentEmail}`, () => updateDoc(
         doc(db, 'trips', tripId, 'decisions', decision.id),
         new FieldPath('votes', currentEmail), ranking,
         'lastEditedBy', currentEmail,
         'updatedAt', serverTimestamp(),
-      );
+      ));
+      if (written === undefined) return;
       setRankings((current) => {
         const next = { ...current };
         delete next[decision.id];
@@ -195,7 +200,7 @@ const DecisionCenterTab: React.FC<Props> = ({ tripId, users }) => {
   const confirmDecision = async () => {
     if (!confirming || !confirmedOptionId) return;
     try {
-      await updateDoc(doc(db, 'trips', tripId, 'decisions', confirming.id), {
+      const written = await runWriteOnce(`decision-confirm:${tripId}:${confirming.id}`, () => updateDoc(doc(db, 'trips', tripId, 'decisions', confirming.id), {
         status: 'confirmed', confirmedOptionId,
         baseVersion: confirming.version || 1,
         version: (confirming.version || 1) + 1,
@@ -204,7 +209,8 @@ const DecisionCenterTab: React.FC<Props> = ({ tripId, users }) => {
         editToken: crypto.randomUUID(),
         confirmedAt: serverTimestamp(), updatedAt: serverTimestamp(),
         conflict: null,
-      });
+      }));
+      if (written === undefined) return;
       setConfirming(null);
     } catch {
       setError('Could not confirm the final choice.');
@@ -222,7 +228,7 @@ const DecisionCenterTab: React.FC<Props> = ({ tripId, users }) => {
       confirmedOptionId: previous.confirmedOptionId || null,
     } : {};
     try {
-      await updateDoc(doc(db, 'trips', tripId, 'decisions', decision.id), {
+      const written = await runWriteOnce(`decision-conflict:${tripId}:${decision.id}`, () => updateDoc(doc(db, 'trips', tripId, 'decisions', decision.id), {
         ...restored,
         conflict: null,
         baseVersion: decision.version || 1,
@@ -230,7 +236,8 @@ const DecisionCenterTab: React.FC<Props> = ({ tripId, users }) => {
         lastEditedBy: currentEmail,
         editToken: crypto.randomUUID(),
         updatedAt: serverTimestamp(),
-      });
+      }));
+      if (written === undefined) return;
     } catch {
       setError('Could not resolve this conflict.');
     }
@@ -259,7 +266,7 @@ const DecisionCenterTab: React.FC<Props> = ({ tripId, users }) => {
         return <Card key={decision.id} variant="outlined"><CardContent>
           <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" gap={1}>
             <Box><Stack direction="row" flexWrap="wrap" gap={1} alignItems="center"><Typography variant="h6">{decision.title}</Typography><Chip size="small" label={decision.kind} /><Chip size="small" color={decision.status === 'confirmed' ? 'success' : expired ? 'warning' : 'primary'} label={decision.status === 'confirmed' ? 'Confirmed' : expired ? 'Voting ended' : 'Open'} /></Stack><Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Deadline: {new Date(decision.deadlineAtMillis).toLocaleString()} · {Object.keys(decision.votes || {}).length} voter{Object.keys(decision.votes || {}).length === 1 ? '' : 's'} · Created by {userLabel(decision.createdBy)}</Typography></Box>
-            {decision.createdBy === currentEmail && <Stack direction="row">{decision.status === 'open' && <IconButton aria-label="Edit decision" onClick={() => openEdit(decision)}><EditIcon /></IconButton>}<IconButton color="error" aria-label="Delete decision" onClick={() => { if (window.confirm(`Delete “${decision.title}”?`)) void deleteDoc(doc(db, 'trips', tripId, 'decisions', decision.id)); }}><DeleteIcon /></IconButton></Stack>}
+            {decision.createdBy === currentEmail && <Stack direction="row">{decision.status === 'open' && <IconButton aria-label="Edit decision" onClick={() => openEdit(decision)}><EditIcon /></IconButton>}<IconButton color="error" aria-label="Delete decision" onClick={() => { if (window.confirm(`Delete “${decision.title}”?`)) void runWriteOnce(`decision-delete:${tripId}:${decision.id}`, () => deleteDoc(doc(db, 'trips', tripId, 'decisions', decision.id))); }}><DeleteIcon /></IconButton></Stack>}
           </Stack>
           {decision.conflict && <Alert severity="warning" sx={{ mt: 1.5 }} action={<Stack direction="row"><Button size="small" onClick={() => void resolveConflict(decision, true)}>Restore earlier</Button><Button size="small" onClick={() => void resolveConflict(decision, false)}>Keep current</Button></Stack>}>Another edit was saved while this item was offline. Review and choose a version.</Alert>}
           {confirmed && <Alert icon={<ConfirmIcon />} severity="success" sx={{ mt: 1.5 }}><strong>Final choice:</strong> {confirmed.label}</Alert>}

@@ -160,7 +160,7 @@ Deploy production:
 npm.cmd run deploy:prod
 ```
 
-For controlled promotion, use the GitHub Actions `Promote release` workflow. It requires protected `development` and `production` environments and deploys the same artifact sequentially.
+Review and approve production deployment after development validation and the deployment smoke test.
 
 Deploy functions:
 

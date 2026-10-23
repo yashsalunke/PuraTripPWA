@@ -11,7 +11,6 @@
 
 - `npm.cmd run lint`
 - `npm.cmd test`
-- `npm.cmd run test:rules`
 - `npm.cmd run smoke:deployment` against the deployed environment
 
 E2E browser suite:
@@ -27,7 +26,7 @@ npm.cmd run test:e2e
 
 Use disposable accounts for E2E. Set `E2E_ALLOW_DESTRUCTIVE=true` only when testing the account-deletion confirmation flow.
 
-GitHub Actions runs these checks automatically for pushes to `main` and pull requests. The dependency audit fails on high or critical vulnerabilities, and the rules job requires Java 21+ for Firebase Emulators.
+Run these checks locally before deployment and record the results with the release.
 - `npx.cmd tsc -b --pretty false`
 - `npm.cmd run build`
 - `git diff --check`

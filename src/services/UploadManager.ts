@@ -10,6 +10,7 @@ import { createNotification } from '../utils/notificationManager';
 import { formatAuthUserNameEmail } from '../utils/userDisplay';
 import { toast } from 'react-toastify';
 import { getErrorDetails, reportOperationalEvent } from '../utils/operationalEvents';
+import { runWriteOnce } from '../utils/writeGate';
 
 export type UploadState = {
   id: string;
@@ -1016,7 +1017,7 @@ class UploadManagerClass {
       async () => {
         try {
           const downloadURL = await getDownloadURL(storageRef);
-          await addDoc(collection(db, 'trips', tripId, 'documents'), {
+          await runWriteOnce(`document-upload-record:${tripId}:${uploadPath}`, () => addDoc(collection(db, 'trips', tripId, 'documents'), {
             url: downloadURL,
             storagePath: uploadPath,
             folderId,
@@ -1026,7 +1027,7 @@ class UploadManagerClass {
             contentType: file.type || null,
             size: file.size,
             name: file.name,
-          });
+          }));
 
           try {
             const uploaderEmail = auth.currentUser?.email || null;

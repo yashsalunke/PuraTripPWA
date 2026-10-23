@@ -11,6 +11,7 @@ import { functions } from '../firebase/config';
 import { httpsCallable } from 'firebase/functions';
 import { useDataCache } from '../contexts/DataCacheContext';
 import { getAdminPreviewEmail, isAdminPreviewMode } from '../utils/adminPreview';
+import { runWriteOnce } from '../utils/writeGate';
 import PageLoadingSkeleton from '../components/PageLoadingSkeleton';
 
 // New component imports
@@ -589,7 +590,7 @@ const TripDetails: React.FC = () => {
     const previous = photos.find((item) => item.id === photo.id);
     setPhotos((current) => current.map((item) => item.id === photo.id ? { ...item, deletedAt: null, deletedBy: null } : item));
     try {
-      await updateDoc(doc(db, 'trips', tripId, 'photos', photo.id), { deletedAt: null, deletedBy: null });
+      await runWriteOnce(`media-restore:${tripId}:${photo.id}`, () => updateDoc(doc(db, 'trips', tripId, 'photos', photo.id), { deletedAt: null, deletedBy: null }));
       if (auth.currentUser) await addDoc(collection(db, 'trips', tripId, 'mediaAuditLogs'), { action: 'restore', mediaIds: [photo.id], count: 1, actor: auth.currentUser.email || auth.currentUser.uid, createdAt: Timestamp.now() });
       toast.success('Media restored from the recycle bin.');
     } catch (error) {
@@ -606,7 +607,7 @@ const TripDetails: React.FC = () => {
     const previous = photos.filter((photo) => ids.has(photo.id));
     setPhotos((current) => current.filter((photo) => !ids.has(photo.id)));
     try {
-      await Promise.all(photosToDelete.map((photo) => deleteDoc(doc(db, 'trips', tripId, 'photos', photo.id))));
+      await runWriteOnce(`media-delete:${tripId}:${photosToDelete.map((photo) => photo.id).sort().join(',')}`, () => Promise.all(photosToDelete.map((photo) => deleteDoc(doc(db, 'trips', tripId, 'photos', photo.id)))));
       if (auth.currentUser) await addDoc(collection(db, 'trips', tripId, 'mediaAuditLogs'), { action: 'permanent_delete', mediaIds: photosToDelete.map((photo) => photo.id), count: photosToDelete.length, actor: auth.currentUser.email || auth.currentUser.uid, createdAt: Timestamp.now() });
       toast.success('Selected media permanently deleted.');
     } catch (error) {
@@ -621,7 +622,7 @@ const TripDetails: React.FC = () => {
     const restoredAt = Timestamp.now();
     setPhotos((current) => current.map((item) => photosToRestore.some((photo) => photo.id === item.id) ? { ...item, deletedAt: null, deletedBy: null } : item));
     try {
-      await Promise.all(photosToRestore.map((photo) => updateDoc(doc(db, 'trips', tripId, 'photos', photo.id), { deletedAt: null, deletedBy: null })));
+      await runWriteOnce(`media-restore-bulk:${tripId}:${photosToRestore.map((photo) => photo.id).sort().join(',')}`, () => Promise.all(photosToRestore.map((photo) => updateDoc(doc(db, 'trips', tripId, 'photos', photo.id), { deletedAt: null, deletedBy: null }))));
       if (auth.currentUser) await addDoc(collection(db, 'trips', tripId, 'mediaAuditLogs'), { action: 'bulk_restore', mediaIds: photosToRestore.map((photo) => photo.id), count: photosToRestore.length, actor: auth.currentUser.email || auth.currentUser.uid, createdAt: restoredAt });
       toast.success('Selected media restored.');
     } catch (error) {

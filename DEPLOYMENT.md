@@ -26,18 +26,9 @@ The October 5, 2026 implementation includes finance duplicate-submit protection,
 - `dev` -> `puratripdev`
 - `prod` -> `puratrip`
 
-## Promotion
-
-The GitHub Actions `Promote release` workflow builds one artifact and promotes that same artifact from development to production. Configure protected GitHub Environments named `development` and `production`. Each environment needs `FIREBASE_PROJECT_ID` and the `FIREBASE_TOKEN` secret.
-
 ## Deployment smoke tests
 
-The promotion workflow runs `npm.cmd run smoke:deployment` after each Hosting deployment. It checks the app shell, login route, `robots.txt`, sitemap, version manifest, response success, title, CSP, and `X-Content-Type-Options`.
-
-Set these variables on the matching GitHub Environments:
-
-- `DEV_BASE_URL`
-- `PROD_BASE_URL`
+Run `npm.cmd run smoke:deployment` after each Hosting deployment. It checks the app shell, login route, `robots.txt`, sitemap, version manifest, response success, title, CSP, and `X-Content-Type-Options`.
 
 Run locally against a deployed target:
 

@@ -22,6 +22,7 @@ import {
 import { auth, db } from '../firebase/config';
 import MobilePrimaryAction from './MobilePrimaryAction';
 import ResponsiveFormDialog from './ResponsiveFormDialog';
+import { runWriteOnce } from '../utils/writeGate';
 
 type ItineraryStatus = 'planned' | 'confirmed' | 'done' | 'cancelled';
 type ReminderMinutes = 0 | 15 | 60 | 1440;
@@ -204,7 +205,7 @@ const ItineraryTab: React.FC<ItineraryTabProps> = ({ tripId, tripName, users }) 
   const removeActivity = async (item: ItineraryItem) => {
     if (!window.confirm(`Delete “${item.title}”?`)) return;
     try {
-      await deleteDoc(doc(db, 'trips', tripId, 'itinerary', item.id));
+      await runWriteOnce(`itinerary-delete:${tripId}:${item.id}`, () => deleteDoc(doc(db, 'trips', tripId, 'itinerary', item.id)));
     } catch {
       setError('Could not delete this itinerary activity.');
     }
@@ -214,7 +215,7 @@ const ItineraryTab: React.FC<ItineraryTabProps> = ({ tripId, tripName, users }) 
     const batch = writeBatch(db);
     ordered.forEach((item, index) => batch.update(doc(db, 'trips', tripId, 'itinerary', item.id), { order: index + 1, updatedAt: serverTimestamp() }));
     try {
-      await batch.commit();
+      await runWriteOnce(`itinerary-reorder:${tripId}:${ordered.map((item) => item.id).join(',')}`, () => batch.commit());
     } catch {
       setError('Could not reorder these activities.');
     }
@@ -243,11 +244,11 @@ const ItineraryTab: React.FC<ItineraryTabProps> = ({ tripId, tripName, users }) 
       const reminderAtMillis = item.reminderSentAt || item.reminderMinutes === 0 || status === 'done' || status === 'cancelled'
         ? null
         : eventTime(item.date, item.startTime) - item.reminderMinutes * 60_000;
-      await updateDoc(doc(db, 'trips', tripId, 'itinerary', item.id), {
+      await runWriteOnce(`itinerary-status:${tripId}:${item.id}:${status}`, () => updateDoc(doc(db, 'trips', tripId, 'itinerary', item.id), {
         status,
         updatedAt: serverTimestamp(),
         reminderAtMillis,
-      });
+      }));
     } catch {
       setError('Could not update the activity status.');
     }

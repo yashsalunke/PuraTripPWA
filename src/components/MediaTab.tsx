@@ -9,6 +9,7 @@ import { buildMediaView, dedupeMedia, type MediaDateFilter, type MediaGroup, typ
 import type { DownloadProgress } from '../utils/zipDownload';
 import MobilePrimaryAction from './MobilePrimaryAction';
 import ResponsiveFormDialog from './ResponsiveFormDialog';
+import { runWriteOnce } from '../utils/writeGate';
 
 interface MediaTabProps {
   tripId: string;
@@ -306,13 +307,13 @@ const MediaTab: React.FC<MediaTabProps> = ({
 
   const saveMetadata = async () => {
     if (!metadataMedia) return;
-    await updateDoc(doc(db, 'trips', tripId, 'photos', metadataMedia.id), {
+    await runWriteOnce(`media-metadata:${tripId}:${metadataMedia.id}`, () => updateDoc(doc(db, 'trips', tripId, 'photos', metadataMedia.id), {
       caption: metadataCaption.trim(),
       tags: metadataTags.split(',').map((tag) => tag.trim()).filter(Boolean).slice(0, 30),
       album: metadataAlbum.trim(),
       location: metadataLocation.trim(),
       favorite: metadataFavorite,
-    });
+    }));
     setMetadataMedia(null);
   };
 

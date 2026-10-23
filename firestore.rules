@@ -4,7 +4,7 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function self(uid) { return signedIn() && request.auth.uid == uid; }
     function email() { return signedIn() && request.auth.token.email != null ? request.auth.token.email : ''; }
-    function admin() { return signedIn() && request.auth.token.admin == true; }
+    function admin() { return signedIn() && request.auth.token.get('admin', false) == true; }
     function tripExists(id) { return exists(/databases/$(database)/documents/trips/$(id)); }
     function trip(id) { return get(/databases/$(database)/documents/trips/$(id)).data; }
     function member(id) { return signedIn() && tripExists(id) && email() in trip(id).users; }
@@ -29,9 +29,19 @@ service cloud.firestore {
           && request.resource.data.users.size() == resource.data.users.size() + 1 && email() in request.resource.data.users);
       allow delete: if admin() || creator(tripId);
     }
-    match /trips/{tripId}/{document=**} {
-      allow read, write: if tripWrite(tripId);
-    }
+    match /trips/{tripId}/dummyUsers/{dummyId} { allow read, write: if member(tripId); }
+    match /trips/{tripId}/expenses/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/payments/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/photos/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/documents/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/messages/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/checklist/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/decisions/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/emergencyPack/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/itinerary/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/locations/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/mediaAuditLogs/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/transactionActivity/{docId} { allow read, write: if tripWrite(tripId); }
     match /announcements/{announcementId} {
       allow read: if true;
       allow write: if admin();

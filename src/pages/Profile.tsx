@@ -33,6 +33,7 @@ import { httpsCallable } from 'firebase/functions';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { auth, db, functions, storage } from '../firebase/config';
+import { runWriteOnce } from '../utils/writeGate';
 import Header from '../components/Header';
 import { ensureUserProfileDocument, normalizePhoneNumber } from '../utils/profile';
 
@@ -243,6 +244,7 @@ const Profile: React.FC = () => {
 
     try {
       setSaving(true);
+      const written = await runWriteOnce(`profile-save:${user.uid}`, async () => {
       await updateProfile(user, { displayName: name.trim(), photoURL: photoURL || user.photoURL });
       await setDoc(doc(db, 'users', user.uid), {
         uid: user.uid,
@@ -261,6 +263,8 @@ const Profile: React.FC = () => {
         autoPaymentReminders,
         updatedAt: serverTimestamp(),
       }, { merge: true });
+      });
+      if (written === undefined) return;
       setMessage('Profile saved.');
     } catch (err) {
       setError((err as Error).message || 'Could not save profile.');
