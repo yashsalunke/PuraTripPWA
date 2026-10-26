@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { auth } from '../firebase/config';
 import NotificationCenter from './NotificationCenter';
 import SiteSearchDialog from './SiteSearchDialog';
+import { useFeatureFlags } from '../contexts/FeatureFlagContext';
 
 interface TripHeaderProps {
   tripName: string;
@@ -36,6 +37,7 @@ const TripHeader: React.FC<TripHeaderProps> = ({
   const navigate = useNavigate();
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [online, setOnline] = React.useState(() => navigator.onLine);
+  const { isEnabled } = useFeatureFlags();
 
   React.useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -74,18 +76,18 @@ const TripHeader: React.FC<TripHeaderProps> = ({
 
           <Stack direction="row" spacing={{ xs: 0, sm: 0.5 }} alignItems="center">
             <Chip size="small" icon={online ? <WifiIcon /> : <WifiOffIcon />} label={online ? 'Connected' : 'Offline'} color={online ? 'success' : 'warning'} variant="outlined" sx={{ display: { xs: 'none', sm: 'inline-flex' }, fontWeight: 700 }} />
-            <Tooltip title="Search this trip">
+            {isEnabled('search') && <Tooltip title="Search this trip">
               <IconButton color="inherit" aria-label="Search this trip" onClick={() => setSearchOpen(true)} size="small" sx={{ width: 44, height: 44 }}>
                 <SearchIcon />
               </IconButton>
-            </Tooltip>
-            <NotificationCenter tripIdFilter={tripId} />
+            </Tooltip>}
+            {isEnabled('notifications') && <NotificationCenter tripIdFilter={tripId} />}
             <Tooltip title="Share trip">
               <IconButton color="inherit" aria-label="Share trip" onClick={onShare} size="small" sx={{ display: { xs: 'none', sm: 'inline-flex' }, width: 44, height: 44 }}>
                 <ShareIcon />
               </IconButton>
             </Tooltip>
-            {onOpenAnalytics && (
+            {onOpenAnalytics && isEnabled('analytics') && (
               <Tooltip title="Display analytics">
                 <IconButton color="inherit" aria-label="Display analytics" onClick={onOpenAnalytics} size="small" sx={{ display: { xs: 'none', sm: 'inline-flex' }, width: 44, height: 44 }}>
                   <AnalyticsIcon />
@@ -101,14 +103,14 @@ const TripHeader: React.FC<TripHeaderProps> = ({
         </Toolbar>
       </AppBar>
 
-      <SiteSearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} tripIdFilter={tripId} />
+      {isEnabled('search') && <SiteSearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} tripIdFilter={tripId} />}
 
       <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={onMenuClose}>
         <MenuItem sx={{ display: { xs: 'flex', sm: 'none' } }} onClick={() => { onMenuClose(); onShare(); }}>
           <ShareIcon fontSize="small" sx={{ mr: 1 }} />
           Share Trip
         </MenuItem>
-        {onOpenAnalytics && (
+        {onOpenAnalytics && isEnabled('analytics') && (
           <MenuItem sx={{ display: { xs: 'flex', sm: 'none' } }} onClick={() => { onMenuClose(); onOpenAnalytics(); }}>
             <AnalyticsIcon fontSize="small" sx={{ mr: 1 }} />
             Display Analytics

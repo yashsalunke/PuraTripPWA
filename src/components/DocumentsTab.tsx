@@ -583,7 +583,7 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({ tripId, documents, users, r
         }
         setPreviewUrl(objectUrl);
       } catch (error) {
-        console.warn('Direct document preview failed, using original URL', error);
+        console.error('Direct document preview failed, using original URL', error);
         if (!cancelled) setPreviewUrl('');
       } finally {
         if (!cancelled) setPreviewLoading(false);

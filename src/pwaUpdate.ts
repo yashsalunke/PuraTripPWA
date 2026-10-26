@@ -27,7 +27,7 @@ const updateServiceWorker = registerSW({
       } catch (error) {
         // Browser SW implementations can reject update() during install/activation races.
         // This is recoverable; the next scheduled check can retry safely.
-        if (import.meta.env.DEV) console.warn('Service worker update check skipped', error);
+        if (import.meta.env.DEV) console.error('Service worker update check skipped', error);
       } finally {
         updateInFlight = false;
       }

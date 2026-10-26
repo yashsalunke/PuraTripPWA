@@ -10,7 +10,6 @@ export const measureInitialLoad = () => {
       resourceCount: performance.getEntriesByType('resource').length,
     };
     window.dispatchEvent(new CustomEvent('puratrip:performance', { detail: payload }));
-    if (import.meta.env.DEV) console.info('[PuraTrip performance]', payload);
   };
   if (document.readyState === 'complete') window.setTimeout(report, 0);
   else window.addEventListener('load', report, { once: true });

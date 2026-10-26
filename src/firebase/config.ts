@@ -39,7 +39,7 @@ export const messaging = typeof window !== 'undefined' && 'serviceWorker' in nav
 export const analyticsPromise: Promise<Analytics | null> = isAnalyticsSupported()
   .then((supported) => supported ? getAnalytics(app) : null)
   .catch((error) => {
-    if (import.meta.env.DEV) console.warn('Firebase Analytics is unavailable', error);
+    if (import.meta.env.DEV) console.error('Firebase Analytics is unavailable', error);
     return null;
   });
 

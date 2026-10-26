@@ -43,7 +43,7 @@ export async function downloadUrl(url: string, filename: string) {
       }, 15000);
       return true;
     } catch (err) {
-      console.warn('Anchor-download approach failed, falling back to opening blob in new tab', err);
+      console.error('Anchor-download approach failed, falling back to opening blob in new tab', err);
       try {
         const w = window.open('', '_blank');
         if (w) {
@@ -52,7 +52,7 @@ export async function downloadUrl(url: string, filename: string) {
           return true;
         }
       } catch (e) {
-        console.warn('Opening blob in new tab failed', e);
+        console.error('Opening blob in new tab failed', e);
       }
       throw new Error('Download click/open failed');
     }
@@ -127,7 +127,7 @@ export async function downloadUrl(url: string, filename: string) {
         return;
       } catch (err) {
         lastError = err;
-        console.warn('Proxy download failed', err);
+      console.error('Proxy download failed', err);
       }
     }
 
@@ -139,7 +139,7 @@ export async function downloadUrl(url: string, filename: string) {
     await tryFetchAndDownload(url);
     return;
   } catch (err) {
-    console.warn('Primary download attempt failed', err);
+    console.error('Primary download attempt failed', err);
   }
 
   // If the URL is a Firebase Storage REST URL, try a few fallbacks:
@@ -158,17 +158,17 @@ export async function downloadUrl(url: string, filename: string) {
           await tryFetchAndDownload(signed);
           return;
         } catch (err) {
-          console.warn('Retry with storage SDK signed URL failed', err);
+          console.error('Retry with storage SDK signed URL failed', err);
         }
       } catch (err) {
-        console.warn('Failed to resolve signed URL via Storage SDK', err);
+        console.error('Failed to resolve signed URL via Storage SDK', err);
       }
 
       // Finally try server-side proxy. Include ID token for auth if available.
-      try { await fetchProxyDownload(bucket, objectPath); return; } catch (err) { console.warn('Proxy download failed', err); }
+      try { await fetchProxyDownload(bucket, objectPath); return; } catch (err) { console.error('Proxy download failed', err); }
     }
   } catch (err) {
-    console.warn('Storage URL detection failed', err);
+    console.error('Storage URL detection failed', err);
   }
 
   // Final fallback: open the original URL in a new tab so the user can save manually

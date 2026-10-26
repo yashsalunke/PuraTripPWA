@@ -25,6 +25,11 @@
     <meta name="twitter:image" content="https://puratrip.web.app/social-preview.png" />
     <link rel="canonical" href="https://puratrip.web.app/" />
     <title>PuraTrip | Plan Trips and Share Expenses</title>
+    <script>
+      if (location.hostname === 'pura-trip-firebase.firebaseapp.com' && !location.pathname.startsWith('/__/')) {
+        location.replace('https://puratrip.web.app' + location.pathname + location.search + location.hash);
+      }
+    </script>
   </head>
   <body>
     <div id="root">

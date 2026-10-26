@@ -31,7 +31,7 @@ const AnnouncementService: React.FC = () => {
         setOpen(true);
         return;
       }
-    } catch (error) { console.warn('Could not load announcement record', error); }
+    } catch (error) { console.error('Could not load announcement record', error); }
     if (id && fallback?.title && fallback.body) {
       setAnnouncement({ id, title: fallback.title, body: fallback.body });
       setOpen(true);
@@ -54,7 +54,7 @@ const AnnouncementService: React.FC = () => {
       const logId = `${latest.id}_${encodeURIComponent(user.email as string)}`;
       const log = await getDoc(doc(db, 'announcementLogs', logId));
       if (!log.exists()) await showAnnouncement(latest.id);
-    })().catch((error) => console.warn('Could not load announcement', error));
+    })().catch((error) => console.error('Could not load announcement', error));
   }, [user?.email]);
 
   const close = async () => {

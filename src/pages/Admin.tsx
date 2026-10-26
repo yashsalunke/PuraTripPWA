@@ -32,6 +32,7 @@ import {
   InputLabel,
   MenuItem,
   Select,
+  Switch,
 } from '@mui/material';
 import {
   AdminPanelSettings as AdminIcon,
@@ -58,8 +59,14 @@ import { isAdminEmail } from '../utils/admin';
 import { getAdminAnalytics } from '../utils/analytics';
 import { CURRENT_RELEASE } from '../config/releaseNotes';
 import { calculateBalances, calculateSettlementSuggestions } from '../utils/tripUtils';
+import { FEATURE_FLAG_LABELS, useFeatureFlags, type FeatureFlagKey } from '../contexts/FeatureFlagContext';
 
 const OperationalEventsPanel = lazy(() => import('../components/admin/OperationalEventsPanel'));
+
+const FeatureFlagsPanel: React.FC = () => {
+  const { flags, setFlag, resetFlags, error } = useFeatureFlags();
+  return <Card sx={{ mb: 3 }}><CardContent><Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} gap={1} sx={{ mb: 1 }}><Box><Typography variant="h5">Feature flags</Typography><Typography variant="body2" color="text.secondary">Changes are shared globally across clients. Firestore Rules were left unchanged.</Typography></Box><Button size="small" onClick={() => void resetFlags()}>Reset all</Button></Stack>{error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}<Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)' } }}>{(Object.keys(FEATURE_FLAG_LABELS) as FeatureFlagKey[]).map((key) => <Stack key={key} direction="row" alignItems="center" justifyContent="space-between" sx={{ px: 1, py: 0.5 }}><Typography>{FEATURE_FLAG_LABELS[key]}</Typography><Switch checked={flags[key]} onChange={(_, checked) => void setFlag(key, checked)} inputProps={{ 'aria-label': FEATURE_FLAG_LABELS[key] }} /></Stack>)}</Box></CardContent></Card>;
+};
 
 type FirestoreRecord = Record<string, unknown>;
 type DateLike = Date | string | number | { toDate?: () => Date; toMillis?: () => number; seconds?: number } | null | undefined;
@@ -213,15 +220,9 @@ const getEarliestTripActivityTime = async (tripId: string): Promise<number> => {
         limit(1)
       ));
       const activityTime = getDateTime(activitySnapshot.docs[0]?.data()?.[field] as DateLike);
-      if (activityTime > 0) {
-        console.info(`[Trip created date backfill] Found ${collectionName}.${field}`, {
-          tripId,
-          createdAt: new Date(activityTime).toISOString(),
-        });
-      }
       return activityTime;
     } catch (error) {
-      console.warn(`[Trip created date backfill] Could not read ${collectionName}.${field}`, { tripId, error });
+      console.error(`[Trip created date backfill] Could not read ${collectionName}.${field}`, { tripId, error });
       return 0;
     }
   }));
@@ -232,13 +233,6 @@ const getEarliestTripActivityTime = async (tripId: string): Promise<number> => {
 
 const getBackfilledTripCreatedTime = async (tripId: string, trip: FirestoreRecord): Promise<number> => {
   const legacyTripDateTime = getLegacyTripDateTime(trip);
-  if (legacyTripDateTime) {
-    console.info(`[Trip created date backfill] Found legacy trip date: ${String(trip.name || tripId)}`, {
-      tripId,
-      createdAt: new Date(legacyTripDateTime).toISOString(),
-    });
-  }
-
   const earliestActivityAt = await getEarliestTripActivityTime(tripId);
   const candidates = [legacyTripDateTime, earliestActivityAt].filter((dateTime) => dateTime > 0);
   return candidates.length ? Math.min(...candidates) : 0;
@@ -325,7 +319,7 @@ const Admin: React.FC = () => {
           setAnalytics(result);
           setAnalyticsError('');
         }).catch((analyticsError) => {
-          console.warn('Could not load app analytics', analyticsError);
+          console.error('Could not load app analytics', analyticsError);
           setAnalytics(null);
           setAnalyticsError('Analytics are unavailable. Deploy the updated Firebase Functions, then refresh this page.');
         });
@@ -539,7 +533,7 @@ const Admin: React.FC = () => {
           } catch (serverError) {
             failed++;
             setMediaThumbnailQueue((current) => current.map((queued) => queued.media.id === item.media.id ? { ...queued, status: 'failed' } : queued));
-            console.warn('Failed to rebuild media thumbnail in browser and server', item.tripId, item.media.id, { error, serverError });
+            console.error('Failed to rebuild media thumbnail in browser and server', item.tripId, item.media.id, { error, serverError });
           }
         }
       }
@@ -585,7 +579,6 @@ const Admin: React.FC = () => {
     try {
       const tripsSnapshot = await getDocs(collection(db, 'trips'));
       const totalTrips = tripsSnapshot.docs.length;
-      console.info(`[Trip created date backfill] Admin started for ${totalTrips} trip(s).`);
 
       for (const tripDoc of tripsSnapshot.docs) {
         checked++;
@@ -595,17 +588,14 @@ const Admin: React.FC = () => {
 
         if (hasStoredCreatedDate(trip)) {
           skippedAlreadyDated++;
-          console.info(`[Trip created date backfill] Skipped, already has created date: ${tripName}`, { tripId: tripDoc.id });
           continue;
         }
 
         try {
-          console.info(`[Trip created date backfill] Started: ${tripName}`, { tripId: tripDoc.id });
           const createdAt = await getBackfilledTripCreatedTime(tripDoc.id, trip);
 
           if (!createdAt) {
             skippedNoDate++;
-            console.info(`[Trip created date backfill] Skipped, no usable date found: ${tripName}`, { tripId: tripDoc.id });
             continue;
           }
 
@@ -618,10 +608,6 @@ const Admin: React.FC = () => {
 
           updated++;
           updatedTripDates.set(tripDoc.id, createdAt);
-          console.info(`[Trip created date backfill] Completed: ${tripName}`, {
-            tripId: tripDoc.id,
-            createdAt: new Date(createdAt).toISOString(),
-          });
         } catch (error) {
           failed++;
           console.error('[Trip created date backfill] Failed:', tripName, { tripId: tripDoc.id, error });
@@ -749,6 +735,7 @@ const Admin: React.FC = () => {
             </Button>
           </Stack>
         </Stack>
+        <FeatureFlagsPanel />
 
         {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
         {mediaThumbnailRebuildError && <Alert severity="error" sx={{ mb: 3 }}>{mediaThumbnailRebuildError}</Alert>}

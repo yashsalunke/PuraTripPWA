@@ -45,7 +45,7 @@ const Invite: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!tripId) return;
+    if (!tripId || !user) return;
 
     const fetchTrip = async () => {
       try {
@@ -56,24 +56,29 @@ const Invite: React.FC = () => {
           if (data.isActive === false) setError('This trip is no longer accepting members. Ask the organiser to reopen it or send another invite.');
           else setTrip({ id: tripDoc.id, ...data });
         }
-      } catch {
-        setError('We could not load this invite. Check your connection and try again.');
+      } catch (error) {
+        console.error('[PuraTrip Invite] Invite read failed', error);
+        const code = (error as { code?: string }).code;
+        setError(code === 'permission-denied'
+          ? 'This invite cannot be read. The trip may be closed or the deployed Firestore rules may be outdated.'
+          : 'We could not load this invite. Check your connection and try again.');
       }
     };
 
     fetchTrip();
-  }, [tripId]);
+  }, [tripId, user]);
 
   useEffect(() => {
     if (!user || !trip || error) return;
 
     const joinTrip = async () => {
       setJoining(true);
-      if (!user.email) { setError('Your account needs an email address before you can join this trip.'); setJoining(false); return; }
-      if (!trip.users.some((email) => email.toLowerCase() === user.email!.toLowerCase())) {
-        await updateDoc(doc(db, 'trips', trip.id), {
-          users: arrayUnion(user.email!)
-        });
+      try {
+        if (!user.email) { setError('Your account needs an email address before you can join this trip.'); setJoining(false); return; }
+        if (!trip.users.some((email) => email.toLowerCase() === user.email!.toLowerCase())) {
+          await updateDoc(doc(db, 'trips', trip.id), {
+            users: arrayUnion(user.email!)
+          });
 
         // Notify existing trip members that a new user joined
         try {
@@ -92,8 +97,16 @@ const Invite: React.FC = () => {
         } catch (err) {
           console.error('Failed to create join notifications', err);
         }
+        }
+        setTimeout(() => navigate(`/trip/${trip.id}`), 900);
+      } catch (error) {
+        console.error('[PuraTrip Invite] Join failed', error);
+        const code = (error as { code?: string }).code;
+        setError(code === 'permission-denied'
+          ? 'You are signed in, but this trip cannot be joined. The trip may be closed or deployed Firestore rules may be outdated.'
+          : 'We could not join this trip. Please try again.');
+        setJoining(false);
       }
-      setTimeout(() => navigate(`/trip/${trip.id}`), 900);
     };
 
     joinTrip();

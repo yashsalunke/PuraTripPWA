@@ -321,7 +321,7 @@ const createThumbnail = async (file: File): Promise<ThumbnailResult | null> => {
     if (isImageFile(file)) return await createImageThumbnail(file);
     if (isVideoFile(file)) return await createVideoThumbnail(file);
   } catch (error) {
-    console.warn('Thumbnail generation failed', error);
+    console.error('Thumbnail generation failed', error);
   }
 
   return null;
@@ -404,7 +404,7 @@ export const fetchOriginalMediaBlob = async (tripId: string, media: ExistingMedi
     try {
       directUrls.unshift(await getDownloadURL(ref(storage, storageInfo.objectPath)));
     } catch (error) {
-      console.warn('Could not resolve media storage URL', media.id, error);
+      console.error('Could not resolve media storage URL', media.id, error);
     }
   }
 
@@ -459,7 +459,7 @@ class UploadManagerClass {
         transaction.onerror = () => { database.close(); reject(transaction.error); };
       });
     } catch (error) {
-      console.warn('Could not persist media batch', error);
+      console.error('Could not persist media batch', error);
     }
   }
 
@@ -500,7 +500,7 @@ class UploadManagerClass {
     state.status = 'failed';
     state.error = 'This device could not save the upload queue. Free storage and try again.';
     this.notify(id);
-    console.warn('Could not persist media upload', error);
+    console.error('Could not persist media upload', error);
     const details = getErrorDetails(error);
     reportOperationalEvent('upload_queue_persistence_failed', details.message, { source: 'upload', severity: 'warning', tripId: state.tripId, metadata: { fileName: state.fileName, stack: details.stack } });
   }
@@ -741,7 +741,7 @@ class UploadManagerClass {
   startBatchUpload(tripId: string, files: File[]) {
     const validFiles = files.filter((file) => {
       if (!isImageFile(file) && !isVideoFile(file)) {
-        console.warn('Skipping unsupported media file', file.name);
+        console.error('Skipping unsupported media file', file.name);
         return false;
       }
       return true;

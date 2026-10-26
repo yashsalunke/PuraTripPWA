@@ -55,7 +55,7 @@ export const DataCacheProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           const profile = await getDoc(doc(db, 'users', user.uid));
           effectiveEmail = String(profile.data()?.email || '').trim();
         } catch (error) {
-          console.warn('Could not resolve phone-auth profile email', error);
+          console.error('Could not resolve phone-auth profile email', error);
         }
       }
 
@@ -76,7 +76,7 @@ export const DataCacheProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               profiles.forEach((d) => { const data = d.data(); if (data.email) usersMap[String(data.email).toLowerCase()] = data as AppUserProfile; });
               setUsers(usersMap);
             })
-            .catch((error) => console.warn('Failed to load trip member profiles', error));
+            .catch((error) => console.error('Failed to load trip member profiles', error));
         }
         snapshot.forEach((d) => {
           if (previewEmail && !(Array.isArray(d.data().users) && (d.data().users as unknown[]).some((member: unknown) => String(member).toLowerCase() === previewEmail))) return;

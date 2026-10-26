@@ -1,7 +1,7 @@
 // App owns the global provider stack and route table. Feature state belongs to
 // the page or component that consumes it.
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { useMediaQuery, Box } from '@mui/material';
 import CssBaseline from '@mui/material/CssBaseline';
@@ -28,6 +28,7 @@ import AppTour from './components/AppTour';
 import AuthenticatedAdSection from './components/AuthenticatedAdSection';
 import { getErrorDetails, reportOperationalEvent } from './utils/operationalEvents';
 import { measureInitialLoad } from './utils/performance';
+import { FeatureFlagGate, FeatureFlagProvider } from './contexts/FeatureFlagContext';
 
 // Lazy load pages for code splitting
 const Login = lazy(() => import('./pages/Login'));
@@ -45,6 +46,18 @@ const NotFound = lazy(() => import('./pages/NotFound'));
 
 // Loading fallback component
 const LoadingFallback = () => <PageLoadingSkeleton />;
+
+const PostLoginOverlays = () => {
+  const location = useLocation();
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    setReady(false);
+    const timer = window.setTimeout(() => setReady(true), 1500);
+    return () => window.clearTimeout(timer);
+  }, [location.pathname]);
+  if (!ready || location.pathname === '/login') return null;
+  return <><WhatsNewDialog /><AnnouncementService /><AppTour /></>;
+};
 
 const getTheme = (mode: 'light' | 'dark') => {
   const isDark = mode === 'dark';
@@ -291,9 +304,6 @@ function App() {
       <OfflineStatus />
           <PwaInstallPrompt />
           <PwaUpdatePrompt />
-      <WhatsNewDialog />
-      <AnnouncementService />
-      <AppTour />
       <ToastContainer
         position="top-right"
         autoClose={5000}
@@ -323,9 +333,11 @@ function App() {
         theme={prefersDarkMode ? 'dark' : 'light'}
       />
       <AppErrorBoundary>
+      <FeatureFlagProvider>
       <DataCacheProvider>
       <UploadProgressPanel />
       <Router>
+        <PostLoginOverlays />
         <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }}>
           <Box sx={{ flexGrow: 1 }}>
             <SeoManager />
@@ -333,16 +345,16 @@ function App() {
             <Suspense fallback={<LoadingFallback />}>
               <Routes>
                 <Route path="/login" element={<Login />} />
-                <Route path="/invite/:tripId" element={<Invite />} />
+                <Route path="/invite/:tripId" element={<FeatureFlagGate flag="invites"><Invite /></FeatureFlagGate>} />
                 <Route path="/support" element={<Support />} />
                 <Route path="/privacy-policy" element={<PrivacyPolicy />} />
                 <Route path="/terms-of-service" element={<TermsOfService />} />
                 <Route path="/" element={<Home />} />
                 <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
                 <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
-                <Route path="/create-trip" element={<ProtectedRoute><CreateTrip /></ProtectedRoute>} />
+                <Route path="/create-trip" element={<FeatureFlagGate flag="createTrip"><ProtectedRoute><CreateTrip /></ProtectedRoute></FeatureFlagGate>} />
                 <Route path="/trip/:tripId" element={<ProtectedRoute><TripDetails /></ProtectedRoute>} />
-                <Route path="/trip/:tripId/analytics" element={<ProtectedRoute><TripAnalytics /></ProtectedRoute>} />
+                <Route path="/trip/:tripId/analytics" element={<FeatureFlagGate flag="analytics"><ProtectedRoute><TripAnalytics /></ProtectedRoute></FeatureFlagGate>} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
@@ -352,6 +364,7 @@ function App() {
         </Box>
       </Router>
         </DataCacheProvider>
+        </FeatureFlagProvider>
       </AppErrorBoundary>
     </ThemeProvider>
   );

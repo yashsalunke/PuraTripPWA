@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Button, Typography, Box, Card, CardContent, Avatar, CircularProgress, Stack, TextField, Alert, Divider, Link } from '@mui/material';
 import { Google as GoogleIcon, TravelExplore as TravelIcon, ReceiptLong as ExpenseIcon, Groups as GroupsIcon, PhoneIphone as PhoneIcon } from '@mui/icons-material';
-import { GoogleAuthProvider, signInWithRedirect, signInWithPopup, onAuthStateChanged, RecaptchaVerifier, signInWithPhoneNumber, signOut, type ConfirmationResult, type User } from 'firebase/auth';
+import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged, RecaptchaVerifier, signInWithPhoneNumber, signOut, type ConfirmationResult, type User } from 'firebase/auth';
 import { doc, getDoc, increment, serverTimestamp, setDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db } from '../firebase/config';
@@ -21,6 +21,7 @@ const Login: React.FC = () => {
   const recaptchaContainerRef = useRef<HTMLDivElement | null>(null);
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [googleError, setGoogleError] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [otp, setOtp] = useState('');
   const [confirmation, setConfirmation] = useState<ConfirmationResult | null>(null);
@@ -31,10 +32,9 @@ const Login: React.FC = () => {
 
   useEffect(() => {
     let mounted = true;
-
     const unsubscribe = onAuthStateChanged(auth, async (user: User | null) => {
       if (user?.uid) {
-        try { await setDoc(doc(db, 'users', user.uid), { lastLoginAt: serverTimestamp(), loginCount: increment(1) }, { merge: true }); } catch (error) { console.warn('Could not record login activity', error); }
+        try { await setDoc(doc(db, 'users', user.uid), { lastLoginAt: serverTimestamp(), loginCount: increment(1) }, { merge: true }); } catch (error) { console.error('Could not record login activity', error); }
       }
       if (!mounted) return;
 
@@ -76,23 +76,19 @@ const Login: React.FC = () => {
   };
 
   const handleGoogleSignIn = async () => {
+    if (isLoading) return;
     setIsLoading(true);
     const provider = new GoogleAuthProvider();
     try {
+      setGoogleError('');
       await signInWithPopup(auth, provider);
     } catch (error) {
-      console.error('Popup authentication failed:', error);
-      const errorObj = error as { code?: string };
-      if (errorObj.code === 'auth/popup-blocked') {
-        try {
-          await signInWithRedirect(auth, provider);
-        } catch (redirectError) {
-          console.error('Redirect authentication also failed:', redirectError);
-          setIsLoading(false);
-        }
-      } else {
-        setIsLoading(false);
-      }
+      const code = (error as { code?: string }).code;
+      console.error('Google popup authentication failed:', error);
+      setGoogleError(code === 'auth/network-request-failed'
+        ? 'Google login could not reach Firebase. Check your connection and try again.'
+        : 'Google login could not start. Please try again.');
+      setIsLoading(false);
     }
   };
 
@@ -245,6 +241,7 @@ const Login: React.FC = () => {
               >
                 {isLoading ? 'Redirecting...' : 'Sign in with Google'}
               </Button>
+              {googleError && <Alert severity="error" sx={{ mt: 2 }}>{googleError}</Alert>}
 
               <Divider sx={{ my: 3 }}>or</Divider>
 

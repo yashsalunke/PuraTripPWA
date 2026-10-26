@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Badge, BottomNavigation, BottomNavigationAction, Box, Button, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Paper, Tab, Tabs } from '@mui/material';
 import { AttachMoney, PermMedia, People, Edit, Chat, LocationOn, Description, Timeline, AutoAwesome, Checklist, EventNote, HowToVote, HealthAndSafety, ChevronLeft, ChevronRight, ExpandMore } from '@mui/icons-material';
+import { useFeatureFlags, type FeatureFlagKey } from '../../contexts/FeatureFlagContext';
 
 export const TRIP_SECTIONS = [
   { label: 'Dashboard', slug: 'dashboard', icon: <AutoAwesome />, value: 0 },
@@ -44,6 +45,11 @@ const scrollFadeSx = {
 } as const;
 
 const TripSectionNavigation = ({ value, onChange, attention = {} }: Props) => {
+  const { isEnabled } = useFeatureFlags();
+  const flagForSection: Record<string, FeatureFlagKey> = { finances: 'finances', media: 'media', docs: 'documents', people: 'people', itinerary: 'itinerary', locations: 'locations', planner: 'planner', chat: 'chat', timeline: 'timeline', checklist: 'checklist', decisions: 'decisions', emergency: 'emergency' };
+  const visibleSections = TRIP_SECTIONS.filter((section) => !flagForSection[section.slug] || isEnabled(flagForSection[section.slug]));
+  const visibleSectionValues = new Set(visibleSections.map((section) => section.value));
+  const visibleGroups = TRIP_SECTION_GROUPS.map((group) => ({ ...group, children: group.children.filter((value) => visibleSectionValues.has(value)) })).filter((group) => group.children.length > 0) as Array<{ label: string; icon: React.ReactElement; value: number; children: number[] }>;
   const [compact, setCompact] = useState(false);
   const [groupScroll, setGroupScroll] = useState<ScrollAvailability>({ left: false, right: false });
   const [childScroll, setChildScroll] = useState<ScrollAvailability>({ left: false, right: false });
@@ -54,15 +60,15 @@ const TripSectionNavigation = ({ value, onChange, attention = {} }: Props) => {
   const childScrollerRef = useRef<HTMLDivElement | null>(null);
   const groupRefs = useRef<Record<number, HTMLButtonElement | null>>({});
   const childRefs = useRef<Record<number, HTMLButtonElement | null>>({});
-  const active = TRIP_SECTIONS.find((section) => section.value === value) || TRIP_SECTIONS[0];
-  const activeGroup = TRIP_SECTION_GROUPS.find((group) => (group.children as readonly number[]).includes(active.value)) || TRIP_SECTION_GROUPS[0];
-  const childSections = TRIP_SECTIONS.filter((section) => (activeGroup.children as readonly number[]).includes(section.value));
-  const mobileGroup = TRIP_SECTION_GROUPS.find((group) => group.value === mobileGroupValue);
+  const active = visibleSections.find((section) => section.value === value) || visibleSections[0];
+  const activeGroup = visibleGroups.find((group) => (group.children as readonly number[]).includes(active.value)) || visibleGroups[0];
+  const childSections = visibleSections.filter((section) => (activeGroup.children as readonly number[]).includes(section.value));
+  const mobileGroup = visibleGroups.find((group) => group.value === mobileGroupValue);
   const mobileGroupSections = mobileGroup
-    ? TRIP_SECTIONS.filter((section) => (mobileGroup.children as readonly number[]).includes(section.value))
+    ? visibleSections.filter((section) => (mobileGroup.children as readonly number[]).includes(section.value))
     : [];
 
-  const handleMobileGroup = (event: MouseEvent<HTMLElement>, group: (typeof TRIP_SECTION_GROUPS)[number]) => {
+  const handleMobileGroup = (event: MouseEvent<HTMLElement>, group: (typeof visibleGroups)[number]) => {
     if (group.children.length === 1) {
       onChange(group.value);
       return;
@@ -124,7 +130,7 @@ const TripSectionNavigation = ({ value, onChange, attention = {} }: Props) => {
         <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
           {groupScroll.left && <IconButton aria-label="Scroll trip sections left" onClick={() => scrollRow(groupScrollerRef.current, -1)} sx={{ width: 44, height: 44, flexShrink: 0 }}><ChevronLeft /></IconButton>}
           <Box ref={groupScrollerRef} onScroll={updateScrollIndicators} aria-label="Trip sections" sx={{ display: 'flex', flex: 1, minWidth: 0, gap: 0.75, pb: 0.25, ...scrollFadeSx }}>
-            {TRIP_SECTION_GROUPS.map((group) => {
+            {visibleGroups.map((group) => {
               const selected = group.value === activeGroup.value;
               return (
                 <Button
@@ -153,7 +159,7 @@ const TripSectionNavigation = ({ value, onChange, attention = {} }: Props) => {
         </Box>
       </Box>
       <Tabs value={activeGroup.value} onChange={(_, nextValue) => onChange(nextValue)} variant="fullWidth" sx={{ display: { xs: 'none', md: 'flex' }, minHeight: 56, '& .MuiTabs-indicator': { height: 3, borderRadius: 3 }, '& .MuiTab-root': { minHeight: 56, minWidth: 0, px: 1, fontSize: '0.82rem' }, '& .MuiTab-iconWrapper': { mr: 0.75 } }}>
-        {TRIP_SECTION_GROUPS.map((group) => <Tab key={group.value} value={group.value} icon={group.icon} iconPosition="start" label={group.label} />)}
+        {visibleGroups.map((group) => <Tab key={group.value} value={group.value} icon={group.icon} iconPosition="start" label={group.label} />)}
       </Tabs>
       {childSections.length > 1 && (
         <Box sx={{ display: { xs: 'none', md: 'flex' }, alignItems: 'center', minWidth: 0, borderTop: 1, borderColor: 'divider' }}>
@@ -202,7 +208,7 @@ const TripSectionNavigation = ({ value, onChange, attention = {} }: Props) => {
         ))}
       </Menu>
       <Menu anchorEl={mobileMoreAnchor} open={Boolean(mobileMoreAnchor)} onClose={() => setMobileMoreAnchor(null)} anchorOrigin={{ vertical: 'top', horizontal: 'center' }} transformOrigin={{ vertical: 'bottom', horizontal: 'center' }} slotProps={{ paper: { sx: { mb: 1, minWidth: 260, maxWidth: 'calc(100vw - 24px)', borderRadius: 2 } } }}>
-        {TRIP_SECTION_GROUPS.filter((group) => ![0, 1, 5].includes(group.value)).map((group) => <Box key={group.value}><MenuItem disabled sx={{ minHeight: 32, opacity: 1, fontWeight: 800 }}>{group.icon}<ListItemText primary={group.label} sx={{ ml: 1 }} /></MenuItem>{TRIP_SECTIONS.filter((section) => (group.children as readonly number[]).includes(section.value)).map((section) => <MenuItem key={section.value} selected={section.value === active.value} onClick={() => { onChange(section.value); setMobileMoreAnchor(null); }} sx={{ minHeight: 48, pl: 4 }}><ListItemIcon sx={{ color: section.value === active.value ? 'primary.main' : 'inherit' }}>{section.icon}</ListItemIcon><ListItemText primary={section.label} primaryTypographyProps={{ fontWeight: section.value === active.value ? 800 : 600 }} /></MenuItem>)}</Box>)}
+        {visibleGroups.filter((group) => ![0, 1, 5].includes(group.value)).map((group) => <Box key={group.value}><MenuItem disabled sx={{ minHeight: 32, opacity: 1, fontWeight: 800 }}>{group.icon}<ListItemText primary={group.label} sx={{ ml: 1 }} /></MenuItem>{visibleSections.filter((section) => (group.children as readonly number[]).includes(section.value)).map((section) => <MenuItem key={section.value} selected={section.value === active.value} onClick={() => { onChange(section.value); setMobileMoreAnchor(null); }} sx={{ minHeight: 48, pl: 4 }}><ListItemIcon sx={{ color: section.value === active.value ? 'primary.main' : 'inherit' }}>{section.icon}</ListItemIcon><ListItemText primary={section.label} primaryTypographyProps={{ fontWeight: section.value === active.value ? 800 : 600 }} /></MenuItem>)}</Box>)}
       </Menu>
       <Paper elevation={8} sx={{ display: { xs: 'block', md: 'none' }, position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 1200, pb: 'env(safe-area-inset-bottom, 0px)', borderTop: 1, borderColor: 'divider' }}>
         <BottomNavigation
@@ -214,7 +220,7 @@ const TripSectionNavigation = ({ value, onChange, attention = {} }: Props) => {
           sx={{ height: 62, bgcolor: 'background.paper', '& .MuiBottomNavigationAction-root': { minWidth: 0, minHeight: 62, px: 0.5, fontSize: '0.68rem' }, '& .MuiSvgIcon-root': { fontSize: 21 } }}
         >
           <BottomNavigationAction label="Dashboard" value={0} icon={<AutoAwesome />} />
-          <BottomNavigationAction label="Finances" value={1} icon={<Badge badgeContent={attention.finances || undefined} color="error"><AttachMoney /></Badge>} />
+          {visibleSectionValues.has(1) && <BottomNavigationAction label="Finances" value={1} icon={<Badge badgeContent={attention.finances || undefined} color="error"><AttachMoney /></Badge>} />}
           <BottomNavigationAction label="Plan" value={-2} icon={<EventNote />} onClick={(event) => { setMobileGroupValue(5); setMobileGroupAnchor(event.currentTarget); }} onMouseEnter={(event) => { setMobileGroupValue(5); setMobileGroupAnchor(event.currentTarget); }} />
           <BottomNavigationAction
             label="More"

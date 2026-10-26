@@ -10,6 +10,7 @@ import { isAdminEmail } from '../utils/admin';
 import SiteSearchDialog from './SiteSearchDialog';
 import { clearClientPrivacyData } from '../utils/clientPrivacy';
 import { isAdminPreviewMode } from '../utils/adminPreview';
+import { useFeatureFlags } from '../contexts/FeatureFlagContext';
 
 interface HeaderProps {
   tripIdFilter?: string;
@@ -26,6 +27,7 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
     navigate('/');
   };
   const previewMode = isAdminPreviewMode();
+  const { isEnabled } = useFeatureFlags();
 
   const openProfileMenu = (event: React.MouseEvent<HTMLElement>) => setProfileMenuAnchor(event.currentTarget);
   const closeProfileMenu = () => setProfileMenuAnchor(null);
@@ -93,14 +95,14 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
 
         <Stack direction="row" spacing={1} alignItems="center">
           {previewMode && <Typography variant="caption" color="warning.main" sx={{ fontWeight: 800, display: { xs: 'none', sm: 'block' } }}>Read-only preview</Typography>}
-          {currentUser && (
+          {currentUser && isEnabled('search') && (
             <Tooltip title="Search all my trips">
               <IconButton aria-label="Search all my trips" color="inherit" onClick={() => setSearchOpen(true)} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
                 <SearchIcon />
               </IconButton>
             </Tooltip>
           )}
-          {currentUser && <NotificationCenter tripIdFilter={tripIdFilter} />}
+          {currentUser && isEnabled('notifications') && <NotificationCenter tripIdFilter={tripIdFilter} />}
           {showAdmin && currentUser && (
             <Tooltip title="Admin">
               <IconButton color="inherit" onClick={() => navigate('/admin')} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>
@@ -135,7 +137,7 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
         </Stack>
       </Toolbar>
       {previewMode && <Box sx={{ px: 2, py: 0.75, bgcolor: 'warning.light', color: 'warning.contrastText', display: 'flex', justifyContent: 'center', gap: 1, alignItems: 'center' }}><Typography variant="body2" fontWeight={700}>Viewing as another user. Changes are disabled.</Typography><Button size="small" color="inherit" variant="outlined" onClick={() => navigate('/')}>Exit preview</Button></Box>}
-      <SiteSearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} />
+      {isEnabled('search') && <SiteSearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} />}
     </AppBar>
   );
 };

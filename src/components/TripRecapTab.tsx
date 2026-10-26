@@ -26,6 +26,7 @@ import {
 import { collection, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../firebase/config';
 import { getAdminPreviewEmail } from '../utils/adminPreview';
+import { useFeatureFlags, type FeatureFlagKey } from '../contexts/FeatureFlagContext';
 
 type DashboardSection = 'finances' | 'media' | 'docs' | 'people' | 'locations' | 'planner' | 'chat' | 'checklist' | 'itinerary' | 'decisions' | 'emergency' | 'timeline';
 
@@ -70,6 +71,7 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantQuestion, setAssistantQuestion] = useState<string | null>(null);
   const theme = useTheme();
+  const { isEnabled } = useFeatureFlags();
   const currentUserEmail = (getAdminPreviewEmail() || auth.currentUser?.email || '').toLowerCase();
   const isCurrentUser = (email?: string) => email?.toLowerCase() === currentUserEmail;
   const assistantDisplayName = (email: string) => {
@@ -194,13 +196,14 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
     { key: 'recent', label: 'What changed recently?', icon: <TimelineIcon fontSize="small" /> },
   ];
 
+  const sectionFlag: Record<DashboardSection, FeatureFlagKey> = { finances: 'finances', media: 'media', docs: 'documents', people: 'people', locations: 'locations', planner: 'planner', chat: 'chat', checklist: 'checklist', itinerary: 'itinerary', decisions: 'decisions', emergency: 'emergency', timeline: 'timeline' };
   const stats = [
     { label: 'Members', value: trip.users.length, icon: <PeopleIcon />, section: 'people' as const },
     { label: 'Spent', value: currency(totalExpense || trip.totalAmount || 0), icon: <MoneyIcon />, section: 'finances' as const },
     { label: 'Media', value: photos.length, icon: <MediaIcon />, section: 'media' as const },
     { label: 'Docs', value: activeDocuments.length, icon: <DocumentIcon />, section: 'docs' as const },
     { label: 'Activities', value: itinerary.length, icon: <ItineraryIcon />, section: 'itinerary' as const },
-  ];
+  ].filter((stat) => isEnabled(sectionFlag[stat.section]));
 
   const openSection = (section: DashboardSection) => onNavigate?.(section);
   const sectionButton = (section: DashboardSection, label: string) => <Button size="small" sx={{ mt: 1.25 }} onClick={() => openSection(section)}>Open {label}</Button>;
@@ -208,7 +211,7 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
     { label: 'Planner', icon: <PlannerIcon />, section: 'planner' as const },
     { label: 'Locations', icon: <LocationIcon />, section: 'locations' as const },
     { label: 'Chat', icon: <ChatIcon />, section: 'chat' as const },
-  ];
+  ].filter((item) => isEnabled(sectionFlag[item.section]));
 
   return <Box>
     <Box sx={{ mb: { xs: 2, md: 3 } }}>
@@ -256,7 +259,7 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
         { title: checklist.length && completedTasks < checklist.length ? 'Finish the checklist' : 'Start the checklist', text: checklist.length ? `${completedTasks} of ${checklist.length} items completed.` : 'Track packing, bookings, shopping, and responsibilities.', section: 'checklist' as const, label: 'Open checklist', icon: <ChecklistIcon color="primary" /> },
         { title: activeDocuments.length ? 'Review trip documents' : 'Add trip documents', text: activeDocuments.length ? `${activeDocuments.length} document${activeDocuments.length === 1 ? '' : 's'} available to the group.` : 'Keep tickets, bookings, and confirmations together.', section: 'docs' as const, label: 'Open documents', icon: <DocumentIcon color="primary" /> },
         { title: openDecisions ? 'Vote on group decisions' : 'Create a group decision', text: openDecisions ? `${openDecisions} vote${openDecisions === 1 ? '' : 's'} still need attention.` : 'Compare options and decide together.', section: 'decisions' as const, label: 'Open decisions', icon: <DecisionIcon color="primary" /> },
-      ].map((action) => (
+      ].filter((action) => isEnabled(sectionFlag[action.section])).map((action) => (
         <Card key={action.section} variant="outlined" sx={{ bgcolor: 'action.hover' }}>
           <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: { xs: 1.5, sm: 2 } } }}>
             <Stack direction="row" spacing={1} alignItems="flex-start"><Box sx={{ mt: 0.25 }}>{action.icon}</Box><Box sx={{ minWidth: 0, flex: 1 }}><Typography sx={{ fontWeight: 800 }}>{action.title}</Typography><Typography variant="body2" color="text.secondary">{action.text}</Typography><Button size="small" onClick={() => openSection(action.section)} sx={{ mt: 0.75, px: 0 }}>{action.label}</Button></Box></Stack>
@@ -294,7 +297,7 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
 
       <Card><CardContent sx={{ p: { xs: 2, md: 2.5 } }}><Stack direction="row" justifyContent="space-between" gap={1} alignItems="center"><Typography variant="h6">Trip overview</Typography><Chip size="small" color={trip.isActive === false ? 'default' : 'success'} label={trip.isActive === false ? 'Completed' : 'Active'} /></Stack><Box role="button" tabIndex={0} onClick={() => setStatsOpen((open) => !open)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setStatsOpen((open) => !open); } }} sx={{ display: { xs: 'flex', sm: 'none' }, mt: 1.25, color: 'primary.main', cursor: 'pointer', fontWeight: 700, fontSize: '0.8rem' }}>{statsOpen ? 'Hide trip statistics' : 'Show trip statistics'}</Box><Collapse in={statsOpen || true} sx={{ display: { xs: statsOpen ? 'block' : 'none', sm: 'block' } }}><Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(5, minmax(0, 1fr))' }, gap: 1, mt: 1.5 }}>{stats.map((stat) => <Box key={stat.label} sx={{ p: 1, borderRadius: 1.5, bgcolor: 'action.hover', cursor: onNavigate ? 'pointer' : 'default' }} onClick={() => openSection(stat.section)}><Box sx={{ color: 'primary.main', display: 'flex' }}>{stat.icon}</Box><Typography variant="subtitle1" sx={{ fontWeight: 800, mt: 0.25 }}>{stat.value}</Typography><Typography variant="caption" color="text.secondary">{stat.label}</Typography></Box>)}</Box></Collapse><Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2, mb: 0.75, fontWeight: 700 }}>Quick access</Typography><Stack direction={{ xs: 'column', sm: 'row' }} spacing={0.75} sx={{ flexWrap: 'wrap' }}>{quickLinks.map((item) => <Button key={item.section} variant="outlined" size="small" startIcon={item.icon} onClick={() => openSection(item.section)} sx={{ justifyContent: { xs: 'flex-start', sm: 'center' }, alignSelf: { xs: 'stretch', sm: 'flex-start' }, width: { xs: '100%', sm: 'auto' }, px: 1.25 }}>{item.label}<Box component="span" sx={{ ml: { xs: 'auto', sm: 0.75 }, color: 'text.secondary' }}>Open</Box></Button>)}</Stack></CardContent></Card>
 
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' }, gap: 2 }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' }, gap: 2, '& > :nth-of-type(1)': { display: isEnabled('decisions') ? undefined : 'none' }, '& > :nth-of-type(2)': { display: isEnabled('checklist') ? undefined : 'none' }, '& > :nth-of-type(3)': { display: isEnabled('emergency') ? undefined : 'none' }, '& > :nth-of-type(4)': { display: isEnabled('timeline') ? undefined : 'none' } }}>
         <Card variant="outlined"><CardContent><DecisionIcon color="primary" /><Typography variant="h6" sx={{ mt: 1 }}>Group decisions</Typography><Typography color="text.secondary">{openDecisions} open vote{openDecisions === 1 ? '' : 's'} · {confirmedDecisions} confirmed</Typography>{sectionButton('decisions', 'decisions')}</CardContent></Card>
         <Card variant="outlined"><CardContent><ChecklistIcon color="primary" /><Typography variant="h6" sx={{ mt: 1 }}>Checklist</Typography><Typography color="text.secondary">{completedTasks} of {checklist.length} completed</Typography><LinearProgress variant="determinate" value={taskProgress} sx={{ mt: 1.5, height: 7, borderRadius: 4 }} />{sectionButton('checklist', 'checklist')}</CardContent></Card>
         <Card variant="outlined"><CardContent><EmergencyIcon color={readyEmergencyCategories === emergencyCategories.length ? 'success' : 'error'} /><Typography variant="h6" sx={{ mt: 1 }}>Emergency pack</Typography><Typography color="text.secondary">{readyEmergencyCategories} of {emergencyCategories.length} essential sections ready</Typography>{sectionButton('emergency', 'emergency pack')}</CardContent></Card>

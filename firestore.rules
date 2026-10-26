@@ -20,28 +20,28 @@ service cloud.firestore {
       allow write: if false;
     }
     match /trips/{tripId} {
-      allow get: if admin() || (signedIn() && (email() in resource.data.users || resource.data.createdBy == email())) || (!signedIn() && resource.data.isActive != false);
+      allow get: if signedIn();
       allow list: if signedIn() && (admin() || email() in resource.data.users);
       allow create: if signedIn() && request.resource.data.createdBy == email() && email() in request.resource.data.users;
       allow update: if admin() || creator(tripId)
         || (member(tripId) && request.resource.data.users == resource.data.users)
-        || (signedIn() && resource.data.isActive != false && request.resource.data.users.hasAll(resource.data.users)
+        || (signedIn() && (!('isActive' in resource.data) || resource.data.isActive == true) && request.resource.data.users.hasAll(resource.data.users)
           && request.resource.data.users.size() == resource.data.users.size() + 1 && email() in request.resource.data.users);
       allow delete: if admin() || creator(tripId);
     }
-    match /trips/{tripId}/dummyUsers/{dummyId} { allow read, write: if member(tripId); }
-    match /trips/{tripId}/expenses/{docId} { allow read, write: if tripWrite(tripId); }
-    match /trips/{tripId}/payments/{docId} { allow read, write: if tripWrite(tripId); }
-    match /trips/{tripId}/photos/{docId} { allow read, write: if tripWrite(tripId); }
-    match /trips/{tripId}/documents/{docId} { allow read, write: if tripWrite(tripId); }
-    match /trips/{tripId}/messages/{docId} { allow read, write: if tripWrite(tripId); }
-    match /trips/{tripId}/checklist/{docId} { allow read, write: if tripWrite(tripId); }
-    match /trips/{tripId}/decisions/{docId} { allow read, write: if tripWrite(tripId); }
-    match /trips/{tripId}/emergencyPack/{docId} { allow read, write: if tripWrite(tripId); }
-    match /trips/{tripId}/itinerary/{docId} { allow read, write: if tripWrite(tripId); }
-    match /trips/{tripId}/locations/{docId} { allow read, write: if tripWrite(tripId); }
-    match /trips/{tripId}/mediaAuditLogs/{docId} { allow read, write: if tripWrite(tripId); }
-    match /trips/{tripId}/transactionActivity/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/dummyUsers/{dummyId} { allow read: if signedIn(); allow write: if member(tripId); }
+    match /trips/{tripId}/expenses/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
+    match /trips/{tripId}/payments/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
+    match /trips/{tripId}/photos/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
+    match /trips/{tripId}/documents/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
+    match /trips/{tripId}/messages/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
+    match /trips/{tripId}/checklist/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
+    match /trips/{tripId}/decisions/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
+    match /trips/{tripId}/emergencyPack/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
+    match /trips/{tripId}/itinerary/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
+    match /trips/{tripId}/locations/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
+    match /trips/{tripId}/mediaAuditLogs/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
+    match /trips/{tripId}/transactionActivity/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
     match /announcements/{announcementId} {
       allow read: if true;
       allow write: if admin();

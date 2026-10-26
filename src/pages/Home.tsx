@@ -13,6 +13,7 @@ import Header from '../components/Header';
 import ResponsiveFormDialog from '../components/ResponsiveFormDialog';
 import { getAdminPreviewEmail } from '../utils/adminPreview';
 import { calculateBalances } from '../utils/tripUtils';
+import { useFeatureFlags } from '../contexts/FeatureFlagContext';
 
 interface Trip {
   id: string;
@@ -68,6 +69,7 @@ const Home: React.FC = () => {
   const previewEmail = getAdminPreviewEmail();
   const tripPath = (tripId: string, suffix = '') => `/trip/${tripId}${suffix}${previewEmail ? `${suffix ? '&' : '?'}viewAs=${encodeURIComponent(previewEmail)}` : ''}`;
   const navigate = useNavigate();
+  const { isEnabled } = useFeatureFlags();
   const settlementSignature = trips
     .map((trip) => `${trip.id}:${(trip.users || []).join(',')}:${trip.expenseCount || 0}:${trip.totalAmount || 0}`)
     .sort()
@@ -82,7 +84,7 @@ const Home: React.FC = () => {
       const parsed = JSON.parse(cached) as Trip[];
       return Array.isArray(parsed) ? parsed : [];
     } catch (error) {
-      console.warn('Failed to read dashboard cache', error);
+      console.error('Failed to read dashboard cache', error);
       return [];
     }
   };
@@ -91,7 +93,7 @@ const Home: React.FC = () => {
     try {
       window.localStorage.setItem(getDashboardCacheKey(email), JSON.stringify(nextTrips));
     } catch (error) {
-      console.warn('Failed to write dashboard cache', error);
+      console.error('Failed to write dashboard cache', error);
     }
   };
 
@@ -643,9 +645,9 @@ const Home: React.FC = () => {
               Plan together, track money clearly, and keep every trip memory in one place.
             </Typography>
           </Box>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/create-trip')} sx={{ alignSelf: { xs: 'stretch', md: 'center' }, minHeight: 44 }}>
+          {isEnabled('createTrip') && <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/create-trip')} sx={{ alignSelf: { xs: 'stretch', md: 'center' }, minHeight: 44 }}>
             Create trip
-          </Button>
+          </Button>}
         </Box>
 
         {!dashboardReady ? (
@@ -733,8 +735,8 @@ const Home: React.FC = () => {
                   PuraTrip keeps your group plans, money, memories, and updates together from the first idea to the journey home.
                 </Typography>
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} justifyContent="center" sx={{ mt: 2.5 }}>
-                  <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/create-trip')}>Create your first trip</Button>
-                  <Button variant="outlined" onClick={() => setFeedback('Ask the organiser to send you a PuraTrip invite link, then open it here.')}>Join with an invite link</Button>
+                  {isEnabled('createTrip') && <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/create-trip')}>Create your first trip</Button>}
+                  {isEnabled('invites') && <Button variant="outlined" onClick={() => setFeedback('Ask the organiser to send you a PuraTrip invite link, then open it here.')}>Join with an invite link</Button>}
                 </Stack>
               </Box>
               <Box sx={{ mt: { xs: 3.5, md: 4.5 }, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))' }, gap: 1.5 }}>
@@ -761,7 +763,7 @@ const Home: React.FC = () => {
           </Card>
         )}
       </Container>
-      <Fab color="primary" variant="extended" aria-label="Add an expense" onClick={() => { setExpenseTripId(currentTrips[0]?.id || trips[0]?.id || ''); setExpensePickerOpen(true); }} sx={{ position: 'fixed', right: { xs: 16, sm: 28 }, bottom: 'calc(var(--app-fixed-bottom-raised) + 16px)', zIndex: (theme) => theme.zIndex.speedDial, boxShadow: 4, minHeight: 56, px: 2.5, borderRadius: 999, fontSize: '0.95rem', fontWeight: 700 }}><MoneyIcon sx={{ mr: 1 }} />Add expense</Fab>
+      {isEnabled('finances') && <Fab color="primary" variant="extended" aria-label="Add an expense" onClick={() => { setExpenseTripId(currentTrips[0]?.id || trips[0]?.id || ''); setExpensePickerOpen(true); }} sx={{ position: 'fixed', right: { xs: 16, sm: 28 }, bottom: 'calc(var(--app-fixed-bottom-raised) + 16px)', zIndex: (theme) => theme.zIndex.speedDial, boxShadow: 4, minHeight: 56, px: 2.5, borderRadius: 999, fontSize: '0.95rem', fontWeight: 700 }}><MoneyIcon sx={{ mr: 1 }} />Add expense</Fab>}
       <ResponsiveFormDialog
         open={expensePickerOpen}
         onClose={() => setExpensePickerOpen(false)}

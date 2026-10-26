@@ -1,9 +1,10 @@
 // src/pages/CreateTrip.tsx
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Container, Typography, TextField, Button, Box, Chip, Card, CardContent, Avatar, Stack, Autocomplete, createFilterOptions } from '@mui/material';
 import { Add as AddIcon, Delete as DeleteIcon, GroupAdd as GroupAddIcon, TripOrigin as TripIcon, ArrowBack as ArrowBackIcon } from '@mui/icons-material';
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { collection, doc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
+import { onAuthStateChanged } from 'firebase/auth';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
 import { findUserByPhoneNumber, looksLikePhoneNumber } from '../utils/profile';
@@ -17,9 +18,40 @@ const CreateTrip: React.FC = () => {
   const [contactInput, setContactInput] = useState('');
   const [tripNameError, setTripNameError] = useState('');
   const [emailError, setEmailError] = useState('');
+  const [availableUsers, setAvailableUsers] = useState<string[]>([]);
+  const [userNames, setUserNames] = useState<Record<string, string>>({});
   const navigate = useNavigate();
 
-  const getUserName = (email: string) => email;
+  const getUserName = (email: string) => userNames[email.toLowerCase()] || email;
+
+  useEffect(() => {
+    return onAuthStateChanged(auth, (user) => {
+      const email = user?.email;
+      if (!email) return;
+      Promise.all([
+        getDocs(query(collection(db, 'trips'), where('users', 'array-contains', email))),
+        getDocs(query(collection(db, 'trips'), where('users', 'array-contains', email.toLowerCase()))),
+      ])
+        .then(async ([tripsSnapshot, lowercaseTripsSnapshot]) => {
+          const sharedEmails = new Set<string>();
+          [...tripsSnapshot.docs, ...lowercaseTripsSnapshot.docs].forEach((trip) => (trip.data().users || []).forEach((member: unknown) => {
+            if (typeof member === 'string' && member.toLowerCase() !== email.toLowerCase()) sharedEmails.add(member.toLowerCase());
+          }));
+          setAvailableUsers(Array.from(sharedEmails));
+          if (!sharedEmails.size) return;
+          const profiles = await getDocs(query(collection(db, 'users'), where('email', 'in', Array.from(sharedEmails).slice(0, 30))));
+          const names: Record<string, string> = {};
+          profiles.forEach((profile) => {
+            const data = profile.data();
+            const profileEmail = String(data.email || '').trim().toLowerCase();
+            const name = String(data.name || data.displayName || '').trim();
+            if (profileEmail && name) names[profileEmail] = name;
+          });
+          setUserNames(names);
+        })
+        .catch((error) => console.error('[PuraTrip Users] Could not load suggestions', error));
+    });
+  }, []);
 
   const validateEmail = (email: string): boolean => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -67,8 +99,6 @@ const CreateTrip: React.FC = () => {
     setNewContacts([]);
     setContactInput('');
   };
-
-  const availableUsers: string[] = [];
 
   const handleRemoveEmail = (email: string) => {
     setUserEmails(userEmails.filter(e => e !== email));
@@ -161,6 +191,7 @@ const CreateTrip: React.FC = () => {
                   multiple
                   freeSolo
                   fullWidth
+                  openOnFocus
                   options={availableUsers}
                   value={newContacts}
                   inputValue={contactInput}

@@ -1,7 +1,7 @@
 // src/pages/TripDetails.tsx
 /* eslint-disable no-empty */
 import React, { lazy, Suspense, useEffect, useState, useRef, useMemo } from 'react';
-import { Typography, Box, Fab, Paper } from '@mui/material';
+import { Typography, Box, Fab, Paper, Button } from '@mui/material';
 import { AttachMoney as MoneyIcon } from '@mui/icons-material';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
@@ -33,6 +33,7 @@ import { changeTransactionWithActivity, changeTripNameWithActivity } from '../ut
 import type { TripActivity } from '../utils/transactionActivity';
 import type { DownloadableMedia, DummyTripUser, TripDocumentRecord as TripDocument, TripExpense as Expense, TripMedia as Photo, TripPayment as Payment, TripUser as User, TripWorkspace as Trip } from '../features/trip/tripWorkspaceTypes';
 import TripSectionNavigation, { TRIP_SECTIONS } from '../components/trip/TripSectionNavigation';
+import { useFeatureFlags, type FeatureFlagKey } from '../contexts/FeatureFlagContext';
 import TripDetailsMenus from '../components/trip/TripDetailsMenus';
 import FinanceProgressPanel from '../components/trip/FinanceProgressPanel';
 
@@ -54,6 +55,7 @@ const EmergencyPackTab = lazy(() => import('../components/EmergencyPackTab'));
 const MEDIA_PAGE_SIZE = 48;
 
 const TripDetails: React.FC = () => {
+  const { isEnabled } = useFeatureFlags();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -63,6 +65,8 @@ const TripDetails: React.FC = () => {
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }, [tripId]);
   const [trip, setTrip] = useState<Trip | null>(null);
+  const [accessDenied, setAccessDenied] = useState(false);
+  const [creatorName, setCreatorName] = useState('');
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const activePhotos = useMemo(() => photos.filter((photo) => !photo.deletedAt), [photos]);
@@ -79,6 +83,7 @@ const TripDetails: React.FC = () => {
   const [mediaAuditLogs, setMediaAuditLogs] = useState<Array<{ id: string; action: string; count?: number; actor?: string; createdAt?: Timestamp }>>([]);
   const transactionActivities = transactionHistory && transactionHistory.tripId === tripId ? transactionHistory.activities : [];
   const [users, setUsers] = useState<Record<string, User>>({});
+  const [directoryEmails, setDirectoryEmails] = useState<string[]>([]);
   const [dummyUsers, setDummyUsers] = useState<DummyTripUser[]>([]);
   const previewMode = isAdminPreviewMode();
   const perspectiveEmail = getAdminPreviewEmail() || auth.currentUser?.email || '';
@@ -141,8 +146,25 @@ const TripDetails: React.FC = () => {
   const financeTrip = useMemo(() => ({ ...(trip || {}), users: participantIds } as Trip), [trip, participantIds]);
   const validateEmail = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const formatRupeeAmount = (amount: number): string => `₹${Math.round(amount).toLocaleString('en-IN')}`;
+  const sectionFlags: Record<string, FeatureFlagKey> = { finances: 'finances', media: 'media', docs: 'documents', people: 'people', itinerary: 'itinerary', locations: 'locations', planner: 'planner', chat: 'chat', timeline: 'timeline', checklist: 'checklist', decisions: 'decisions', emergency: 'emergency' };
+  const canAccessTrip = (candidate: Trip) => {
+    const email = (getAdminPreviewEmail() || auth.currentUser?.email || '').toLowerCase();
+    return Boolean(email && ([...(candidate.users || []), candidate.createdBy].some((member) => String(member || '').toLowerCase() === email)));
+  };
+  const applyTripAccess = (candidate: Trip) => {
+    const allowed = canAccessTrip(candidate);
+    setAccessDenied(!allowed);
+    if (!allowed && candidate.createdBy) {
+      getDocs(query(collection(db, 'users'), where('email', '==', candidate.createdBy))).then((snapshot) => {
+        const profile = snapshot.docs[0]?.data() as { name?: string; displayName?: string } | undefined;
+        setCreatorName(profile?.name || profile?.displayName || '');
+      }).catch((error) => console.error('Failed to load trip creator profile', error));
+    }
+  };
   const setTripSection = (nextValue: number, replace = false) => {
     const section = TRIP_SECTIONS.find((item) => item.value === nextValue) || TRIP_SECTIONS[0];
+    const flag = sectionFlags[section.slug];
+    if (flag && !isEnabled(flag)) { replace ? navigate(`/trip/${tripId}`, { replace: true }) : navigate(`/trip/${tripId}`); return; }
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('section', section.slug);
     nextParams.delete('document');
@@ -153,6 +175,12 @@ const TripDetails: React.FC = () => {
     }
     setSearchParams(nextParams, { replace });
   };
+
+  useEffect(() => {
+    const section = TRIP_SECTIONS.find((item) => item.value === tabValue);
+    const flag = section ? sectionFlags[section.slug] : undefined;
+    if (flag && !isEnabled(flag)) setTripSection(0, true);
+  }, [tabValue, isEnabled]);
 
   useEffect(() => {
     if (!tripId) return undefined;
@@ -281,9 +309,13 @@ const TripDetails: React.FC = () => {
         if (!trip) {
           const tripSnap = await getDoc(doc(db, 'trips', tripId));
           if (tripSnap.exists()) {
-            setTrip({ ...(tripSnap.data() as Trip), id: tripSnap.id });
+            const loadedTrip = { ...(tripSnap.data() as Trip), id: tripSnap.id };
+            setTrip(loadedTrip);
+            applyTripAccess(loadedTrip);
+            if (!canAccessTrip(loadedTrip)) return;
           }
         }
+        if (trip && !canAccessTrip(trip)) return;
 
         // Load all media metadata so selection, filtering, sorting, and grouping apply to the full collection.
         const expSnap = await getDocs(query(collection(db, 'trips', tripId, 'expenses'), orderBy('timestamp', 'desc')));
@@ -314,32 +346,29 @@ const TripDetails: React.FC = () => {
   }, [tripId]);
 
   useEffect(() => {
-    if (!tripId) return;
+    if (!tripId || !trip || accessDenied) return;
     return onSnapshot(
       query(collection(db, 'trips', tripId, 'mediaAuditLogs'), orderBy('createdAt', 'desc')),
       (snapshot) => setMediaAuditLogs(snapshot.docs.map((entry) => ({ id: entry.id, ...(entry.data() as Omit<typeof mediaAuditLogs[number], 'id'>) }))),
       (error) => console.error('Failed to load media timeline events:', error),
     );
-  }, [tripId]);
+  }, [tripId, Boolean(trip), accessDenied]);
 
   // Subscriptions to realtime updates
   useEffect(() => {
-    if (!tripId) return;
+    if (!tripId || !trip || accessDenied) return;
 
     const unsubscribeTrip = onSnapshot(doc(db, 'trips', tripId), (doc) => {
       if (doc.exists()) {
-        setTrip({ ...(doc.data() as Trip), id: doc.id });
+        const updatedTrip = { ...(doc.data() as Trip), id: doc.id };
+        setTrip(updatedTrip);
+        applyTripAccess(updatedTrip);
       }
     });
     const unsubscribeDummyUsers = onSnapshot(
       collection(db, 'trips', tripId, 'dummyUsers'),
       (snapshot) => {
         const loadedDummyUsers = snapshot.docs.map((entry) => ({ id: entry.id, ...(entry.data() as Omit<DummyTripUser, 'id'>) }));
-        console.info('[TripDetails] Dummy users loaded', {
-          path: `trips/${tripId}/dummyUsers`,
-          count: loadedDummyUsers.length,
-          usernames: loadedDummyUsers.map((user) => user.username),
-        });
         setDummyUsers(loadedDummyUsers);
       },
       (error) => console.error('[TripDetails] Dummy users listener failed', {
@@ -410,7 +439,7 @@ const TripDetails: React.FC = () => {
         const usersData: Record<string, User> = {};
         snapshots.forEach((snapshot) => snapshot.forEach((userDoc) => { const userData = userDoc.data(); if (userData.email) usersData[String(userData.email).toLowerCase()] = userData as User; }));
         setUsers(usersData);
-      }).catch((error) => console.warn('Failed to load trip member profiles', error));
+      }).catch((error) => console.error('Failed to load trip member profiles', error));
     }
 
     return () => {
@@ -439,17 +468,36 @@ const TripDetails: React.FC = () => {
         toast.error('Could not load transaction history. Please refresh to try again.', { toastId: 'transaction-history-error' });
       },
     );
-  }, [tripId]);
+  }, [tripId, Boolean(trip), accessDenied]);
 
   // Prefill from DataCache so trips load faster when user opens a trip
   const { ready: cacheReady, getTripData, trips: cachedTrips } = useDataCache();
   const currentUserEmail = perspectiveEmail.toLowerCase();
+  useEffect(() => {
+    getDocs(query(collection(db, 'users'), limit(100)))
+      .then((snapshot) => setDirectoryEmails(snapshot.docs.map((item) => String(item.data().email || '').trim()).filter(Boolean)))
+      .catch((error) => console.error('[PuraTrip Users] Could not load suggestions', error));
+  }, []);
   const lookupUserEmails = Array.from(new Set(
-    Object.entries(cachedTrips)
+    [...directoryEmails, ...(trip?.users || []), ...Object.entries(cachedTrips)
       .filter(([cachedTripId]) => cachedTripId !== tripId)
       .flatMap(([, cachedTripData]) => cachedTripData.trip?.users || [])
-      .filter((email): email is string => Boolean(email) && email.toLowerCase() !== currentUserEmail)
+    ].filter((email): email is string => Boolean(email) && email.toLowerCase() !== currentUserEmail)
   ));
+  useEffect(() => {
+    const emails = lookupUserEmails.filter(Boolean);
+    if (!emails.length) return;
+    Promise.all(Array.from({ length: Math.ceil(emails.length / 30) }, (_, index) =>
+      getDocs(query(collection(db, 'users'), where('email', 'in', emails.slice(index * 30, index * 30 + 30))))
+    )).then((snapshots) => {
+      const profiles: Record<string, User> = {};
+      snapshots.forEach((snapshot) => snapshot.forEach((item) => {
+        const data = item.data() as User;
+        if (data.email) profiles[data.email.toLowerCase()] = data;
+      }));
+      setUsers((previous) => ({ ...previous, ...profiles }));
+    }).catch((error) => console.error('[PuraTrip Users] Could not load shared suggestion names', error));
+  }, [lookupUserEmails.join('|')]);
   useEffect(() => {
     if (!tripId) return;
     const cached = getTripData(tripId);
@@ -468,7 +516,7 @@ const TripDetails: React.FC = () => {
     mediaCursorRef.current = null;
     setHasMoreMedia(true);
     setLoadingMoreMedia(false);
-  }, [tripId]);
+  }, [tripId, Boolean(trip), accessDenied]);
 
   // sync planner content whenever trip object updates
   useEffect(() => {
@@ -1504,6 +1552,10 @@ const TripDetails: React.FC = () => {
     }
   };
 
+  if (accessDenied && trip) {
+    const creatorLabel = creatorName ? `${creatorName} (${trip.createdBy})` : trip.createdBy;
+    return <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', px: 2, bgcolor: 'background.default' }}><Paper sx={{ maxWidth: 620, p: { xs: 2.5, sm: 4 }, textAlign: 'center' }}><Typography variant="h5" sx={{ fontWeight: 800 }}>You cannot access this trip</Typography><Typography color="text.secondary" sx={{ mt: 1.5 }}>You are not a member of this trip.</Typography><Typography sx={{ mt: 2 }}>Please connect with the trip creator <strong>{creatorLabel}</strong> to be added or to receive an invite.</Typography><Button variant="contained" sx={{ mt: 2 }} onClick={() => navigate('/')}>Back to home</Button></Paper></Box>;
+  }
   if (!trip) {
     return <PageLoadingSkeleton />;
   }
@@ -1548,7 +1600,7 @@ const TripDetails: React.FC = () => {
       <Box sx={{ px: { xs: 1.25, sm: 2, md: 4 }, py: { xs: 1.25, md: 3 }, maxWidth: 1440, mx: 'auto' }}>
         <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
           <TripSectionNavigation value={tabValue} onChange={setTripSection} attention={{ finances: personalSettlementCount, chat: chatUnreadCount, checklist: pendingChecklistCount, decisions: openDecisionCount }} />
-          {tabValue === 0 && (
+          {tabValue === 0 && isEnabled('finances') && (
             <Fab color="primary" variant="extended" aria-label="Add an expense" onClick={openAddExpenseDialog} sx={{ display: { xs: 'flex', sm: 'none' }, position: 'fixed', right: 16, bottom: 'calc(76px + env(safe-area-inset-bottom))', zIndex: (theme) => theme.zIndex.speedDial, minHeight: 60, px: 3, boxShadow: 4 }}>
               <MoneyIcon sx={{ mr: 1 }} /> Add expense
             </Fab>
@@ -1561,7 +1613,7 @@ const TripDetails: React.FC = () => {
           '& input, & textarea, & select': { pointerEvents: 'none', opacity: 0.55 },
           '& a': { pointerEvents: 'none', opacity: 0.55 },
         } : {}) }}>
-        {tabValue === 1 && (
+        {tabValue === 1 && isEnabled('finances') && (
           <FinancesTab
             trip={financeTrip}
             expenses={expenses}
@@ -1591,7 +1643,7 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 2 && (
+        {tabValue === 2 && isEnabled('media') && (
           <MediaTab
             tripId={tripId!}
             photos={activePhotos}
@@ -1625,7 +1677,7 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 3 && (
+        {tabValue === 3 && isEnabled('documents') && (
           <DocumentsTab
             tripId={tripId!}
             documents={documents}
@@ -1634,7 +1686,7 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 4 && (
+        {tabValue === 4 && isEnabled('people') && (
           <ParticipantsTab
             trip={trip}
             users={users}
@@ -1651,11 +1703,11 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 5 && (
+        {tabValue === 5 && isEnabled('itinerary') && (
           <ItineraryTab tripId={tripId!} tripName={trip.name} users={tripUsers} />
         )}
 
-        {tabValue === 6 && (
+        {tabValue === 6 && isEnabled('locations') && (
           <LocationsTab
             tripId={tripId!}
             users={tripUsers}
@@ -1663,7 +1715,7 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 7 && (
+        {tabValue === 7 && isEnabled('planner') && (
           <PlannerTab
             plannerContent={plannerContent}
             plannerEditMode={plannerEditMode}
@@ -1673,7 +1725,7 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 8 && (
+        {tabValue === 8 && isEnabled('chat') && (
           <ChatTab
             tripId={tripId!}
             users={tripUsers}
@@ -1681,7 +1733,7 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 9 && (
+        {tabValue === 9 && isEnabled('timeline') && (
           <TripTimelineTab
             activities={transactionActivities}
             expenses={expenses}
@@ -1711,15 +1763,15 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 10 && (
+        {tabValue === 10 && isEnabled('checklist') && (
           <ChecklistTab tripId={tripId!} users={tripUsers} />
         )}
 
-        {tabValue === 12 && (
+        {tabValue === 12 && isEnabled('decisions') && (
           <DecisionCenterTab tripId={tripId!} users={tripUsers} />
         )}
 
-        {tabValue === 13 && (
+        {tabValue === 13 && isEnabled('emergency') && (
           <EmergencyPackTab tripId={tripId!} tripName={trip.name} documents={documents} />
         )}
 

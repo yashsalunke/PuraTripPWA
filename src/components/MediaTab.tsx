@@ -228,7 +228,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
         try {
           await UploadManager.createThumbnailForExistingMedia(tripId, photo);
         } catch (error) {
-          console.warn('Failed to backfill media thumbnail', photo.id, error);
+          console.error('Failed to backfill media thumbnail', photo.id, error);
           thumbnailBackfillIdsRef.current.delete(photo.id);
           setThumbnailFailures((current) => new Set(current).add(photo.id));
         } finally {
@@ -285,7 +285,7 @@ const MediaTab: React.FC<MediaTabProps> = ({
           setPreviewLoading(false);
         }
       } catch (error) {
-        console.warn('Could not prepare HEIC preview', error);
+        console.error('Could not prepare HEIC preview', error);
         if (!cancelled) setPreviewLoading(false);
       }
     };

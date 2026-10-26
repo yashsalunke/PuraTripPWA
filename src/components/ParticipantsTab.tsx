@@ -60,7 +60,6 @@ const ParticipantsTab: React.FC<ParticipantsTabProps> = ({
   const canAddParticipants = isCreator || Boolean(auth.currentUser?.email && trip.users.includes(auth.currentUser.email));
   const existingMembers = new Set(trip.users.map((email) => email.toLowerCase()));
   const availableUsers = lookupUserEmails
-    .filter((email) => users[email])
     .filter((email) => !existingMembers.has(email.toLowerCase()))
     .sort((first, second) => getUserName(first).localeCompare(getUserName(second)) || first.localeCompare(second));
   const handleAddDummy = async () => {
