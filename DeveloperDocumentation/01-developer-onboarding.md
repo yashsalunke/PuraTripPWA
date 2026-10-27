@@ -20,7 +20,7 @@ git diff --check
 
 Use approved development values. Never commit secrets or assume the dev Hosting target has an isolated database: both Hosting targets use the same Firebase project. Keep `VITE_ADSENSE_CONSENT_READY=false` until the external consent setup is verified.
 
-`npm.cmd run dev` starts development. `npm.cmd run build` also bumps generated app-version files; use typecheck followed by `npx.cmd vite build` for validation without a release-version change.
+`npm.cmd run dev` starts development. `npm.cmd run build` typechecks/bundles without changing the version. Maintain only `package.json.version` in `YYYY.MM.DD.N` form; Vite injects it into the app and generates the update manifest in `dist`. Hosting/full deployment scripts run the date-aware bump script once and synchronise lockfile metadata. Functions-only deployment does not bump it.
 
 ## Code-reading path
 

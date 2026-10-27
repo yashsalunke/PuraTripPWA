@@ -559,7 +559,7 @@ npm.cmd run typecheck
 npx.cmd vite build
 ```
 
-This validation does not bump versions. `npm.cmd run build` intentionally bumps generated app versions. See [DEPLOYMENT.md](DEPLOYMENT.md) for an authorised release and coordinated privacy rollout. Ordinary narrow-target scripts are:
+Both this validation and `npm.cmd run build` leave versions unchanged. `package.json.version` is the single maintained `YYYY.MM.DD.N` app version. Vite injects it into the footer/update checker and generates `dist/app-version.json`; development serves the same endpoint. Hosting/full deploy scripts call the date-aware bump script once, increasing `N` on the same India-calendar day or resetting it to `1` on a new day while synchronising lock metadata. Functions-only deploy does not bump it. App version, release-dialog id and privacy-notice version are independent. See [DEPLOYMENT.md](DEPLOYMENT.md) for an authorised release and coordinated privacy rollout. Ordinary narrow-target scripts are:
 
 ```powershell
 npm.cmd run deploy:dev

@@ -22,7 +22,7 @@ Verify admin custom claims separately from the trusted callable allow-list. Veri
 
 Use the narrowest target consistent with the change. Privacy profile-access changes require coordinated Functions, frontend, Firestore and Storage rules; a Hosting-only or rules-only rollout can be incompatible.
 
-See the full [deployment runbook](../DEPLOYMENT.md). Build checks can use `npx.cmd vite build` after typecheck without bumping versions. Release scripts intentionally generate versions. Releases are operator-run; do not assume a protected CI approval workflow exists.
+See the full [deployment runbook](../DEPLOYMENT.md). `npm.cmd run build` validates without changing `package.json.version`; Vite generates `dist/app-version.json` from it. Hosting/full deployment scripts increment the `YYYY.MM.DD.N` date/counter once and synchronise lock metadata. Functions-only deployment does not bump it. Releases are operator-run; do not assume a protected CI approval workflow exists.
 
 After Hosting deployment, run smoke checks against that specific URL. Record commit/version, target, operator, timestamp and runtime results. Rollback must preserve compatible server/client/rules contracts.
 

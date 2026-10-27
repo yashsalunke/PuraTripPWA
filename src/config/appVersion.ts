@@ -1,3 +1,2 @@
-// Bump this value whenever a release is deployed and keep public/app-version.json in sync.
-// Identifies the built frontend; deployment/version checks use this value to detect stale clients.
-export const APP_VERSION = '2026.10.27.2';
+// Vite supplies package.json.version to the UI and generated update manifest.
+export const APP_VERSION = __APP_VERSION__;

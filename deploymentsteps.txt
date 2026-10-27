@@ -18,7 +18,14 @@ node --check functions/privacy.js
 node --check functions/privacyPolicy.js
 
 Deploy only with an authorised release.
-npm.cmd run build changes generated app versions.
+npm.cmd run build does not bump versions.
+Maintain the app version in package.json.version only.
+Vite generates dist/app-version.json and injects that version into the UI.
+Hosting/full npm deployment scripts bump YYYY.MM.DD.N once.
+N increments on the same India-calendar day and resets to 1 on a new day.
+The script keeps package-lock.json metadata in sync; no Git tag/commit is created.
+Functions-only deployment does not bump the app version.
+For direct Firebase deployment, run npm.cmd run version:bump before building.
 Do not deploy restricted profile rules against an old frontend.
 Coordinate matching Functions, both rules and both active Hosting sites.
 Firebase deployment is not atomic; follow the full rollout and rollback plan.

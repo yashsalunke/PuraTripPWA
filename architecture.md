@@ -55,6 +55,8 @@ Recent-auth deletion locks processing and queues work without requiring settled 
 
 The PWA/messaging workers support installation, caching and updates. Clear only PuraTrip-owned state/upload stores on sign-out; preserve Firebase Auth/Firestore persistence during app updates. Queued uploads belong to their eligible owner.
 
+App version comes only from `package.json.version` in `YYYY.MM.DD.N` form. Vite injects it into the app and emits `dist/app-version.json`, while development serves the same update endpoint. The manifest stays outside precache and has no-cache Hosting headers. Ordinary builds do not bump versions; Hosting/full deployment scripts increase the same-day release number or reset it to `1` on a new India-calendar day, and synchronise package/lock metadata without Git tagging. Functions-only deployment does not bump the frontend version.
+
 DOMPurify sanitises constrained HTML; pdf-lib exports async finance reports; libphonenumber-js normalises phone input; Helmet supplies metadata. In-process write guards limit repeated clicks, not cross-device races.
 
 ## Infrastructure and verification

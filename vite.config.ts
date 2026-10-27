@@ -1,10 +1,30 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import packageJson from './package.json'
+
+const appVersion = packageJson.version
+const versionManifest = `${JSON.stringify({ version: appVersion }, null, 2)}\n`
 
 // https://vite.dev/config/
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(appVersion) },
   plugins: [
+    {
+      name: 'package-app-version',
+      configureServer(server) {
+        server.middlewares.use((request, response, next) => {
+          if (request.url?.split('?')[0] !== '/app-version.json') return next()
+          response.setHeader('Content-Type', 'application/json')
+          response.setHeader('Cache-Control', 'no-store')
+          response.end(versionManifest)
+        })
+      },
+      generateBundle() {
+        // Keep the existing update-check URL without a second maintained version.
+        this.emitFile({ type: 'asset', fileName: 'app-version.json', source: versionManifest })
+      },
+    },
     react(),
     VitePWA({
       strategies: 'injectManifest',

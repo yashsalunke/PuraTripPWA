@@ -141,7 +141,9 @@ http://127.0.0.1:3000
 npm.cmd run build
 ```
 
-This bumps generated app-version files, then runs TypeScript and Vite into `dist`. For validation without a version change, run `npm.cmd run typecheck` followed by `npx.cmd vite build`.
+This runs TypeScript and Vite into `dist` without changing the version. `package.json.version` is the single maintained app version. Vite uses it for the footer and generates `dist/app-version.json` for PWA update checks; no separate public version file needs editing.
+
+Hosting/full deployment scripts automatically increment the release number once and keep lockfile metadata in sync. `npm.cmd run version:bump` performs that increment explicitly: `2026.10.27.2` becomes `2026.10.27.3` on the same India-calendar day, or `2026.10.28.1` on the next day. Functions-only deployment does not bump the frontend version.
 
 ## Deployment
 

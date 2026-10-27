@@ -31,6 +31,8 @@ Deletion accepts a request, locks processing and enqueues `erasureJobs/{uid}`. A
 
 Vite builds `dist`; Firebase Hosting serves the SPA and rewrites `/download` to an authenticated Function. The PWA worker and messaging worker support updates and notifications. Preserve Auth persistence when clearing application-owned caches.
 
+`package.json.version` is the sole app-version input in `YYYY.MM.DD.N` form. Vite defines `__APP_VERSION__` for `src/config/appVersion.ts`, generates `dist/app-version.json`, and serves that URL during development. Keep the manifest out of precache with no-cache Hosting headers so existing clients can detect new releases. Builds do not bump the version; Hosting/full deployment scripts update the date/counter and lock metadata once. Release-dialog ids and privacy-notice consent versions are separate contracts.
+
 DOMPurify constrains HTML, pdf-lib generates reports asynchronously, libphonenumber-js normalises phone input and Helmet handles route metadata. Client write guards limit repeat clicks but do not provide cross-device idempotency.
 
 Analytics, push/email, marketing and advertising are separate default-off choices. Advertising also needs the external readiness flag. [Privacy operations](./PrivacyAndDPDP.md) defines provider checks, retention and release dependencies.

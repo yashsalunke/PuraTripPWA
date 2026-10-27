@@ -18,7 +18,13 @@ npx.cmd vite build
 git diff --check
 ```
 
-Run changed-source lint, backend syntax checks and privacy emulators when relevant; see [testing](./DeveloperDocumentation/08-testing-and-release-checklist.md). `npm.cmd run build` invokes the version-bump script, so reserve that workflow for an intended version change.
+Run changed-source lint, backend syntax checks and privacy emulators when relevant; see [testing](./DeveloperDocumentation/08-testing-and-release-checklist.md). `npm.cmd run build` also validates/builds without bumping versions.
+
+## App version
+
+Maintain the app version only in `package.json.version` using `YYYY.MM.DD.N`, such as `2026.10.27.2`. Vite supplies that value to the UI and generates `dist/app-version.json`; the existing update-check URL, no-cache headers and Workbox exclusion remain in place. Do not restore a manually maintained public manifest.
+
+Hosting/full npm deployment commands run `scripts/bump-version.mjs` once before building; aliases do not double-bump. It increments `N` on the same India-calendar day and resets to `1` on a new day, then synchronises package/lock metadata without a Git commit/tag. Use `npm.cmd run version:bump` for a direct release. The four-part app format is not accepted by `npm version patch`. Functions-only deployment leaves the app version unchanged.
 
 ## Prepare a release
 
@@ -27,13 +33,13 @@ Run changed-source lint, backend syntax checks and privacy emulators when releva
 3. Confirm operator/contact, public notice and matching consent versions in frontend, Functions and both rules. Editorial document dates are separate.
 4. Recheck required GCP APIs, Scheduler, bucket permissions, admin claims, SMTP/messaging, monitoring and provider settings. An earlier Compute Engine API blocker is not evidence of its present state.
 5. Keep advertising readiness false until the actual consent/CMP setup is verified; separately review GA enhanced measurement.
-6. Build once for the approved release and inspect generated versions.
+6. For a direct Firebase release, run `npm.cmd run version:bump`, then `npm.cmd run build` once and inspect `dist/app-version.json` against `package.json.version`. The npm Hosting/full deployment scripts already perform that bump/build sequence; do not bump again for the same release artifact.
 
 ## Coordinated privacy rollout
 
 **Do not deploy only the restricted user-profile rules.** Legacy frontends query profiles directly; the new frontend uses trusted projections. Deploy matching Functions, frontend and both rules in a controlled release, ensuring both Hosting sites are compatible or the older site is taken out of use.
 
-Example approved coordinated release command, after the release build:
+Example approved coordinated release command, after the version bump and release build:
 
 ```powershell
 firebase.cmd deploy --project pura-trip-firebase --only "functions,firestore:rules,storage,hosting:dev,hosting:prod"

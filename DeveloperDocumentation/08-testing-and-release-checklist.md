@@ -9,7 +9,7 @@ npx.cmd vite build
 git diff --check
 ```
 
-Lint changed source and run full lint when appropriate. Existing unrelated full-lint errors must be reported separately. The standard build script bumps generated versions; the direct Vite build above does not.
+Lint changed source and run full lint when appropriate. Existing unrelated full-lint errors must be reported separately. Both the standard build script and direct Vite build leave package/lock versions unchanged. `package.json.version` keeps the previous `YYYY.MM.DD.N` scheme and drives the UI and generated `dist/app-version.json`; Hosting/full deploy commands run the date-aware bump once.
 
 For changed backend code, run syntax checks on the affected Functions modules. For privacy/authorisation changes:
 
@@ -30,6 +30,8 @@ npx.cmd playwright test e2e/privacy.e2e.spec.ts --workers=1
 The suite blocks external traffic and uses explicit synthetic state for the existing-account gate. It verifies public rights access and default-off behavior; it does not perform live Google/OTP login or prove backend enforcement.
 
 Other E2E scenarios can use a disposable account's `E2E_AUTH_STATE`, `E2E_TRIP_URL`, `E2E_INVITE_URL` and `E2E_NON_MEMBER_TRIP_URL`. Set `E2E_ALLOW_DESTRUCTIVE=true` only for an authorised disposable-account deletion scenario. Existing smoke selectors do not prove completion of queued erasure.
+
+Run `tests/appVersion.test.cjs` for same-day increments and the India-midnight reset. Run `e2e/appVersion.e2e.spec.ts` against development and the built preview to verify footer/manifest/package agreement, no false update prompt and detection of a newer deployment. Verify that `/app-version.json` is excluded from the generated worker's precache and remains available to existing clients. Test the bump command in a disposable fixture, not by deploying or changing a real release version for validation.
 
 ## Coordinated release checks
 

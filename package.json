@@ -1,11 +1,11 @@
 {
   "name": "puratrippwa",
   "private": true,
-  "version": "0.0.0",
+  "version": "2026.10.27.3",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run predeploy && tsc -b && vite build ",
+    "build": "tsc -b && vite build",
     "typecheck": "tsc -b --pretty false",
     "lint": "eslint .",
     "test": "node --test tests/*.test.cjs",
@@ -14,14 +14,13 @@
     "smoke:deployment": "node scripts/deployment-smoke-test.mjs",
     "preview": "vite preview",
     "version:bump": "node scripts/bump-version.mjs",
-    "predeploy": "npm run version:bump",
     "deploy": "npm run deploy:hosting",
     "deployAll": "npm run deploy:all",
-    "deploy:dev": "npm run build && firebase deploy --only hosting:dev",
-    "deploy:prod": "npm run build && firebase deploy --only hosting:prod",
+    "deploy:dev": "npm run version:bump && npm run build && firebase deploy --only hosting:dev",
+    "deploy:prod": "npm run version:bump && npm run build && firebase deploy --only hosting:prod",
     "deploy:functions": "firebase deploy --only functions",
-    "deploy:all": "npm run build && firebase deploy",
-    "deploy:hosting": "npm run build && firebase deploy --only hosting:dev && firebase deploy --only hosting:prod"
+    "deploy:all": "npm run version:bump && npm run build && firebase deploy",
+    "deploy:hosting": "npm run version:bump && npm run build && firebase deploy --only hosting:dev && firebase deploy --only hosting:prod"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
