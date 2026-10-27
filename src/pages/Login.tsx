@@ -1,6 +1,6 @@
 // src/pages/Login.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import { Button, Typography, Box, Card, CardContent, Avatar, CircularProgress, Stack, TextField, Alert, Divider, Link } from '@mui/material';
+import { Button, Typography, Box, Card, CardContent, Avatar, CircularProgress, Stack, TextField, Alert, Divider, Link, Checkbox, FormControlLabel } from '@mui/material';
 import { Google as GoogleIcon, TravelExplore as TravelIcon, ReceiptLong as ExpenseIcon, Groups as GroupsIcon, PhoneIphone as PhoneIcon } from '@mui/icons-material';
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged, RecaptchaVerifier, signInWithPhoneNumber, signOut, type ConfirmationResult, type User } from 'firebase/auth';
 import { doc, getDoc, increment, serverTimestamp, setDoc } from 'firebase/firestore';
@@ -21,6 +21,7 @@ const Login: React.FC = () => {
   const recaptchaContainerRef = useRef<HTMLDivElement | null>(null);
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [adultConfirmed, setAdultConfirmed] = useState(false);
   const [googleError, setGoogleError] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [otp, setOtp] = useState('');
@@ -76,6 +77,7 @@ const Login: React.FC = () => {
   };
 
   const handleGoogleSignIn = async () => {
+    if (!adultConfirmed) { setGoogleError('You must be 18 or older to use PuraTrip.'); return; }
     if (isLoading) return;
     setIsLoading(true);
     const provider = new GoogleAuthProvider();
@@ -93,6 +95,7 @@ const Login: React.FC = () => {
   };
 
   const handleSendPhoneOtp = async () => {
+    if (!adultConfirmed) { setPhoneError('You must be 18 or older to use PuraTrip.'); return; }
     setPhoneError('');
     setPhoneMessage('');
 
@@ -241,6 +244,7 @@ const Login: React.FC = () => {
               >
                 {isLoading ? 'Redirecting...' : 'Sign in with Google'}
               </Button>
+              <FormControlLabel control={<Checkbox checked={adultConfirmed} onChange={(event) => setAdultConfirmed(event.target.checked)} />} label="I am 18 or older. PuraTrip is for adults only." />
               {googleError && <Alert severity="error" sx={{ mt: 2 }}>{googleError}</Alert>}
 
               <Divider sx={{ my: 3 }}>or</Divider>

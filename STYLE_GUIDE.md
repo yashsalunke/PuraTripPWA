@@ -7,6 +7,10 @@
 - Component-specific CSS: `src/App.css`
 - Use MUI theme tokens (`primary.main`, `text.secondary`, `divider`, etc.) before adding hard-coded colors.
 
+## Privacy and help copy
+
+Use plain language for adults aged 18 and over. Keep optional consent choices separate and off by default; never imply that browser permission alone enables app notifications. Explain who sees shared information, what withdrawal changes, and the difference between a deletion request and completed cleanup. Keep Privacy choices and contact help reachable before onboarding and after withdrawal. Avoid claiming anonymous account-linked analytics, verified identity, instant erasure or legal certification. Technical release/provider tasks belong in engineering documentation.
+
 ## Brand direction
 
 PuraTrip should feel calm, dependable, practical, and travel-friendly. Prefer clear hierarchy, generous touch targets, restrained decoration, and copy that helps a group act quickly.

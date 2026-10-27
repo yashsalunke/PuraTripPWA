@@ -224,3 +224,15 @@ Affected: `src/components/MediaTab.tsx`
 5. Media toolbar and selection controls.
 6. Loading states, accessibility, and interaction polish.
 7. Full mobile regression validation.
+
+## Privacy-flow device checks
+
+The earlier checklist does not establish live verification of the new privacy flows. Check these on an authorised test account in the target release:
+
+- [ ] Public Support, Privacy Policy, Terms and Privacy choices remain reachable on small screens before onboarding and after withdrawal.
+- [ ] Existing-user adult/notice checks do not overlap release dialogs, account menus or fixed navigation.
+- [ ] Long policy text, consent labels and Support answers are readable at increased text size.
+- [ ] Optional choices start off and remain separate from browser notification permission.
+- [ ] Phone discovery is visibly separate from OTP linking.
+- [ ] Export download, expired-export recovery and the queued-deletion confirmation work on mobile and installed PWA.
+- [ ] Sign-out/account switching preserve Auth persistence during updates and do not restore another account's queued uploads.

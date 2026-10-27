@@ -1,48 +1,35 @@
 # Developer onboarding
 
-## Current implementation update — October 5, 2026
-
-Review the current release notes and testing checklist for finance duplicate-submit protection and maintained utility libraries before making changes.
+Read [.codex-context.md](../.codex-context.md) before changes. This folder is the technical source of truth; [Documentations](../Documentations/README.md) is written for users.
 
 ## Prerequisites
 
-- Node.js compatible with the repository lockfile and Firebase Functions Node 22.
-- npm, Git, Firebase CLI, and a Firebase account with the required project access.
-- PowerShell on Windows. Use `npm.cmd`, `npx.cmd`, and `firebase.cmd`.
+Use Node/npm compatible with the lockfile, Node.js 22 for Functions, Git and Firebase CLI. Emulator tests also require Java compatible with the installed Firebase tooling. On Windows use PowerShell with `npm.cmd`, `npx.cmd` and `firebase.cmd`.
 
-## First setup
+## Setup and local checks
 
 ```powershell
 npm.cmd install
+npm.cmd --prefix functions install
 Copy-Item .env.example .env
-npm.cmd run build
-npm.cmd run lint
+npm.cmd run typecheck
 npm.cmd test
-```
-
-Fill `.env` only with approved development values. Never copy production secrets into local files or source control.
-
-## Daily commands
-
-```powershell
-npm.cmd run dev
-npm.cmd run build
-npm.cmd run lint
-npm.cmd test
-git status --short
+npx.cmd vite build
 git diff --check
 ```
 
-Functions syntax check:
+Use approved development values. Never commit secrets or assume the dev Hosting target has an isolated database: both Hosting targets use the same Firebase project. Keep `VITE_ADSENSE_CONSENT_READY=false` until the external consent setup is verified.
 
-```powershell
-node --check functions/index.js
-```
+`npm.cmd run dev` starts development. `npm.cmd run build` also bumps generated app-version files; use typecheck followed by `npx.cmd vite build` for validation without a release-version change.
 
-## First code-reading path
+## Code-reading path
 
-Start at `src/main.tsx`, then `src/App.tsx`, `src/contexts/AuthContext.tsx`, `src/contexts/DataCacheContext.tsx`, `src/pages/Home.tsx`, and `src/pages/TripDetails.tsx`. Then read `src/firebase/config.ts`, `functions/index.js`, `firestore.rules`, `storage.rules`, and `firebase.json`.
+Start with `src/main.tsx`, `src/App.tsx`, `src/contexts/PrivacyContext.tsx`, `src/contexts/DataCacheContext.tsx`, `src/pages/Home.tsx` and `src/pages/TripDetails.tsx`. Then read Firebase configuration, `functions/index.js`, `functions/privacy.js`, `functions/privacyPolicy.js`, both rules files and `firebase.json`.
 
-## Definition of done
+Privacy choices is public and remains usable before eligibility and after withdrawal. Full user-profile collection reads are forbidden; use the scoped callables described in [data access](./05-firebase-and-data-access.md).
 
-The change is complete only when the implementation, tests, relevant documentation, release notes, versioning behavior, and deployment notes agree.
+## Validation and release
+
+See [testing](./08-testing-and-release-checklist.md) and [privacy operations](./PrivacyAndDPDP.md). Run syntax checks for changed Functions modules and lint changed source. Track unrelated full-repository lint failures separately.
+
+Changes must leave implementation, relevant tests, user/developer documentation, consent/version behavior and release requirements consistent. Local checks do not verify live configuration. Do not deploy without a request or existing release authorisation.

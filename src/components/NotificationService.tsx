@@ -2,16 +2,18 @@
 // src/components/NotificationService.tsx
 import React, { useEffect, useState } from 'react';
 import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';
-import { onAuthStateChanged } from 'firebase/auth';
 import { arrayUnion, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { toast } from 'react-toastify';
 import { auth, db, requestNotificationPermission, subscribeToForegroundMessages, syncNotificationToken } from '../firebase/config';
+import { usePrivacy } from '../contexts/PrivacyContext';
 
 const NotificationService: React.FC = () => {
+  const { user, allowed, preferences } = usePrivacy();
   const [permissionOpen, setPermissionOpen] = useState(false);
   const [requesting, setRequesting] = useState(false);
 
   useEffect(() => {
+    if (!user || !allowed || !preferences.notifications) { setPermissionOpen(false); return; }
     let active = true;
 
     const saveToken = async () => {
@@ -29,14 +31,13 @@ const NotificationService: React.FC = () => {
       }, { merge: true });
     };
 
-    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
-      if (!user || !active || !('Notification' in window)) return;
+    if ('Notification' in window) {
       if (Notification.permission === 'granted') {
         void saveToken().catch((error) => console.error('Could not save FCM token', error));
       } else if (Notification.permission === 'default') {
         setPermissionOpen(true);
       }
-    });
+    }
 
     const refreshToken = () => {
       if (active && auth.currentUser && Notification.permission === 'granted') {
@@ -53,20 +54,20 @@ const NotificationService: React.FC = () => {
 
     return () => {
       active = false;
-      unsubscribeAuth();
       unsubscribeMessage();
       window.removeEventListener('focus', refreshToken);
       window.removeEventListener('online', refreshToken);
       document.removeEventListener('visibilitychange', refreshToken);
     };
-  }, []);
+  }, [user?.uid, allowed, preferences.notifications]);
 
   const handleEnable = async () => {
+    if (!allowed || !preferences.notifications || !user) return;
     setRequesting(true);
     try {
       const permissionToken = await requestNotificationPermission();
       const token = permissionToken || await syncNotificationToken();
-      const user = auth.currentUser;
+      if (!token) { toast.info('Notifications remain off. You can change browser permissions later.'); setPermissionOpen(false); return; }
       if (user && token) {
         await setDoc(doc(db, 'users', user.uid), {
           fcmToken: token,

@@ -1,12 +1,13 @@
 # PuraTrip
 
-> PuraTrip helps groups plan trips, coordinate travel details, split shared expenses, and keep trip memories together.
+> PuraTrip helps adults aged 18 and over plan group trips, split shared expenses and keep trip memories together. Operated by YS Digi Solutions.
 
 ## Public pages
 
-- [Homepage](https://puratrip.web.app/): Overview of PuraTrip's group travel planning and shared expense features.
-- [Support](https://puratrip.web.app/support): Help and contact information for PuraTrip users.
-- [Privacy Policy](https://puratrip.web.app/privacy-policy): How PuraTrip handles personal and trip data.
-- [Terms of Service](https://puratrip.web.app/terms-of-service): Terms for using PuraTrip.
+- [Homepage](https://puratrip.web.app/): Group travel planning and shared expense records; PuraTrip does not transfer money.
+- [Support](https://puratrip.web.app/support): Account help and privacy/grievance contact, puratripapp@gmail.com.
+- [Privacy Policy](https://puratrip.web.app/privacy-policy): Data purposes, sharing, optional consent, rights and retention.
+- [Terms of Service](https://puratrip.web.app/terms-of-service): Adult eligibility, responsible sharing and service terms.
+- [Privacy choices](https://puratrip.web.app/privacy-choices): Consent, export, deletion and privacy requests; public entry with signed-in owner tools.
 
-Private trip, profile, account, and administration pages require authentication and should not be indexed.
+Private trip and administration pages require eligible authorised access. Full user profiles are private to their owners. Age checks use a self-declared birth date, without saving that date or verifying government identity.

@@ -10,6 +10,8 @@ import Header from '../components/Header';
 import { findUserByPhoneNumber, looksLikePhoneNumber } from '../utils/profile';
 import { formatUserNameEmail } from '../utils/userDisplay';
 import { runWriteOnce } from '../utils/writeGate';
+import { getMemberProfiles } from '../utils/memberProfiles';
+import { usePrivacy } from '../contexts/PrivacyContext';
 
 const CreateTrip: React.FC = () => {
   const [tripName, setTripName] = useState('');
@@ -21,12 +23,13 @@ const CreateTrip: React.FC = () => {
   const [availableUsers, setAvailableUsers] = useState<string[]>([]);
   const [userNames, setUserNames] = useState<Record<string, string>>({});
   const navigate = useNavigate();
+  const { profile } = usePrivacy();
 
   const getUserName = (email: string) => userNames[email.toLowerCase()] || email;
 
   useEffect(() => {
     return onAuthStateChanged(auth, (user) => {
-      const email = user?.email;
+      const email = user?.email || profile?.email;
       if (!email) return;
       Promise.all([
         getDocs(query(collection(db, 'trips'), where('users', 'array-contains', email))),
@@ -39,19 +42,18 @@ const CreateTrip: React.FC = () => {
           }));
           setAvailableUsers(Array.from(sharedEmails));
           if (!sharedEmails.size) return;
-          const profiles = await getDocs(query(collection(db, 'users'), where('email', 'in', Array.from(sharedEmails).slice(0, 30))));
+          const profiles = await getMemberProfiles(undefined, Array.from(sharedEmails));
           const names: Record<string, string> = {};
-          profiles.forEach((profile) => {
-            const data = profile.data();
+          Object.values(profiles).forEach((data) => {
             const profileEmail = String(data.email || '').trim().toLowerCase();
-            const name = String(data.name || data.displayName || '').trim();
+            const name = String(data.name || '').trim();
             if (profileEmail && name) names[profileEmail] = name;
           });
           setUserNames(names);
         })
         .catch((error) => console.error('[PuraTrip Users] Could not load suggestions', error));
     });
-  }, []);
+  }, [profile?.email]);
 
   const validateEmail = (email: string): boolean => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -117,13 +119,15 @@ const CreateTrip: React.FC = () => {
     const user = auth.currentUser;
     if (!user) return;
 
-    const users = [user.email!, ...userEmails];
+    const email = user.email || profile?.email;
+    if (!email) { setEmailError('Link an email before creating a trip.'); return; }
+    const users = [email, ...userEmails];
 
     try {
       await runWriteOnce(`create-trip:${user.uid}`, async () => setDoc(doc(db, 'trips', crypto.randomUUID()), {
         name: tripName,
         users,
-        createdBy: user.email,
+        createdBy: email,
         photoCount: 0,
         expenseCount: 0,
         totalAmount: 0,

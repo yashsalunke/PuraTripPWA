@@ -5,7 +5,7 @@ import { getAuth } from 'firebase/auth';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import { getFunctions } from 'firebase/functions';
-import { getAnalytics, isSupported as isAnalyticsSupported, logEvent, type Analytics } from 'firebase/analytics';
+import { initializeAnalytics, isSupported as isAnalyticsSupported, logEvent, setAnalyticsCollectionEnabled, setConsent, type Analytics } from 'firebase/analytics';
 import { getMessaging, getToken, onMessage, type MessagePayload } from 'firebase/messaging';
 
 const firebaseConfig = {
@@ -36,20 +36,41 @@ export const messaging = typeof window !== 'undefined' && 'serviceWorker' in nav
   ? getMessaging(app)
   : null;
 
-export const analyticsPromise: Promise<Analytics | null> = isAnalyticsSupported()
-  .then((supported) => supported ? getAnalytics(app) : null)
-  .catch((error) => {
-    if (import.meta.env.DEV) console.error('Firebase Analytics is unavailable', error);
-    return null;
-  });
+let analyticsAllowed = false;
+let analyticsInstance: Analytics | null = null;
+let analyticsPromise: Promise<Analytics | null> | null = null;
+export const hasAnalyticsConsent = () => analyticsAllowed;
+export const configureAnalyticsConsent = (allowed: boolean) => {
+  analyticsAllowed = allowed;
+  try { localStorage.removeItem('puratrip-analytics-consent'); } catch { /* Private mode may disable storage. */ }
+  if (analyticsInstance) {
+    setAnalyticsCollectionEnabled(analyticsInstance, allowed);
+    setConsent({ analytics_storage: allowed ? 'granted' : 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
+  }
+  if (!allowed) {
+    document.cookie.split(';').forEach((entry) => {
+      const key = entry.trim().split('=')[0];
+      if (!/^_ga(?:_|$)/.test(key)) return;
+      document.cookie = `${key}=; Max-Age=0; path=/`;
+      const parts = location.hostname.split('.');
+      for (let index = 0; index < parts.length - 1; index++) document.cookie = `${key}=; Max-Age=0; path=/; domain=.${parts.slice(index).join('.')}`;
+    });
+  }
+};
 
 export const logFirebaseAnalyticsEvent = async (
   eventName: string,
   parameters: Record<string, string | number | boolean | null | undefined> = {},
 ) => {
-  if (localStorage.getItem('puratrip-analytics-consent') !== 'true') return false;
+  if (!analyticsAllowed) return false;
+  analyticsPromise ||= isAnalyticsSupported().then((supported) => {
+    if (!supported || !analyticsAllowed) return null;
+    setConsent({ analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
+    analyticsInstance = initializeAnalytics(app, { config: { send_page_view: false, page_location: location.origin, page_referrer: '', page_title: 'PuraTrip', allow_google_signals: false, allow_ad_personalization_signals: false } });
+    return analyticsInstance;
+  }).catch(() => null);
   const analytics = await analyticsPromise;
-  if (!analytics) return false;
+  if (!analytics || !analyticsAllowed) { if (!analytics) analyticsPromise = null; return false; }
   logEvent(analytics, eventName, parameters);
   return true;
 };

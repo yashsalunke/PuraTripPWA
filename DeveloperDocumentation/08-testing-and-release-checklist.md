@@ -1,44 +1,50 @@
 # Testing and release checklist
 
-## Current implementation update — October 5, 2026
-
-- Test rapid finance double-clicks and invalid-form retry behavior.
-- Test CSV export and async PDF export.
-- Test phone normalization, sanitized HTML, and route metadata.
-- Record live Firebase, PWA, push, consent, and device checks separately.
-
-## Before merge
-
-- `npm.cmd run lint`
-- `npm.cmd test`
-- `npm.cmd run smoke:deployment` against the deployed environment
-
-E2E browser suite:
+## Local checks
 
 ```powershell
-$env:E2E_BASE_URL='https://test.example.com'
-$env:E2E_AUTH_STATE='e2e/.auth/member.json'
-$env:E2E_TRIP_URL='https://test.example.com/trip/seeded-trip'
-$env:E2E_INVITE_URL='https://test.example.com/invite/seeded-trip'
-$env:E2E_NON_MEMBER_TRIP_URL='https://test.example.com/trip/seeded-trip'
-npm.cmd run test:e2e
+npm.cmd run typecheck
+npm.cmd test
+npx.cmd vite build
+git diff --check
 ```
 
-Use disposable accounts for E2E. Set `E2E_ALLOW_DESTRUCTIVE=true` only when testing the account-deletion confirmation flow.
+Lint changed source and run full lint when appropriate. Existing unrelated full-lint errors must be reported separately. The standard build script bumps generated versions; the direct Vite build above does not.
 
-Run these checks locally before deployment and record the results with the release.
-- `npx.cmd tsc -b --pretty false`
-- `npm.cmd run build`
-- `git diff --check`
-- `node --check functions/index.js` when Functions changed
-- Review rules, `.env.example`, docs, release notes, and generated version changes.
+For changed backend code, run syntax checks on the affected Functions modules. For privacy/authorisation changes:
 
-## Manual smoke test
+```powershell
+npm.cmd run test:privacy-rules
+```
 
-Login, create/open a trip, invite/join, edit itinerary, add expense, record payment, open Finances, upload/download media, use chat/notifications, test offline/online recovery, sign out, and check mobile navigation.
+This uses `firebase.privacy-test.json`, demo project `demo-puratrip-privacy`, and Auth/Firestore/Storage emulators on 9095/8185/9295. Use compatible Java, free ports and no real personal records. Passing tests is local evidence only.
 
-For security-sensitive changes, test unauthorized user, non-member, admin preview, expired/deleted data, duplicate submission, and direct URL access.
+## Browser privacy regression
 
-## Release record
+```powershell
+$env:E2E_BASE_URL='http://127.0.0.1:3000'
+$env:E2E_START_SERVER='true'
+npx.cmd playwright test e2e/privacy.e2e.spec.ts --workers=1
+```
 
-Document the release id, user-visible changes, migration/function/rules impact, deployment targets, rollback plan, local checks, and what remains unverified. Do not claim live success from local checks.
+The suite blocks external traffic and uses explicit synthetic state for the existing-account gate. It verifies public rights access and default-off behavior; it does not perform live Google/OTP login or prove backend enforcement.
+
+Other E2E scenarios can use a disposable account's `E2E_AUTH_STATE`, `E2E_TRIP_URL`, `E2E_INVITE_URL` and `E2E_NON_MEMBER_TRIP_URL`. Set `E2E_ALLOW_DESTRUCTIVE=true` only for an authorised disposable-account deletion scenario. Existing smoke selectors do not prove completion of queued erasure.
+
+## Coordinated release checks
+
+- Confirm matching consent version across frontend, backend and both rules; editorial document dates are separate.
+- Ship scoped Functions and matching frontend with both rules. Do not tighten profile rules against legacy directory queries.
+- Verify new/returning Google and linked-phone accounts, partial profile hydration, phone tokens without email claims and existing-user reconsent.
+- Verify shared-member names, creator/member/non-member permissions, limited invite preview, opt-in phone lookup and no cross-user profile/list access.
+- Check payments/settlements, files/downloads, chat, dummy merges, offline recovery and account switching.
+- Verify notifications default off, opt-in and withdrawal on two accounts/devices. Check analytics and marketing independently.
+- Use a disposable account to verify export ownership/24-hour expiry, original-file scope and CORS fallback.
+- Verify recent-auth deletion with an unsettled test balance; inspect job retries, anonymous finance, retained-file isolation and final Auth removal.
+- Review 366-day retention scheduling, legal holds, legacy orphan uploads, provider backups, logs, contracts, GA/CMP and human rights-request handling.
+
+## Runtime smoke and evidence
+
+After an approved deployment set `SMOKE_BASE_URL` to the actual target and run `npm.cmd run smoke:deployment`. Then test actual Google/OTP, PWA refresh, uploaded files and push/email on the target devices.
+
+Record the version, source revision, targets, migrations, checks, limits, rollback contract and operator. A prepared release note, local build, emulator result or Hosting smoke test alone does not prove operational compliance.

@@ -1,6 +1,6 @@
 # Coding standards
 
-## Current implementation update — October 5, 2026
+## Implementation safeguards
 
 Preserve the existing sanitizer allow-list, await async PDF generation, and keep finance submission locks balanced on every exit path.
 
@@ -36,6 +36,16 @@ Preserve the existing sanitizer allow-list, await async PDF generation, and keep
 - Update UI optimistically only when rollback is defined; let realtime data remain authoritative.
 - Bound reads and avoid account-wide listeners when trip-scoped data is enough.
 - Never log tokens, passwords, private files, full emails, or sensitive trip content.
+
+## Privacy boundaries
+
+- Never query another user's full profile from the client; use the authorised projection callable for the task.
+- Keep eligibility, consent and erasure locks server-controlled. Reset account-bound optional processing and caches on account/consent changes.
+- Never store or log the declared birth date, OTPs, tokens or private request contents in diagnostics.
+- Preserve owner-only partial profile hydration, phone-token identity fallback and access to privacy rights before eligibility/after withdrawal.
+- Keep export ownership/expiry and erasure leases, retries, retention and finance anonymisation intact.
+- Write public help and release copy in plain user language; keep Firebase, deployment and operator follow-up in engineering docs.
+- Keep `.codex-context.md` current as project knowledge, not a sequence of change entries.
 
 ## Comments
 

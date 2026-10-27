@@ -9,6 +9,9 @@ import { db, auth } from '../firebase/config';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { formatAuthUserNameEmail } from '../utils/userDisplay';
 import PageLoadingSkeleton from '../components/PageLoadingSkeleton';
+import { httpsCallable } from 'firebase/functions';
+import { functions } from '../firebase/config';
+import { usePrivacy } from '../contexts/PrivacyContext';
 
 
 interface Trip {
@@ -26,6 +29,7 @@ interface Trip {
 }
 
 const Invite: React.FC = () => {
+  const { profile } = usePrivacy();
   const { tripId } = useParams<{ tripId: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -49,12 +53,11 @@ const Invite: React.FC = () => {
 
     const fetchTrip = async () => {
       try {
-        const tripDoc = await getDoc(doc(db, 'trips', tripId));
-        if (!tripDoc.exists()) setError('This invite is invalid or the trip no longer exists. Ask the organiser for a new link.');
-        else {
-          const data = tripDoc.data() as Omit<Trip, 'id'>;
+        const preview = await httpsCallable<{ tripId: string }, { trip: Trip }>(functions, 'getTripInvitePreview')({ tripId });
+        {
+          const data = preview.data.trip;
           if (data.isActive === false) setError('This trip is no longer accepting members. Ask the organiser to reopen it or send another invite.');
-          else setTrip({ id: tripDoc.id, ...data });
+          else setTrip(data);
         }
       } catch (error) {
         console.error('[PuraTrip Invite] Invite read failed', error);
@@ -74,17 +77,19 @@ const Invite: React.FC = () => {
     const joinTrip = async () => {
       setJoining(true);
       try {
-        if (!user.email) { setError('Your account needs an email address before you can join this trip.'); setJoining(false); return; }
-        if (!trip.users.some((email) => email.toLowerCase() === user.email!.toLowerCase())) {
+        const effectiveEmail = user.email || profile?.email;
+        if (!effectiveEmail) { setError('Your account needs an email address before you can join this trip.'); setJoining(false); return; }
+        if (!trip.users.some((email) => email.toLowerCase() === effectiveEmail.toLowerCase())) {
           await updateDoc(doc(db, 'trips', trip.id), {
-            users: arrayUnion(user.email!)
+            users: arrayUnion(effectiveEmail)
           });
 
         // Notify existing trip members that a new user joined
         try {
           const joinedUser = formatAuthUserNameEmail(user);
-          for (const memberEmail of trip.users || []) {
-            if (memberEmail !== user.email) {
+          const joinedTrip = await getDoc(doc(db, 'trips', trip.id));
+          for (const memberEmail of joinedTrip.data()?.users || []) {
+            if (memberEmail !== effectiveEmail) {
               await createNotification(
                 memberEmail,
                 trip.id,
@@ -110,7 +115,7 @@ const Invite: React.FC = () => {
     };
 
     joinTrip();
-  }, [user, trip, navigate]);
+  }, [user, trip, navigate, profile?.email]);
 
   if (loading) {
     return (

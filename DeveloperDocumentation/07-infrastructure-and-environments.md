@@ -1,33 +1,31 @@
 # Infrastructure and environments
 
-## Current implementation update — October 5, 2026
+## Targets and configuration
 
-Local library migrations and client safeguards still require Hosting, Functions, PWA, push, and device verification in the target environment.
+- Firebase project: `pura-trip-firebase`.
+- Hosting targets: `dev` → `puratripdev`; `prod` → `puratrip`.
+- Frontend output: `dist`; Functions runtime: Node.js 22.
+- Canonical host: `https://puratrip.web.app`.
+- Auth domain: `pura-trip-firebase.firebaseapp.com`.
 
-## Firebase targets
+Both Hosting targets share the same Firebase backend. A dev Hosting deploy does not isolate Firestore, Auth, Storage, Functions or real users.
 
-- Project: `pura-trip-firebase`.
-- Hosting `dev` target: `puratripdev`.
-- Hosting `prod` target: `puratrip`.
-- Frontend build output: `dist`.
-- Functions runtime: Node.js 22.
+Read `.firebaserc`, `firebase.json`, both rules, `.env.example` and `functions/package.json`. Keep credentials out of source control. Preserve Firebase `/__/` routes when redirecting old hosts, and retain popup-only Google login.
 
-Configuration sources are `.firebaserc`, `firebase.json`, `firestore.rules`, `storage.rules`, `.env.example`, and `functions/package.json`.
+## Privacy-sensitive integrations
 
-## Deploy commands
+Keep `VITE_ADSENSE_CONSENT_READY=false` until the real Google consent setup and applicable CMP requirements are verified. The flag is not a CMP. Review Google Analytics enhanced measurement and automatic collection on private routes.
 
-```powershell
-npm.cmd run build
-firebase.cmd deploy --only hosting:dev
-firebase.cmd deploy --only hosting:prod
-firebase.cmd deploy --only functions
-firebase.cmd deploy
-```
+Verify admin custom claims separately from the trusted callable allow-list. Verify Functions APIs, bucket IAM, Scheduler, logs, retention, provider regions/contracts and backup controls in the target project. An earlier Compute Engine API deployment blocker must be rechecked rather than assumed resolved.
 
-Use the narrowest target. A build or local rule file does not prove deployed behavior. Record target, commit/version, timestamp, operator, and verification result after every approved deployment.
+## Release operations
 
-After every Hosting deployment, run the deployment smoke test. If it fails, stop promotion and use the affected site's Firebase Hosting release history or `firebase hosting:rollback` after recording the incident and obtaining the environment's approval.
+Use the narrowest target consistent with the change. Privacy profile-access changes require coordinated Functions, frontend, Firestore and Storage rules; a Hosting-only or rules-only rollout can be incompatible.
+
+See the full [deployment runbook](../DEPLOYMENT.md). Build checks can use `npx.cmd vite build` after typecheck without bumping versions. Release scripts intentionally generate versions. Releases are operator-run; do not assume a protected CI approval workflow exists.
+
+After Hosting deployment, run smoke checks against that specific URL. Record commit/version, target, operator, timestamp and runtime results. Rollback must preserve compatible server/client/rules contracts.
 
 ## Android TWA
 
-The sibling `android-tw` project wraps the production website. Website releases normally flow through Hosting; native rebuilds are needed for Android wrapper, signing, SDK, icon, permission, or deep-link changes. Follow that project's local documentation before building or uploading.
+The sibling `android-tw` wrapper has its own build/signing documentation. Website content normally flows through Hosting; wrapper, SDK, signing, icon, permission or deep-link changes may need a native release.

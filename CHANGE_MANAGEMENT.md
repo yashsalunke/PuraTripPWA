@@ -1,5 +1,7 @@
 # PuraTrip Change Management Record
 
+> Historical snapshot prepared September 30, 2026. Counts, working-tree details and feature descriptions below apply to that snapshot. Current contracts live in [.codex-context.md](.codex-context.md) and [DeveloperDocumentation](DeveloperDocumentation/README.md); this record is not current deployment evidence.
+
 ## Scope and evidence
 
 This record covers the Git history available in the local checkout and its configured GitHub remote (`https://github.com/yashsalunke/PuraTripPWA.git`). It was prepared on 2026-09-30.

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useEffect, useRef } from 'react';
 import { ADSENSE_CLIENT } from '../config/ads';
+import { usePrivacy } from '../contexts/PrivacyContext';
 
 let adsenseScriptPromise: Promise<void> | null = null;
 
@@ -38,10 +39,12 @@ interface AdSenseAdProps {
 }
 
 const AdSenseAd: React.FC<AdSenseAdProps> = ({ adSlot, adClient = ADSENSE_CLIENT }) => {
+  const { allowed, preferences } = usePrivacy();
+  const consented = allowed && preferences.advertising && import.meta.env.VITE_ADSENSE_CONSENT_READY === 'true';
   const adRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!adSlot || !adClient) return;
+    if (!adSlot || !adClient || !consented) return;
 
     let cancelled = false;
     let observer: IntersectionObserver | null = null;
@@ -75,9 +78,9 @@ const AdSenseAd: React.FC<AdSenseAdProps> = ({ adSlot, adClient = ADSENSE_CLIENT
       cancelled = true;
       observer?.disconnect();
     };
-  }, [adClient, adSlot]);
+  }, [adClient, adSlot, consented]);
 
-  if (!adSlot || !adClient) {
+  if (!adSlot || !adClient || !consented) {
     return null;
   }
 

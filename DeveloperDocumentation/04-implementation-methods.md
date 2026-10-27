@@ -1,6 +1,6 @@
 # Implementation methods
 
-## Current implementation update — October 5, 2026
+## Implementation safeguards
 
 Acquire the finance ref-backed submission lock before validation and release it on every invalid or completed path. Keep PDF export async, preserve the sanitizer allow-list, and treat preview identity as read-only.
 
@@ -28,7 +28,17 @@ Acquire the finance ref-backed submission lock before validation and release it 
 3. Make retries idempotent and avoid duplicate notifications.
 4. Keep secrets in runtime configuration, not source.
 5. Add operational logging without personal data.
-6. Update `functions/index.js`, rules/configuration if needed, and backend docs.
+6. Update the owning module (`functions/index.js` or `functions/privacy.js`), relevant policy helpers, rules/configuration and backend docs.
+
+## Privacy-impacting change
+
+1. Identify data, purpose, recipients, authenticated identity, eligibility, consent category, retention and erasure effects.
+2. Preserve owner-profile hydration and the pre-eligibility/post-withdrawal rights path; use scoped projections for cross-user display.
+3. Validate trusted ownership/membership and deny unrelated users. Test partial login writes and phone tokens without email claims when identity handling changes.
+4. If processing purposes materially change, assess fresh consent and update the notice version consistently in frontend, backend and both rules. Editorial dates are separate.
+5. Review provider/human-operation work without claiming it is completed by source edits.
+6. Update public policy/help, user and engineering guides, release requirements and current `.codex-context.md` knowledge.
+7. Coordinate matching Functions, frontend and rules across both active Hosting sites; record live evidence separately.
 
 ## Change review questions
 

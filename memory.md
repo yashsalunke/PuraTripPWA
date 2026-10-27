@@ -1,5 +1,7 @@
 # Project Memory for PuraTrip PWA
 
+> Legacy reference. Current project memory is [.codex-context.md](.codex-context.md); current engineering contracts are in [DeveloperDocumentation](DeveloperDocumentation/README.md). The older notes below are retained as history and may describe superseded behavior. Do not use them as current access, privacy, command or deployment instructions.
+
 ## Current Project Summary
 
 PuraTrip is a React, TypeScript, Vite, and Firebase PWA for group trip planning. It supports trips, participants, shared finances, payments, media, documents, live locations, planner content, chat, polls, timeline, recap, analytics, notifications, offline cache, release notes, and PWA installation.

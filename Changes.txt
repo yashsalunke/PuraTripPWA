@@ -1,10 +1,12 @@
-Recommended order
-*2. Add local authorization and production verification coverage.
-*3. Keep release checks and deployment verification operator-run.
-*4. Add E2E tests for login, invites, trips, finance, uploads, permissions, and account deletion.
-5. Separate development and production deployment promotion.
-6. Add deployment smoke tests and rollback documentation.
-7. Fix all lint failures.
-8. Split the largest orchestrator files.
-9. Consolidate documentation and make .codex-context.md current-state focused.
-10. Verify live SEO, CSP, consent, PWA, FCM, Functions, and monitoring.
+Current engineering follow-up
+
+- Verify a coordinated privacy release across matching Functions, frontend and both rules; both Hosting targets share the backend.
+- Complete live Google/OTP, owner-profile hydration, existing-user age/notice, member projections, Admin, invite and file checks.
+- Verify real notification opt-in/withdrawal, export expiry and repeatable disposable-account erasure, including archive cleanup.
+- Finish provider contract/region/backup/retention review, GA settings and Google consent/CMP configuration before enabling advertising.
+- Assign daily privacy inbox/request monitoring, language assistance, legal-hold review and incident ownership.
+- Review legacy uploads lacking owner metadata and provider/former-trip/free-text data handling.
+- Resolve unrelated full-repository lint errors; continue bounded data loading and orchestrator simplification.
+- Keep release checks and deployment evidence operator-run; do not infer live status from local success.
+
+Implemented local contracts, test commands and verification boundaries are maintained in .codex-context.md and DeveloperDocumentation/PrivacyAndDPDP.md.

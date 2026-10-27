@@ -10,6 +10,7 @@ import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import Header from '../components/Header';
+import { usePrivacy } from '../contexts/PrivacyContext';
 import ResponsiveFormDialog from '../components/ResponsiveFormDialog';
 import { getAdminPreviewEmail } from '../utils/adminPreview';
 import { calculateBalances } from '../utils/tripUtils';
@@ -46,6 +47,7 @@ interface TripCardSummary {
 const AUTO_SETTLED_INACTIVE_MS = 30 * 24 * 60 * 60 * 1000;
 const DASHBOARD_TRIPS_CACHE_PREFIX = 'puratrip:dashboardTrips:';
 const Home: React.FC = () => {
+  const { profile: privacyProfile } = usePrivacy();
   const [trips, setTrips] = useState<Trip[]>([]);
   const [user, setUser] = useState<User | null>(null);
   const [phoneLinked, setPhoneLinked] = useState(true);
@@ -115,7 +117,7 @@ const Home: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const dashboardEmail = previewEmail || user?.email || '';
+    const dashboardEmail = previewEmail || user?.email || privacyProfile?.email || '';
     if (!dashboardEmail) {
       setTrips([]);
       setTripsLoaded(false);
@@ -152,7 +154,7 @@ const Home: React.FC = () => {
       setTripsError('Trips could not be loaded. Check your connection and try again.'); setTripsLoaded(true);
     });
     return () => unsubscribe();
-  }, [user, tripLoadAttempt, previewEmail]);
+  }, [user, tripLoadAttempt, previewEmail, privacyProfile?.email]);
 
   useEffect(() => {
     if (!user) {
@@ -199,7 +201,7 @@ const Home: React.FC = () => {
           const settledTrip = userSettledTrips[trip.id];
           const settledAt = getDateTime(settledTrip?.settledAt) || settledTrip?.settledAtMillis || 0;
 
-          const userEmail = previewEmail || user.email || '';
+          const userEmail = previewEmail || user.email || privacyProfile?.email || '';
           const latestUserActivityAt = 0;
           const hasNewUserTransaction = Boolean(settledAt && latestUserActivityAt > settledAt);
           const [expensesSnapshot, paymentsSnapshot] = await Promise.all([
@@ -336,7 +338,7 @@ const Home: React.FC = () => {
           },
         }, { merge: true });
       } else {
-        await setDoc(userRef, { email: user.email || '' }, { merge: true });
+        await setDoc(userRef, { email: user.email || privacyProfile?.email || '' }, { merge: true });
         await updateDoc(userRef, {
           [`settledTrips.${trip.id}`]: deleteField(),
         });

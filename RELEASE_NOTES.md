@@ -1,5 +1,18 @@
 # PuraTrip Release Notes
 
+## Prepared privacy update — October 27, 2026
+
+This entry is prepared release copy; availability depends on the version in use.
+
+- PuraTrip is for adults aged 18 and over. New and existing users review the current privacy notice before opening trips.
+- Manage separate choices for optional analytics, trip notifications and product announcements.
+- Keep your full profile private and choose separately whether people can find you by phone.
+- Download available account/trip records and submit access, correction, deletion, grievance or nomination requests.
+- Withdraw consent or request account deletion even when a balance is unsettled; deletion does not cancel debts.
+- Find clearer Support, Privacy Policy, Terms and privacy-request guidance.
+
+Account deletion starts cleanup rather than erasing every record immediately. Shared financial amounts can remain with anonymous references, and restricted records may remain under the one-year retention policy.
+
 ## Latest improvements - October 23, 2026
 
 ### Easier Shared Expenses

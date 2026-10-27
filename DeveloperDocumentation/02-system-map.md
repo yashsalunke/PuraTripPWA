@@ -1,37 +1,36 @@
 # System map
 
-## Current implementation update — October 5, 2026
+## Runtime boundaries
 
-Utility boundaries include `DOMPurify`, `pdf-lib`, `libphonenumber-js`, and `react-helmet-async`; finance writes also have a client duplicate-submit lock.
+`src/main.tsx` mounts `src/App.tsx`. Auth state feeds `PrivacyProvider`, which hydrates the owner's profile, checks eligibility and controls optional processing. Eligible pages use shared caches and trip-scoped listeners; public legal, support and Privacy choices routes remain accessible without completing the gate.
 
-## Runtime flow
-
-`src/main.tsx` -> `src/App.tsx` -> route/page -> feature components -> contexts/services -> Firebase SDK -> Firestore, Storage, Auth, Functions, Analytics, or Messaging.
-
-Vite builds the frontend into `dist`. Firebase Hosting serves the SPA and rewrites unknown routes to `index.html`. The `/download` route is handled by the `downloadFile` HTTP Function.
+Trip eligibility requires adult confirmation, account/trip consent, the current notice version and no erasure lock. Both trusted endpoints and rules enforce the relevant checks. UI guards alone are not authorisation.
 
 ## Frontend layout
 
-- `src/pages`: route-level screens.
-- `src/components`: reusable UI and trip workspace sections.
-- `src/contexts`: authentication, cached shared data, theme, and app-wide state.
-- `src/features`: feature-specific modules.
-- `src/services`: side effects such as uploads and notifications.
-- `src/firebase`: Firebase initialization and SDK helpers.
-- `src/types`: shared TypeScript contracts.
-- `src/utils`: pure calculations, formatting, and validation.
-- `src/config`: release, version, and optional integration configuration.
+- `src/pages`: route screens; `src/components`: shared UI and trip sections.
+- `src/contexts/PrivacyContext.tsx`: account-bound eligibility, consent and profile lifecycle.
+- `src/contexts/DataCacheContext.tsx`: eligible shared data and listener lifecycle.
+- `src/services`: uploads and other side effects; `src/features`: feature modules.
+- `src/firebase`: service configuration; `src/types`: shared contracts.
+- `src/utils/memberProfiles.ts`: scoped identity projections.
+- `src/utils/privacyExport.ts`: authenticated export download.
+- `src/config/privacy.ts`: consent version, operator and contact; `privacyNotice.ts`: published notice copy and editorial date.
 
-Routes are defined in `src/App.tsx`. Authenticated routes use `ProtectedRoute`. Trip-specific features are mounted below `/trip/:tripId`.
+Phone-auth sessions may lack an email claim. Trusted checks and rules can resolve the immutable linked profile email. Never substitute admin-preview identity for an authenticated write.
 
-## Backend layout
+## Backend and storage
 
-`functions/index.js` contains callable, HTTP, Firestore-triggered, and scheduled Functions. Keep authorization and input validation at the Function boundary. Firestore and Storage rules remain the final data-access boundary.
+`functions/index.js` owns existing trip triggers, notifications, summaries, operational events, authentication helpers and the HTTP download proxy. It registers `functions/privacy.js` for scoped profiles, consent, rights, export and erasure. Pure policy helpers live in `functions/privacyPolicy.js`.
 
-## PWA flow
+Firestore stores private `users/{uid}`, trip roots/subcollections, notifications, privacy requests, consent history and internal jobs/archives. Storage holds uploads, temporary owner-only exports and restricted retained files.
 
-`vite-plugin-pwa` generates the service worker from the frontend build. `src/firebase-messaging-sw.ts` is the messaging/background worker integration. Version metadata is generated during `predeploy`; do not manually edit generated version artifacts unless the release process requires it.
+Deletion accepts a request, locks processing and enqueues `erasureJobs/{uid}`. A leased repeatable worker cleans active records/files, anonymises shared finances, transfers creation where possible and deletes Auth last. Scheduled retries and retention cleanup are separate runtime dependencies.
 
-## Identity modes
+## PWA and integrations
 
-Normal mode uses the signed-in Firebase user. Admin preview can use `?viewAs=<email>` for read-only user-perspective inspection. Never use preview identity for privileged writes.
+Vite builds `dist`; Firebase Hosting serves the SPA and rewrites `/download` to an authenticated Function. The PWA worker and messaging worker support updates and notifications. Preserve Auth persistence when clearing application-owned caches.
+
+DOMPurify constrains HTML, pdf-lib generates reports asynchronously, libphonenumber-js normalises phone input and Helmet handles route metadata. Client write guards limit repeat clicks but do not provide cross-device idempotency.
+
+Analytics, push/email, marketing and advertising are separate default-off choices. Advertising also needs the external readiness flag. [Privacy operations](./PrivacyAndDPDP.md) defines provider checks, retention and release dependencies.

@@ -6,7 +6,6 @@ import {
   addDoc,
   query,
   where,
-  limit,
   orderBy,
   getDocs,
   updateDoc,
@@ -58,16 +57,6 @@ export type NotificationType =
   | 'itinerary_reminder'
   | 'payment_reminder';
 
-// Maps notification types to user preference keys; it controls filtering without changing notifications.
-const preferenceForType = (type: NotificationType): 'chat' | 'expenses' | 'payments' | 'media' | 'planner' | null => {
-  if (type.startsWith('chat_')) return 'chat';
-  if (type.startsWith('expense_')) return 'expenses';
-  if (type.startsWith('payment_') || type === 'payment_reminder' || type === 'user_settled' || type === 'debt_settled') return 'payments';
-  if (type === 'media_uploaded' || type === 'photo_added') return 'media';
-  if (type === 'planner_updated' || type === 'trip_plan_changed' || type === 'itinerary_reminder') return 'planner';
-  return null;
-};
-
 /**
  * Create a new notification in Firestore
  */
@@ -87,12 +76,7 @@ export async function createNotification(
     dueAt?: Timestamp | Date;
   }
 ): Promise<string> {
-  const preference = preferenceForType(type);
-  if (preference) {
-    const profileSnapshot = await getDocs(query(collection(db, 'users'), where('email', '==', userEmail), limit(1)));
-    const preferences = profileSnapshot.docs[0]?.data().notificationPreferences;
-    if (preferences && preferences[preference] === false) return '';
-  }
+  // Never read another person's private preferences. Delivery filtering happens on the server.
   const notificationsRef = collection(db, 'notifications');
   const docRef = await addDoc(notificationsRef, {
     userEmail,

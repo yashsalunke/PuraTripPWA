@@ -8,9 +8,11 @@ import { collection, getDocs, limit, onSnapshot, orderBy, query, startAfter, whe
 import type { AppNotification } from '../utils/notificationManager';
 import { deleteNotification, markAllNotificationsAsRead, markNotificationAsRead } from '../utils/notificationManager';
 import { useNavigate } from 'react-router-dom';
+import { usePrivacy } from '../contexts/PrivacyContext';
 
 const PAGE_SIZE = 15;
 const NotificationCenter: React.FC<{ tripIdFilter?: string }> = ({ tripIdFilter }) => {
+  const { allowed } = usePrivacy();
   const [user, setUser] = useState<User | null>(null);
   const [open, setOpen] = useState(false);
   const [history, setHistory] = useState(false);
@@ -23,10 +25,10 @@ const NotificationCenter: React.FC<{ tripIdFilter?: string }> = ({ tripIdFilter 
 
   React.useEffect(() => onAuthStateChanged(auth, setUser), []);
   React.useEffect(() => {
-    if (!user?.email) return;
+    if (!user?.email || !allowed) return;
     const unreadQuery = query(collection(db, 'notifications'), where('userEmail', '==', user.email), where('read', '==', false), orderBy('createdAt', 'desc'), limit(50));
     return onSnapshot(unreadQuery, (snapshot) => setUnread(snapshot.size));
-  }, [user?.email]);
+  }, [user?.email, allowed]);
 
   const load = async (reset = false, readOnly = history) => {
     if (!user?.email || loading || (!reset && !more)) return;

@@ -2,7 +2,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Avatar, Box, Button, Card, CardContent, Chip, Stack, Typography } from '@mui/material';
 import { LocationOn as LocationIcon, MyLocation as MyLocationIcon, LocationOff as LocationOffIcon } from '@mui/icons-material';
-import { collection, doc, onSnapshot, serverTimestamp, setDoc, Timestamp } from 'firebase/firestore';
+import { collection, deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, Timestamp } from 'firebase/firestore';
+import { usePrivacy } from '../contexts/PrivacyContext';
 import { auth, db } from '../firebase/config';
 
 declare global {
@@ -197,7 +198,8 @@ const LocationsTab: React.FC<LocationsTabProps> = ({ tripId, users, getUserName 
   const [error, setError] = useState('');
   const watchIdRef = useRef<number | null>(null);
   const lastWriteRef = useRef<{ coords: GeolocationCoordinates; time: number } | null>(null);
-  const currentEmail = auth.currentUser?.email || '';
+  const { profile } = usePrivacy();
+  const currentEmail = auth.currentUser?.email || profile?.email || '';
 
   useEffect(() => {
     const locationsRef = collection(db, 'trips', tripId, 'locations');
@@ -219,10 +221,7 @@ const LocationsTab: React.FC<LocationsTabProps> = ({ tripId, users, getUserName 
       }
       setIsSharing(false);
       if (currentEmail) {
-        void setDoc(doc(db, 'trips', tripId, 'locations', currentEmail), {
-          isSharing: false,
-          updatedAt: serverTimestamp(),
-        }, { merge: true });
+        void deleteDoc(doc(db, 'trips', tripId, 'locations', currentEmail)).catch(() => undefined);
       }
     };
   }, [tripId, currentEmail]);
@@ -247,10 +246,7 @@ const LocationsTab: React.FC<LocationsTabProps> = ({ tripId, users, getUserName 
     setIsSharing(false);
     lastWriteRef.current = null;
     if (currentEmail) {
-      await setDoc(doc(db, 'trips', tripId, 'locations', currentEmail), {
-        isSharing: false,
-        updatedAt: serverTimestamp(),
-      }, { merge: true });
+      await deleteDoc(doc(db, 'trips', tripId, 'locations', currentEmail));
     }
   };
 

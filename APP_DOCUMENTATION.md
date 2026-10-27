@@ -4,13 +4,18 @@
 
 PuraTrip is a collaborative trip management PWA. It gives every trip a shared workspace for members, expenses, payments, media, documents, live locations, chat, planner content, and notifications.
 
-## Current implementation notes — October 5, 2026
+## Current implementation contracts
 
 - Finance writes use a ref-backed lock to reject rapid duplicate submissions.
 - Finance PDF reports are generated asynchronously with `pdf-lib`; CSV export remains supported.
 - HTML sanitization uses `DOMPurify`, phone normalization uses `libphonenumber-js`, and route metadata uses `react-helmet-async`.
 - Admin preview remains read-only and preserves `?viewAs=<email>`.
 - Local checks do not prove deployed Firebase, PWA lifecycle, push, consent, or browser/device behavior.
+- Operator: YS Digi Solutions; privacy/grievance contact: puratripapp@gmail.com. PuraTrip is for adults aged 18 and over.
+- Existing and new accounts complete the current notice and declared-age check before trips; the birth date is checked without being stored. This is not identity verification.
+- Full profiles are owner-private. Cross-user display uses scoped trusted projections; phone discovery is a separate opt-in.
+- Optional analytics, trip push/email, marketing and advertising start off. Advertising also requires verified external consent readiness.
+- Public copy is dated October 27, 2026; the consent version remains `2026-10-26`. Editorial dates and consent-version changes serve different purposes.
 
 Primary users:
 
@@ -20,12 +25,12 @@ Primary users:
 
 Main workflow:
 
-1. Sign in.
+1. Sign in, confirm adult eligibility and review the current notice.
 2. Create or join a trip.
 3. Add participants.
 4. Track expenses and payments.
 5. Share media, documents, locations, chat, and planner updates.
-6. Receive notifications.
+6. Choose optional push/email and other privacy preferences.
 
 ## 2. Technology Stack
 
@@ -52,15 +57,18 @@ Important files:
 - `vite.config.ts`: React plugin, PWA plugin, build chunks, local server settings.
 - `src/config/releaseNotes.ts`: current release id and What's New content.
 - `src/components/WhatsNewDialog.tsx`: once-per-release popup.
+- `src/contexts/PrivacyContext.tsx`: owner-profile hydration, eligibility, consent and account switches.
+- `src/config/privacy.ts`: consent version, operator/contact and defaults; `privacyNotice.ts`: notice copy/editorial date.
 
 ## 4. Routes
 
 | Route | Component | Notes |
 | --- | --- | --- |
 | `/login` | `Login` | Google sign-in and linked-phone OTP login |
-| `/invite/:tripId` | `Invite` | Adds authenticated user to trip |
+| `/invite/:tripId` | `Invite` | Limited preview and eligible join |
 | `/support` | `Support` | Public support page |
 | `/privacy-policy` | `PrivacyPolicy` | Public legal page |
+| `/privacy-choices` | `PrivacyChoices` | Public entry; owner rights before eligibility and after withdrawal |
 | `/terms-of-service` | `TermsOfService` | Public legal page |
 | `/` | `Home` | Public app info when signed out; trip dashboard when signed in |
 | `/profile` | `Profile` | Protected profile and phone linking |
@@ -74,7 +82,7 @@ Authentication uses Firebase Auth.
 
 Supported login:
 
-- Google popup with redirect fallback.
+- Google popup only; no redirect fallback.
 - Phone OTP for users who already linked and verified a phone number.
 
 Profile page supports:
@@ -84,13 +92,15 @@ Profile page supports:
 - Verified mobile number linking.
 - Sign out.
 
-Verified phone numbers are stored on the user profile and can be used to add people to trips.
+Verified phone numbers support linked OTP login. Participant lookup additionally requires `phoneDiscoverable: true`; existing linked numbers default to undiscoverable. Pre-auth eligibility returns only `{ exists }` through a rate-limited callable.
+
+`users/{uid}` permits owner get and restricted create/update, including partial login writes before eligibility. Client list/cross-user reads/delete are denied, including Admin clients. `getMemberProfiles` returns shared-trip identity fields, `getTripSettlementProfiles` returns authorised settlement display fields with bank last four, and `getAdminUserProfiles` returns an audited admin projection. Phone sessions can use the immutable linked profile email when the token has no email claim.
 
 ## 6. Dashboard and Trip Creation
 
 `Home.tsx` loads active trips where the current user's email is in `trips.users`.
 
-Signed-out visitors can open `/` and see public app information with login entry points. User-specific trip data is hidden until authentication.
+Signed-out visitors can open `/` and see public app information with login entry points. Trip data requires authentication, adult/current-notice eligibility and authorised membership.
 
 Dashboard behavior:
 
@@ -119,7 +129,7 @@ Trip creation writes a new document to `trips` with:
 - `createdAt`
 - `createdAtMillis`
 
-Members can be added by email or verified phone number.
+Members can be added by email, invite, or verified phone number after the target user opts into discovery.
 
 ## 7. Trip Workspace
 
@@ -179,7 +189,7 @@ Balance logic is in `src/utils/tripUtils.ts`.
 Settlement logic:
 
 1. Credit the payer for each expense.
-2. Debit split participants equally.
+2. Debit participants using their equal, percentage or custom shares.
 3. Apply payments as balance adjustments.
 4. Match largest debtors to largest creditors.
 5. Suggest rounded payments.
@@ -247,6 +257,8 @@ Capabilities:
 - Delete moves documents and folders to Recycle Bin instead of removing the file immediately.
 - Recycle Bin lets users restore documents and folder trees they deleted or can write to.
 
+These folder/file access selectors describe UI behavior. The current rules primarily enforce trip membership and do not establish independently enforced per-file ACLs. Do not promise otherwise or treat a UI-hidden item as a security boundary.
+
 Firestore path:
 
 ```text
@@ -281,9 +293,9 @@ deletedBy: email of user who moved it to Recycle Bin
 Participant data comes from:
 
 - `trips/{tripId}.users`
-- `users` profile collection
+- Scoped `getMemberProfiles` identity projection; no client profile collection query
 
-People can be added by email or verified phone number. Invite links use:
+People can be added by email or by a verified phone number after separate discovery opt-in. Invite previews expose no private member/contact/file data. Eligible joining users can change only membership. Invite links use:
 
 ```text
 /invite/:tripId
@@ -304,6 +316,8 @@ Location writes are throttled by time and movement:
 - Minimum write interval: 10 seconds.
 - Minimum movement: 20 meters.
 - Active location window: 2 minutes.
+
+Sharing starts explicitly. Stopping or leaving the view stops updates and attempts to remove the live record; offline or connectivity failures can delay removal.
 
 Required environment value:
 
@@ -373,8 +387,10 @@ Notification channels:
 
 - In-app notification documents.
 - Toast feedback.
-- Firebase Cloud Messaging push notifications.
-- Optional email notifications through SMTP.
+- Firebase Cloud Messaging push after notification consent and browser permission.
+- SMTP email after trip-notification opt-in; product/promotional broadcasts require a separate preference.
+
+Both optional delivery categories default off. Topic preferences are additional filters, not substitutes for consent. In-app records remain part of the workspace. Already-delivered emails or device messages cannot be recalled by withdrawing consent.
 
 Main events:
 
@@ -402,6 +418,8 @@ Main file:
 
 ```text
 functions/index.js
+functions/privacy.js
+functions/privacyPolicy.js
 ```
 
 Functions:
@@ -423,6 +441,10 @@ Functions:
 - `reportClientOperationalEvent`
 - `getOperationalEvents`
 - `updateOperationalEventStatus`
+- `acceptPrivacyNotice`, `updateMyPrivacyPreferences`
+- `getMemberProfiles`, `getTripSettlementProfiles`, `getTripInvitePreview`, `findParticipantByPhone`, `getAdminUserProfiles`
+- `createPrivacyRequest`, `managePrivacyRequests`, `exportMyPrivacyData`, `deleteMyAccount`
+- `processAccountErasure`, `retryAccountErasure`, `purgePrivacyRetention`
 
 Runtime:
 
@@ -441,11 +463,21 @@ Hosting rewrites:
 The function:
 
 1. Requires a Firebase ID token.
-2. Validates trip membership.
+2. Validates trip membership for trip files, or owner and expiry for privacy exports without requiring current trip eligibility.
 3. Streams the Storage object.
 4. Forces attachment download.
 
 This is used to avoid Storage CORS issues and to protect downloads.
+
+## 18. Privacy rights, export and erasure
+
+`/privacy-choices` is available before onboarding and after account/trip withdrawal. It provides separate optional preferences, export, queued deletion and tracked access/correction/erasure/grievance/nomination requests. Signed-out, locked-out and under-18 existing users can email the published privacy contact. Human review, identity checks and language assistance remain operator responsibilities. The response target is 30 days; published grievance resolution is within 90 days.
+
+Exports include the full owner profile, consent history, accessible nested trip records and linked account records. The owner-only JSON has 24-hour read expiry and daily file cleanup. Original binaries are separate downloads. Provider/backups/former-trip/free-text access may need a reviewed request.
+
+`deleteMyAccount` requires a sign-in within five minutes but does not require settled balances. Acceptance locks account/trip processing, disables optional consent, revokes sessions and queues `erasureJobs/{uid}`. Repeatable leased workers clean active records/files, anonymise shared finances without changing amounts, transfer trip creation when possible and delete Auth last. Acceptance is not completion and deletion does not cancel debts.
+
+Restricted `privacyArchives/{uid}` and `privacy-retained/{uid}/...` copies have no client access or bearer tokens, use a 366-day policy and daily expiry cleanup, with documented legal holds. Provider originals/backups, downloaded copies and unidentified legacy/free-text data require separate review. See [Privacy operations](DeveloperDocumentation/PrivacyAndDPDP.md).
 
 ## 19. PWA
 
@@ -468,7 +500,7 @@ Important public files:
 
 ## 20. AdSense
 
-AdSense is configured for low-impact banner placements.
+AdSense placements are disabled unless `VITE_ADSENSE_CONSENT_READY=true`, the account is eligible and advertising consent is present. Keep readiness false until the actual external Google consent/CMP setup is verified. The app flag is not a CMP. Script loading is gated on every placement, including public legal/support pages.
 
 Files:
 
@@ -485,6 +517,7 @@ Placements:
 - Support bottom.
 - Privacy policy bottom.
 - Terms bottom.
+- Eligible authenticated Home and Trip Analytics placements, subject to the same gates.
 
 ## 21. Data Model Summary
 
@@ -498,6 +531,10 @@ trips/{tripId}/documents/{documentId}
 trips/{tripId}/messages/{messageId}
 trips/{tripId}/locations/{userEmail}
 notifications/{notificationId}
+users/{uid}/consentHistory/{id}
+privacyRequests/{id}
+erasureJobs/{uid}
+privacyArchives/{uid}
 ```
 
 ## 22. Build and Deploy
@@ -518,10 +555,11 @@ npm.cmd run dev
 Build:
 
 ```powershell
-npm.cmd run build
+npm.cmd run typecheck
+npx.cmd vite build
 ```
 
-Deploy:
+This validation does not bump versions. `npm.cmd run build` intentionally bumps generated app versions. See [DEPLOYMENT.md](DEPLOYMENT.md) for an authorised release and coordinated privacy rollout. Ordinary narrow-target scripts are:
 
 ```powershell
 npm.cmd run deploy:dev
@@ -534,6 +572,8 @@ Firebase targets:
 - `dev` -> `puratripdev`
 - `prod` -> `puratrip`
 
+Both Hosting targets share one backend. Matching scoped Functions, frontend and both rules must be released together; rules-only restriction can break legacy clients. Deployment is not atomic and includes active older clients/wrappers in compatibility planning.
+
 ## 23. Verification Limits
 
 Build verifies code shape. It does not verify:
@@ -545,4 +585,4 @@ Build verifies code shape. It does not verify:
 - Google Maps key in production.
 - AdSense approval or fill.
 
-See `Documentations/` for detailed runbooks, demo guide, troubleshooting, and security notes.
+See [Documentations](Documentations/README.md) for user help/demo/privacy guidance and [DeveloperDocumentation](DeveloperDocumentation/README.md) for engineering runbooks, tests and operations. `.codex-context.md` is current project memory. Dated releases, change records and chat archives are historical evidence, not proof of live state.

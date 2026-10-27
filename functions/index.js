@@ -12,6 +12,7 @@ const { spawn } = require('node:child_process');
 const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs/promises');
+const privacy = require('./privacy');
 admin.initializeApp();
 
 const requestBuckets = new Map();
@@ -277,6 +278,7 @@ async function isAdminUserEmail(email) {
 }
 
 async function requireAdminCallable(context) {
+  await privacy.ownProfile(context);
   if (!context.auth) {
     throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
   }
@@ -326,6 +328,7 @@ async function writeOperationalEvent(event) {
 }
 
 exports.reportClientOperationalEvent = functions.https.onCall(async (data, context) => {
+  await privacy.ownProfile(context);
   if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Sign in is required');
   enforceRateLimit(callerKey(context, 'operational'), 20);
   const allowedSources = new Set(['frontend', 'upload']);
@@ -433,21 +436,26 @@ exports.purgeExpiredPrivacyData = onSchedule({
 }, async () => {
   const now = Date.now();
   const policies = [
-    ['analyticsEvents', 90],
-    ['operationalEvents', 180],
-    ['notifications', 180],
+    ['analyticsEvents', 366],
+    ['operationalEvents', 366],
+    ['notifications', 366],
   ];
   for (const [collection, days] of policies) {
     const cutoff = admin.firestore.Timestamp.fromMillis(now - days * 24 * 60 * 60 * 1000);
-    const snapshot = await admin.firestore().collection(collection).where('createdAt', '<', cutoff).limit(400).get();
-    if (snapshot.empty) continue;
-    const batch = admin.firestore().batch();
-    snapshot.docs.forEach((doc) => batch.delete(doc.ref));
-    await batch.commit();
+    let snapshot;
+    do {
+      snapshot = await admin.firestore().collection(collection).where('createdAt', '<', cutoff).limit(400).get();
+      if (snapshot.empty) break;
+      const batch = admin.firestore().batch();
+      snapshot.docs.forEach((doc) => batch.delete(doc.ref));
+      await batch.commit();
+    } while (snapshot.size === 400);
   }
 });
 
 exports.logAnalyticsEvent = functions.https.onCall(async (data, context) => {
+  const identity = await privacy.ownProfile(context);
+  if (identity.profile.consentPreferences?.analytics !== true) return { logged: false };
   enforceRateLimit(callerKey(context, 'analytics'), 30);
   const eventName = String(data?.eventName || '').trim().slice(0, 80);
   if (!eventName) throw new functions.https.HttpsError('invalid-argument', 'eventName is required');
@@ -455,7 +463,7 @@ exports.logAnalyticsEvent = functions.https.onCall(async (data, context) => {
   if (!allowedEvents.has(eventName)) throw new functions.https.HttpsError('invalid-argument', 'Unsupported event');
   await admin.firestore().collection('analyticsEvents').add({
     eventName,
-    uid: context.auth?.uid || null,
+    uid: context.auth.uid,
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
   });
   return { logged: true };
@@ -508,6 +516,7 @@ exports.getAdminAnalytics = functions.https.onCall(async (data, context) => {
 });
 
 exports.sendMediaBatchPush = functions.https.onCall(async (data, context) => {
+  const identity = await privacy.ownProfile(context);
   if (!context.auth) {
     throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
   }
@@ -516,7 +525,7 @@ exports.sendMediaBatchPush = functions.https.onCall(async (data, context) => {
   const body = String(data?.body || '').slice(0, 300);
   if (!tripId || !body) throw new functions.https.HttpsError('invalid-argument', 'tripId and body are required');
 
-  const callerEmail = String(context.auth.token.email || '').trim();
+  const callerEmail = identity.email;
   const tripSnap = await admin.firestore().doc(`trips/${tripId}`).get();
   if (!tripSnap.exists) throw new functions.https.HttpsError('not-found', 'Trip not found');
   const members = tripSnap.data().users || [];
@@ -551,6 +560,7 @@ function getTripUrl(tripId) {
 }
 
 async function sendNotificationEmail(userEmail, title, message, data = {}) {
+  if (!(await privacy.notificationAllowed(userEmail, data.type))) return { sent: false, reason: 'consent_or_preference' };
   const transport = getMailTransport();
   const settings = getEmailSettings();
 
@@ -606,7 +616,7 @@ async function sendNotificationToUsers(userEmails, title, body, data = {}) {
         userData.fcmToken,
         ...(Array.isArray(userData.fcmTokens) ? userData.fcmTokens : []),
       ].filter((token) => typeof token === 'string' && token.trim());
-      if (userData.consentPreferences?.notifications !== false && userData.notificationsEnabled !== false && (!preference || userData.notificationPreferences?.[preference] !== false)) {
+      if (privacy.policy.hasAppAccess(userData) && userData.consentPreferences?.notifications === true && userData.notificationsEnabled !== false && (!preference || userData.notificationPreferences?.[preference] !== false) && (!['admin_broadcast', 'release_update'].includes(data.type) || userData.consentPreferences?.marketing === true)) {
         userTokens.forEach((token) => tokenOwners.set(token, doc.ref));
       }
     });
@@ -685,6 +695,7 @@ function formatInr(amount) {
 }
 
 async function sendBroadcastEmail(userEmail, subject, htmlBody) {
+  if (!(await privacy.notificationAllowed(userEmail, 'admin_broadcast', true))) return { sent: false };
   const transport = getMailTransport();
   const settings = getEmailSettings();
 
@@ -724,7 +735,7 @@ async function sendBroadcastEmail(userEmail, subject, htmlBody) {
                 </tr>
                 <tr>
                   <td style="padding: 18px 32px 24px; background: #f8fafc; border-top: 1px solid #e5e7eb; font-family: Arial, sans-serif; color: #64748b; font-size: 12px; line-height: 1.55;">
-                    You received this because you have a PuraTrip account.
+                    You received this because you opted in to PuraTrip updates. Change your choices at ${escapeHtml(appUrl.replace(/\/$/, '') + '/privacy-choices')}.
                   </td>
                 </tr>
               </table>
@@ -742,6 +753,7 @@ async function sendBroadcastEmail(userEmail, subject, htmlBody) {
     text: `${plainBody}\n\nOpen PuraTrip: ${appUrl}`,
     html,
   });
+  return { sent: true };
 }
 
 function uniqueEmails(emails) {
@@ -831,6 +843,7 @@ exports.sendAdminBroadcastEmail = functions
   .runWith({ secrets: [runtimeConfigSecret], timeoutSeconds: 540, memory: '512MB' })
   .https
   .onCall(async (data, context) => {
+    await requireAdminCallable(context);
     if (!context.auth) {
       throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated.');
     }
@@ -879,8 +892,8 @@ exports.sendAdminBroadcastEmail = functions
       const batch = emails.slice(index, index + concurrency);
       const batchResults = await Promise.all(batch.map(async (email) => {
         try {
-          await sendBroadcastEmail(email, subject, htmlBody);
-          return { email, sent: true };
+          const delivery = await sendBroadcastEmail(email, subject, htmlBody);
+          return { email, sent: delivery.sent === true };
         } catch (error) {
           console.error('Failed to send broadcast email', email, error);
           return { email, sent: false, error: error.message || 'Unknown error' };
@@ -927,6 +940,7 @@ exports.sendAdminBroadcastEmail = functions
 exports.sendReleasePushNotification = functions
   .https
   .onCall(async (data, context) => {
+    await requireAdminCallable(context);
     if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated.');
     if (!(await isAdminUserEmail(context.auth.token.email))) throw new functions.https.HttpsError('permission-denied', 'Only admins can send release notifications.');
 
@@ -1115,12 +1129,13 @@ exports.sendItineraryReminders = onSchedule({
 });
 
 exports.sendPaymentReminder = functions.https.onCall(async (data, context) => {
+  const identity = await privacy.ownProfile(context);
   if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
   enforceRateLimit(callerKey(context, 'payment-reminder'), 10, 60 * 60 * 1000);
   const tripId = String(data?.tripId || '').trim();
   const debtor = String(data?.debtor || '').trim();
   const amount = Number(data?.amount) || 0;
-  const sender = String(context.auth.token.email || '').trim();
+  const sender = identity.email;
   const tripRef = admin.firestore().doc(`trips/${tripId}`);
   const tripSnapshot = await tripRef.get();
   const trip = tripSnapshot.data() || {};
@@ -1181,7 +1196,7 @@ exports.sendPaymentReminders = onSchedule({
       for (const [debtor, debtorBalance] of debtors) {
         const userSnapshot = await admin.firestore().collection('users').where('email', '==', debtor).limit(1).get();
         const user = userSnapshot.docs[0]?.data() || {};
-        if (user.consentPreferences?.notifications === false || user.autoPaymentReminders === false || user.notificationPreferences?.payments === false) continue;
+        if (!privacy.policy.hasAppAccess(user) || user.consentPreferences?.notifications !== true || user.autoPaymentReminders === false || user.notificationPreferences?.payments === false) continue;
         for (const [creditor, creditorBalance] of creditors) {
           if (debtor === creditor) continue;
           const key = `${debtor}__${creditor}`;
@@ -1291,58 +1306,7 @@ exports.revokeMySessions = functions.https.onCall(async (data, context) => {
   return { revoked: true };
 });
 
-exports.deleteMyAccount = functions.https.onCall(async (data, context) => {
-  if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
-  enforceRateLimit(callerKey(context, 'delete-account'), 2, 24 * 60 * 60 * 1000);
-  const uid = context.auth.uid;
-  const email = context.auth.token.email;
-  if (!email) throw new functions.https.HttpsError('failed-precondition', 'An email-linked account is required');
-
-  const tripsSnapshot = await admin.firestore().collection('trips').where('users', 'array-contains', email).get();
-  const unsettledTrips = [];
-  for (const tripDoc of tripsSnapshot.docs) {
-    const tripData = tripDoc.data() || {};
-    const [expensesSnapshot, paymentsSnapshot] = await Promise.all([
-      tripDoc.ref.collection('expenses').get(),
-      tripDoc.ref.collection('payments').get(),
-    ]);
-    let balance = 0;
-    expensesSnapshot.forEach((expenseDoc) => {
-      const expense = expenseDoc.data() || {};
-      const amount = Number(expense.amount) || 0;
-      if (expense.paidBy === email) balance += amount;
-      const splitUsers = Array.isArray(expense.splitWith) && expense.splitWith.length > 0
-        ? [...new Set(expense.splitWith.filter(Boolean))]
-        : Array.isArray(tripData.users) ? tripData.users.filter(Boolean) : [];
-      if (splitUsers.includes(email) && splitUsers.length > 0) balance -= amount / splitUsers.length;
-    });
-    paymentsSnapshot.forEach((paymentDoc) => {
-      const payment = paymentDoc.data() || {};
-      const amount = Number(payment.amount) || 0;
-      if (payment.fromUser === email) balance += amount;
-      if (payment.toUser === email) balance -= amount;
-    });
-    if (Math.abs(balance) > 0.01) {
-      const absoluteBalance = Math.abs(balance);
-      const displayedAmount = Number.isInteger(absoluteBalance) ? absoluteBalance.toLocaleString('en-IN') : absoluteBalance.toFixed(2);
-      unsettledTrips.push(`${tripData.name || tripDoc.id} (₹${displayedAmount} ${balance < 0 ? 'to pay' : 'to receive'})`);
-    }
-  }
-  if (unsettledTrips.length > 0) {
-    throw new functions.https.HttpsError('failed-precondition', `Settle these trips before deleting your account: ${unsettledTrips.join('; ')}`);
-  }
-
-  await Promise.all(tripsSnapshot.docs.map((tripDoc) => tripDoc.ref.update({
-    users: admin.firestore.FieldValue.arrayRemove(email),
-    ...(tripDoc.data().createdBy === email ? { isActive: false } : {}),
-  })));
-
-  const notificationsSnapshot = await admin.firestore().collection('notifications').where('userEmail', '==', email).get();
-  await Promise.all(notificationsSnapshot.docs.map((notificationDoc) => notificationDoc.ref.delete()));
-  await admin.firestore().doc(`users/${uid}`).delete();
-  await admin.auth().deleteUser(uid);
-  return { deleted: true };
-});
+// Privacy lifecycle endpoints are registered from privacy.js at the end of this module.
 
 // Migration function to standardize isActive field
 exports.migrateTripActiveField = functions.https.onCall(async (data, context) => {
@@ -1486,6 +1450,7 @@ exports.downloadFile = functions.https.onRequest(async (req, res) => {
   const filename = req.query.filename || 'download';
   const bucketName = req.query.bucket || null;
   const inferredTripMatch = typeof objectPath === 'string' ? objectPath.match(/^trips\/([^/]+)\//) : null;
+  const exportMatch = typeof objectPath === 'string' ? objectPath.match(/^users\/([^/]+)\/privacy-exports\/\d+\.json$/) : null;
    const inferredTripId = inferredTripMatch ? inferredTripMatch[1] : null;
    const requestedTripId = typeof req.query.tripId === 'string' ? req.query.tripId : null;
 
@@ -1504,7 +1469,8 @@ exports.downloadFile = functions.https.onRequest(async (req, res) => {
       try {
         const decoded = await admin.auth().verifyIdToken(idToken);
         uid = decoded.uid;
-        userEmail = decoded.email || null;
+        const identity = await privacy.ownProfile({ auth: { uid: decoded.uid, token: decoded } }, !exportMatch);
+        userEmail = identity.email;
       } catch (err) {
         // invalid token
         res.status(401).send('Invalid auth token');
@@ -1516,7 +1482,11 @@ exports.downloadFile = functions.https.onRequest(async (req, res) => {
       return;
     }
 
-    if (!inferredTripId || (requestedTripId && requestedTripId !== inferredTripId)) {
+    if (exportMatch && (exportMatch[1] !== uid || requestedTripId)) {
+      res.status(403).send('Only the account owner can download this export');
+      return;
+    }
+    if ((!inferredTripId && !exportMatch) || (requestedTripId && requestedTripId !== inferredTripId)) {
       res.status(400).send('The storage path must identify the requested trip');
       return;
     }
@@ -1552,6 +1522,11 @@ exports.downloadFile = functions.https.onRequest(async (req, res) => {
     }
 
     const [meta] = await file.getMetadata();
+    if (exportMatch && !(Number(meta.metadata?.expiresAt) > Date.now())) {
+      res.status(410).send('Export expired. Request a fresh export.');
+      return;
+    }
+    res.set('Cache-Control', 'private, no-store');
 
     // Set headers to force download in browser
     res.set('Content-Type', meta.contentType || 'application/octet-stream');
@@ -1577,6 +1552,7 @@ exports.downloadFile = functions.https.onRequest(async (req, res) => {
 // This runs server-side so every financial reference changes atomically and
 // the creator cannot partially migrate balances from the client.
 exports.mergeDummyTripUser = functions.https.onCall(async (data, context) => {
+  await privacy.ownProfile(context);
   if (!context.auth?.token?.email) throw new functions.https.HttpsError('unauthenticated', 'Sign in required.');
   const tripId = String(data?.tripId || '').trim();
   const dummyId = String(data?.dummyId || '').trim();
@@ -1652,6 +1628,7 @@ exports.generateMediaThumbnail = onRequest({
     const authHeader = req.get('Authorization') || '';
     if (!authHeader.startsWith('Bearer ')) return res.status(401).send('Missing auth token');
     const decoded = await admin.auth().verifyIdToken(authHeader.slice(7));
+    await privacy.ownProfile({ auth: { uid: decoded.uid, token: decoded } });
     if (!(await isAdminUserEmail(decoded.email || null))) return res.status(403).send('Admin access required');
 
     const body = req.body || {};
@@ -1688,3 +1665,5 @@ exports.generateMediaThumbnail = onRequest({
     await Promise.all([inputPath, outputPath].filter(Boolean).map((filePath) => fs.unlink(filePath).catch(() => undefined)));
   }
 });
+
+Object.assign(exports, privacy.register({ enforceRateLimit, callerKey, requireAdminCallable }));

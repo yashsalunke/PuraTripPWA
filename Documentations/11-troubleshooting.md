@@ -1,148 +1,47 @@
 # Troubleshooting
 
-## Current implementation update — October 5, 2026
+## I cannot open my trips
 
-Finance PDF export is asynchronous and should be awaited. If local checks pass but live behavior fails, verify deployment and browser/device state separately.
+Confirm the right account, your 18+ eligibility and the current privacy notice. If you withdrew account/trip consent, trip access stops until you make a new eligible choice. Privacy choices remains available. Ask the organiser about membership or a new invite; email Support if access remains unexpected.
 
-## Build Fails
+## My trip or invite is missing
 
-Run:
+Check the invited account and connection. Look in older/settled groups. The organiser may have closed, archived or removed access to a trip. An expired, invalid or closed invite needs the organiser's help.
 
-```powershell
-npm.cmd install
-npm.cmd run build
-```
+## Phone lookup cannot find someone
 
-Check for:
+The person must have a verified linked number and separately enabled phone discovery. Use their email or an invite if they prefer not to be discoverable. Linking your own number for OTP login is separate from discovery.
 
-- Missing imports.
-- TypeScript errors.
-- Deleted files referenced by lazy route chunks.
-- Dependency mismatch after package updates.
+## Notifications or emails do not arrive
 
-## Firebase CLI Fails on Windows
+Check the trip push/email choice in Privacy choices and topic settings in Profile. Push also needs browser permission and a working connection. Product announcements require their own opt-in. Check the spam folder for email. Report the time, app version and notification type without forwarding private content unnecessarily.
 
-Use:
+## An export or download fails
 
-```powershell
-firebase.cmd
-```
+Check your connection and account access. Account-export links expire after 24 hours; request a fresh export if needed. Download original files separately from their trips. Some previews depend on your browser; try the file's download/open action.
 
-instead of `firebase` if PowerShell blocks the shim.
+If you cannot retrieve provider-held data or information from a former trip, submit an access request instead of expecting the self-service export to cover everything.
 
-## Trip Does Not Appear on Dashboard
+## My deletion request has not finished
 
-Check:
+Acceptance stops account/trip access and starts cleanup. It does not confirm that every step has completed. Contact privacy support for an update, using your account email and request reference when available.
 
-- User is signed in.
-- `trips/{tripId}.isActive` is `true`.
-- `trips/{tripId}.users` contains the signed-in user's email exactly.
-- Firestore rules allow the query.
-- The trip may be under Older Settled Trips if the signed-in user is balanced and has no user-involving finance activity for 30 days.
-- The trip may be pinned, which keeps it in the current section even if settled.
+Unsettled balances do not prevent requesting deletion. Signing out and signing in again may be required first. Deletion does not cancel debts or remove copies another member already downloaded.
 
-## Invite Link Does Not Join User
+## Location or files look stale
 
-Check:
+Stop sharing when finished and check connectivity. Updates or removal requests can be delayed offline. Previously loaded files or plans may appear from cache; wait for pending changes to sync.
 
-- Invite path is `/invite/:tripId`.
-- Trip document exists.
-- User is signed in after redirect.
-- Firestore rules allow `arrayUnion` update to `users`.
+## I cannot sign in or I am under 18
 
-## Expense Totals Are Wrong
+PuraTrip is for adults. Do not enter a false birth date. Email **puratripapp@gmail.com** for help with an existing account's information, export or deletion.
 
-Check Cloud Function `updateTripTotals` logs. If needed, run `recomputeTotals` during a maintenance window.
+## The app update appears stuck
 
-## Media Count Is Wrong
+Check connectivity, close and reopen the app, and note the displayed version. Avoid deleting all browser data as a first step; it may remove your sign-in session and local information.
 
-Check `notifyPhotoAdded` and `updatePhotoCountOnDelete` logs. If needed, run `recomputePhotoCounts`.
+## Where do I get help?
 
-## Video Thumbnails Missing
+Open [Support](https://puratrip.web.app/support) or email **puratripapp@gmail.com**. For privacy requests or grievances, use [Privacy choices](https://puratrip.web.app/privacy-choices) or the same email without signing in. Hide unrelated personal details in screenshots and never send passwords or OTPs.
 
-
-Check:
-
-- `downloadFile` is deployed.
-- Video has a valid `storagePath` or Storage URL.
-- User belongs to the trip.
-- Browser can fetch the proxy URL.
-
-## Downloads Fail
-
-Check:
-
-- Hosting rewrite `/download` exists.
-- Function `downloadFile` is deployed.
-- Request has Firebase ID token.
-- Storage file exists.
-- User belongs to the trip.
-
-## Document Preview Does Not Open
-
-Check:
-
-- The document has a `url`.
-- The file type is previewable in-app: image, PDF, text, or Office file.
-- Unsupported files should still download.
-- Office previews depend on the embedded Google document viewer being able to reach the file URL.
-
-## Push Notifications Do Not Arrive
-
-Check:
-
-- Browser notification permission is granted.
-- Service worker is active.
-- FCM token exists on the user document.
-- User has not disabled notifications.
-- Cloud Function logs do not show messaging errors.
-
-## Emails Do Not Arrive
-
-Check:
-
-- `RUNTIME_CONFIG` secret exists.
-- SMTP credentials are valid.
-- `from` address is accepted by the SMTP provider.
-- Cloud Function logs for notification delivery functions.
-- Confirm both Hosting and Functions were deployed after notification changes.
-- Spam/junk folder.
-
-## Google Maps Does Not Load
-
-Check:
-
-- `VITE_GOOGLE_API_KEY` is configured.
-- API key has Maps JavaScript API enabled.
-- Browser geolocation permission is allowed.
-- Domain restrictions include the deployed hosting domain.
-
-## Google Drive Import Fails
-
-Check:
-
-- `VITE_GOOGLE_API_KEY` is configured.
-- Picker API and Drive API are enabled in Google Cloud.
-- OAuth client has the correct web origin and redirect configuration.
-- The user granted Drive permission.
-- Google app verification may be required for broad Drive read access.
-
-## What's New Popup Does Not Show
-
-Check:
-
-- `CURRENT_RELEASE.id` changed in `src/config/releaseNotes.ts`.
-- Browser local storage does not already contain that release id.
-- Logged-in user's `users/{uid}.lastSeenReleaseId` is not already the current release id.
-
-If the profile status read fails, a signed-in user should still see the popup. Check the browser console and deployed Firestore rules if it does not appear; local storage is not the only release-status source.
-
-## Ads Do Not Show
-
-Check:
-
-- `public/ads.txt` is deployed.
-- AdSense account and site are approved.
-- Slot IDs are configured.
-- Browser ad blockers are disabled.
-- Ad component is not intentionally rendering null because config is missing.
+Technical diagnostics belong in the [developer troubleshooting guide](../DeveloperDocumentation/10-troubleshooting-and-known-risks.md).

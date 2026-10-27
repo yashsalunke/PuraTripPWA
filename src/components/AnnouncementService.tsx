@@ -51,7 +51,7 @@ const AnnouncementService: React.FC = () => {
       const latest = announcementSnapshot.docs.sort((left, right) => (right.data().publishedAt?.toMillis?.() || 0) - (left.data().publishedAt?.toMillis?.() || 0))[0];
       if (!latest) return;
       if (latest.data().audience === 'admins' && !(await isAdminEmail(user.email))) return;
-      const logId = `${latest.id}_${encodeURIComponent(user.email as string)}`;
+      const logId = `${latest.id}_${user.uid}`;
       const log = await getDoc(doc(db, 'announcementLogs', logId));
       if (!log.exists()) await showAnnouncement(latest.id);
     })().catch((error) => console.error('Could not load announcement', error));
@@ -60,7 +60,7 @@ const AnnouncementService: React.FC = () => {
   const close = async () => {
     setOpen(false);
     if (!user?.email || !announcement) return;
-    await setDoc(doc(db, 'announcementLogs', `${announcement.id}_${encodeURIComponent(user.email)}`), {
+    await setDoc(doc(db, 'announcementLogs', `${announcement.id}_${user.uid}`), {
       announcementId: announcement.id,
       userEmail: user.email,
       seenAt: Timestamp.now(),

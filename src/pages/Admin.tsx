@@ -62,6 +62,7 @@ import { calculateBalances, calculateSettlementSuggestions } from '../utils/trip
 import { FEATURE_FLAG_LABELS, useFeatureFlags, type FeatureFlagKey } from '../contexts/FeatureFlagContext';
 
 const OperationalEventsPanel = lazy(() => import('../components/admin/OperationalEventsPanel'));
+const PrivacyRequestsPanel = lazy(() => import('../components/admin/PrivacyRequestsPanel'));
 
 const FeatureFlagsPanel: React.FC = () => {
   const { flags, setFlag, resetFlags, error } = useFeatureFlags();
@@ -305,14 +306,11 @@ const Admin: React.FC = () => {
       try {
         setError('');
 
-        const [tripsSnapshot, usersSnapshot] = await Promise.all([
+        const [tripsSnapshot, usersResponse] = await Promise.all([
           getDocs(collection(db, 'trips')),
-          getDocs(collection(db, 'users')),
+          httpsCallable(getFunctions(), 'getAdminUserProfiles')({}),
         ]);
-        const userRows = usersSnapshot.docs.map((userDoc) => ({
-          id: userDoc.id,
-          ...userDoc.data(),
-        }));
+        const userRows = (usersResponse.data as { users: FirestoreRecord[] }).users;
         setUsers(userRows);
 
         void getAdminAnalytics(30).then((result) => {
@@ -804,6 +802,7 @@ const Admin: React.FC = () => {
         <Stack spacing={3}>
             <Suspense fallback={<Card><CardContent><CircularProgress size={28} /></CardContent></Card>}>
               <OperationalEventsPanel />
+              <PrivacyRequestsPanel />
             </Suspense>
             <Card>
               <CardContent>

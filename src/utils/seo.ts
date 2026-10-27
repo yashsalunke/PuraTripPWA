@@ -10,6 +10,7 @@ const ROUTE_META: Record<string, { title: string; description: string; keywords?
   '/create-trip': { title: 'Create a New Trip', description: 'Start a new shared trip, invite friends, and organize costs from one easy workspace.', keywords: 'create trip, plan group trip, travel planning app' },
   '/support': { title: 'Help Center & How-to Guide', description: 'Learn how to use PuraTrip for trips, planning, expenses, payments, and account settings.', keywords: 'puratrip help, how to use puratrip, trip app guide, customer support', indexable: true },
   '/privacy-policy': { title: 'Privacy Policy', description: 'Review how PuraTrip handles your personal data and trip information.', keywords: 'privacy policy, puratrip privacy', indexable: true },
+  '/privacy-choices': { title: 'Privacy choices', description: 'Manage consent, access your data, request corrections and contact privacy support.' },
   '/terms-of-service': { title: 'Terms of Service', description: 'Read the terms for using PuraTrip and its trip planning features.', keywords: 'terms of service, puratrip terms', indexable: true },
   '/trip/:tripId': { title: 'Trip Details', description: 'View trip details, payments, shared media, and planning updates in one place.', keywords: 'trip details, travel itinerary, shared trip dashboard' },
   '/trip/:tripId/analytics': { title: 'Trip Analytics', description: 'Review private trip spending insights and member allocations in PuraTrip.', keywords: 'trip analytics, travel expense insights' },

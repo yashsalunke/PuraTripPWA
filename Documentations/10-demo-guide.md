@@ -1,61 +1,28 @@
-# Demo Guide
+# Demo guide
 
-## Current implementation update — October 5, 2026
+## Prepare
 
-Use the public landing page to explain the three-step flow: create a trip, invite the group, then plan and split costs. During the finance demo, verify rapid repeated clicks create one submission and show both CSV and PDF export. Home uses `You pay` and `You get` wording.
+Use two disposable adult accounts, a fictional trip, small sample files and no real bank, identity or medical data. Add a third non-member account if demonstrating access restrictions. Use a separate disposable account for a deletion demonstration.
 
-## Short Pitch
+## Short demonstration
 
-PuraTrip is a shared trip workspace. A group can create a trip, invite members, track expenses and settlements, upload media/documents, share live locations, chat, and receive notifications from one installable web app.
+1. Show the public home, Support, Privacy Policy, Terms and Privacy choices links.
+2. Sign in, show the adult check, and explain that the declared birth date is not saved or identity-verified.
+3. Leave optional analytics and notifications off while opening the workspace.
+4. Create a trip, send its invite and join with the second account.
+5. Show Dashboard, Finances, Plan, Files, Updates and Trip Info.
+6. Add an expense, review individual shares and record a payment made outside PuraTrip.
+7. Export a finance report and distinguish it from Export my data.
+8. Upload sample media/documents, add an itinerary item and send a chat or poll.
+9. Explain location sharing; do not reveal the demonstrator's real location without permission.
+10. Show optional phone discovery and notification choices.
+11. Open Privacy choices, show a data export and a fictional access or correction request.
+12. Explain withdrawal, queued deletion and retention limits. Demonstrate deletion only on the separate disposable account.
 
-## Recommended Demo Setup
+## Explain accurately
 
-Prepare:
+PuraTrip records settlements; it does not transfer money. Optional analytics can be account-linked. Shared-trip content is visible to its members. Offline content can be cached, and a pending save is not a confirmed sync.
 
-- Two test user accounts.
-- One existing demo trip.
-- A small image, one short video, and one PDF.
-- A small Google Drive folder with nested supported files if showing Drive import.
-- Browser notification permission already allowed if showing push notifications.
+Existing users must complete the current notice too. No government identity verification or parental-consent route is offered. Do not promise immediate erasure of participant-downloaded copies, backups or provider records.
 
-## Five-Minute Demo Flow
-
-1. Open PuraTrip signed out and show the public home page.
-2. Sign in.
-3. Show dashboard with newest-first trip cards, pin icon, settled icon, and Older Settled Trips.
-4. Create a new trip or open the demo trip. On a signed-out first visit, release notes do not interrupt the landing experience; the app tour can be replayed from Help Center after sign-in.
-5. Share the invite link and explain `/invite/:tripId`.
-6. Open Finances and add an expense split between members.
-7. Show balance and settlement suggestion.
-8. Add a payment from the settlement suggestion.
-9. Open Media and upload/preview an image or video.
-10. Open Docs, preview a document in-app, and import a Google Drive folder if configured.
-11. Open Chat, send a message, and create a poll with multiple selections.
-12. Open Timeline and show grouped media/document activity.
-13. Open Recap and Analytics.
-14. Open Planner and show trip plan editing.
-15. Open Locations and explain live sharing.
-16. Show Profile with verified phone linking.
-17. Explain that payment details are stored as settlement information only; PuraTrip does not process peer-to-peer payments.
-18. Demonstrate offline status and explain that cached data may remain available, while new writes and uploads need connectivity.
-19. Show the What's New popup behavior by changing the release id in a test build.
-
-## Technical Demo Talking Points
-
-- React routes are lazy-loaded for performance.
-- Firestore realtime listeners keep every participant synced.
-- Cloud Functions maintain aggregate counters and notifications.
-- Storage holds originals and generated thumbnails.
-- The authenticated `/download` proxy avoids CORS issues and protects trip files.
-- PWA setup allows installation and app-like usage.
-- Firestore persistent local cache supports offline-friendly access to recently loaded data.
-- Release notes are versioned in `src/config/releaseNotes.ts` and shown to signed-in users only.
-- CSV and PDF exports cover finance data; export scope is not a full account archive unless the relevant feature explicitly offers it.
-
-## Business Logic Talking Points
-
-- Expenses are split equally across selected participants.
-- Payments adjust balances without deleting original expense history.
-- Settlement suggestions reduce who needs to pay whom.
-- Dashboard settled grouping is user-specific and can also happen automatically after 30 days of no user-involving finance activity when the user's balance is zero.
-- Trip membership is controlled by the `users` email array.
+A prepared feature or release note is not evidence that every public environment has been updated.

@@ -9,6 +9,7 @@ export default function Footer() {
       <Typography variant="body2" color="text.secondary">© 2026 YS DIGI</Typography>
       <Button size="small" color="inherit" onClick={() => navigate('/support')}>Support</Button>
       <Button size="small" color="inherit" onClick={() => navigate('/privacy-policy')}>Privacy Policy</Button>
+      <Button size="small" color="inherit" onClick={() => navigate('/privacy-choices')}>Privacy choices</Button>
       <Button size="small" color="inherit" onClick={() => navigate('/terms-of-service')}>Terms of Service</Button>
     </Stack>
     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', textAlign: 'center', mt: 0.25 }}>Version {APP_VERSION}</Typography>

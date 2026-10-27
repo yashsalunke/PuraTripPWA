@@ -5,7 +5,8 @@ import { Typography, Box, Fab, Paper, Button } from '@mui/material';
 import { AttachMoney as MoneyIcon } from '@mui/icons-material';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, setDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit, startAfter, where, type QueryDocumentSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, setDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit, startAfter, type QueryDocumentSnapshot } from 'firebase/firestore';
+import { usePrivacy } from '../contexts/PrivacyContext';
 import { db, auth } from '../firebase/config';
 import { functions } from '../firebase/config';
 import { httpsCallable } from 'firebase/functions';
@@ -29,6 +30,7 @@ import { calculateBalances, calculateSettlementSuggestions } from '../utils/trip
 import { createNotification, type NotificationType } from '../utils/notificationManager';
 import { formatUserNameEmail } from '../utils/userDisplay';
 import { findUserByPhoneNumber, looksLikePhoneNumber } from '../utils/profile';
+import { getMemberProfiles, getTripSettlementProfiles } from '../utils/memberProfiles';
 import { changeTransactionWithActivity, changeTripNameWithActivity } from '../utils/transactionActivity';
 import type { TripActivity } from '../utils/transactionActivity';
 import type { DownloadableMedia, DummyTripUser, TripDocumentRecord as TripDocument, TripExpense as Expense, TripMedia as Photo, TripPayment as Payment, TripUser as User, TripWorkspace as Trip } from '../features/trip/tripWorkspaceTypes';
@@ -86,7 +88,8 @@ const TripDetails: React.FC = () => {
   const [directoryEmails, setDirectoryEmails] = useState<string[]>([]);
   const [dummyUsers, setDummyUsers] = useState<DummyTripUser[]>([]);
   const previewMode = isAdminPreviewMode();
-  const perspectiveEmail = getAdminPreviewEmail() || auth.currentUser?.email || '';
+  const { profile: ownProfile } = usePrivacy();
+  const perspectiveEmail = getAdminPreviewEmail() || auth.currentUser?.email || ownProfile?.email || '';
   const [tabValue, setTabValue] = useState(0);
   const [addExpenseOpen, setAddExpenseOpen] = useState(false);
   const [addPaymentOpen, setAddPaymentOpen] = useState(false);
@@ -155,16 +158,13 @@ const TripDetails: React.FC = () => {
     const allowed = canAccessTrip(candidate);
     setAccessDenied(!allowed);
     if (!allowed && candidate.createdBy) {
-      getDocs(query(collection(db, 'users'), where('email', '==', candidate.createdBy))).then((snapshot) => {
-        const profile = snapshot.docs[0]?.data() as { name?: string; displayName?: string } | undefined;
-        setCreatorName(profile?.name || profile?.displayName || '');
-      }).catch((error) => console.error('Failed to load trip creator profile', error));
+      setCreatorName('Trip organiser');
     }
   };
   const setTripSection = (nextValue: number, replace = false) => {
     const section = TRIP_SECTIONS.find((item) => item.value === nextValue) || TRIP_SECTIONS[0];
     const flag = sectionFlags[section.slug];
-    if (flag && !isEnabled(flag)) { replace ? navigate(`/trip/${tripId}`, { replace: true }) : navigate(`/trip/${tripId}`); return; }
+    if (flag && !isEnabled(flag)) { navigate(`/trip/${tripId}`, { replace }); return; }
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('section', section.slug);
     nextParams.delete('document');
@@ -340,6 +340,7 @@ const TripDetails: React.FC = () => {
         paySnap.forEach((d) => paymentsData.push({ ...(d.data() as Payment), id: d.id }));
         if (paymentsData.length) setPayments(paymentsData);
       } catch (err) {
+        if ((err as { code?: string }).code === 'permission-denied') { setAccessDenied(true); return; }
         console.error('Initial trip fetch failed', err);
       }
     })();
@@ -432,12 +433,7 @@ const TripDetails: React.FC = () => {
 
     const memberEmails = trip?.users || [];
     if (memberEmails.length) {
-      const lookupEmails = Array.from(new Set(memberEmails.flatMap((email) => [email, email.toLowerCase()])));
-      Promise.all(Array.from({ length: Math.ceil(lookupEmails.length / 30) }, (_, index) =>
-        getDocs(query(collection(db, 'users'), where('email', 'in', lookupEmails.slice(index * 30, index * 30 + 30))))
-      )).then((snapshots) => {
-        const usersData: Record<string, User> = {};
-        snapshots.forEach((snapshot) => snapshot.forEach((userDoc) => { const userData = userDoc.data(); if (userData.email) usersData[String(userData.email).toLowerCase()] = userData as User; }));
+      getTripSettlementProfiles(tripId).then((usersData) => {
         setUsers(usersData);
       }).catch((error) => console.error('Failed to load trip member profiles', error));
     }
@@ -474,8 +470,8 @@ const TripDetails: React.FC = () => {
   const { ready: cacheReady, getTripData, trips: cachedTrips } = useDataCache();
   const currentUserEmail = perspectiveEmail.toLowerCase();
   useEffect(() => {
-    getDocs(query(collection(db, 'users'), limit(100)))
-      .then((snapshot) => setDirectoryEmails(snapshot.docs.map((item) => String(item.data().email || '').trim()).filter(Boolean)))
+    getMemberProfiles()
+      .then((profiles) => setDirectoryEmails(Object.values(profiles).map((item) => item.email).filter(Boolean)))
       .catch((error) => console.error('[PuraTrip Users] Could not load suggestions', error));
   }, []);
   const lookupUserEmails = Array.from(new Set(
@@ -487,15 +483,8 @@ const TripDetails: React.FC = () => {
   useEffect(() => {
     const emails = lookupUserEmails.filter(Boolean);
     if (!emails.length) return;
-    Promise.all(Array.from({ length: Math.ceil(emails.length / 30) }, (_, index) =>
-      getDocs(query(collection(db, 'users'), where('email', 'in', emails.slice(index * 30, index * 30 + 30))))
-    )).then((snapshots) => {
-      const profiles: Record<string, User> = {};
-      snapshots.forEach((snapshot) => snapshot.forEach((item) => {
-        const data = item.data() as User;
-        if (data.email) profiles[data.email.toLowerCase()] = data;
-      }));
-      setUsers((previous) => ({ ...previous, ...profiles }));
+    getMemberProfiles(undefined, emails).then((profiles) => {
+      setUsers((previous) => Object.fromEntries([...new Set([...Object.keys(previous), ...Object.keys(profiles)])].map((email) => [email, { ...profiles[email], ...previous[email] }])));
     }).catch((error) => console.error('[PuraTrip Users] Could not load shared suggestion names', error));
   }, [lookupUserEmails.join('|')]);
   useEffect(() => {
@@ -1552,8 +1541,8 @@ const TripDetails: React.FC = () => {
     }
   };
 
-  if (accessDenied && trip) {
-    const creatorLabel = creatorName ? `${creatorName} (${trip.createdBy})` : trip.createdBy;
+  if (accessDenied) {
+    const creatorLabel = creatorName || trip?.createdBy || 'your trip organiser';
     return <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', px: 2, bgcolor: 'background.default' }}><Paper sx={{ maxWidth: 620, p: { xs: 2.5, sm: 4 }, textAlign: 'center' }}><Typography variant="h5" sx={{ fontWeight: 800 }}>You cannot access this trip</Typography><Typography color="text.secondary" sx={{ mt: 1.5 }}>You are not a member of this trip.</Typography><Typography sx={{ mt: 2 }}>Please connect with the trip creator <strong>{creatorLabel}</strong> to be added or to receive an invite.</Typography><Button variant="contained" sx={{ mt: 2 }} onClick={() => navigate('/')}>Back to home</Button></Paper></Box>;
   }
   if (!trip) {

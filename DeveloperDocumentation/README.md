@@ -2,7 +2,7 @@
 
 This folder is the primary onboarding pack for developers working on PuraTrip.
 
-This folder is the developer source of truth for architecture, code standards, Firebase, infrastructure, security, testing, CI, deployment, and maintenance. User-facing help belongs in `Documentations/`.
+This folder is the developer source of truth for architecture, code standards, Firebase, infrastructure, security, testing, operator-run deployment and maintenance. User-facing help belongs in [Documentations](../Documentations/README.md). Read [.codex-context.md](../.codex-context.md) before changes.
 Read in this order:
 
 1. [Developer onboarding](./01-developer-onboarding.md)
@@ -16,6 +16,7 @@ Read in this order:
 9. [Security rules](./09-security-rules.md)
 10. [Troubleshooting and known risks](./10-troubleshooting-and-known-risks.md)
 11. [Documentation template](./DOCUMENTATION-TEMPLATE.md)
+12. [Privacy, DPDP and rights operations](./PrivacyAndDPDP.md)
 
 ## Source-of-truth boundaries
 
@@ -23,7 +24,10 @@ Read in this order:
 - Technical architecture and data access: `02-system-map.md` and `05-firebase-and-data-access.md`
 - Deployment operations: `07-infrastructure-and-environments.md` and root `DEPLOYMENT.md`
 - Security rules and implementation: `09-security-rules.md`
-- CI and testing: `08-testing-and-release-checklist.md`
+- Testing and operator-run releases: `08-testing-and-release-checklist.md`
+- Privacy operating contract and open provider/human work: `PrivacyAndDPDP.md`
+- Published notice content/editorial date: `src/config/privacyNotice.ts`; consent version/operator/contact: `src/config/privacy.ts`
+- Public pages: `/privacy-policy`, `/terms-of-service`, `/support`, `/privacy-choices`
 - Current implementation: `src/`, `functions/`, Firebase rules, and `firebase.json`
 
 If code and documentation disagree, treat the code and deployed Firebase configuration as the implementation to verify, then update the affected documentation in the same change.

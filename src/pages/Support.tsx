@@ -31,23 +31,26 @@ import {
 } from '@mui/icons-material';
 import { Accordion, AccordionDetails, AccordionSummary } from '@mui/material';
 import Header from '../components/Header';
+import { Link } from '@mui/material';
 import AppTour from '../components/AppTour';
 import PageBottomAd from '../components/PageBottomAd';
 import { AD_SLOTS } from '../config/ads';
+import { PRIVACY_EMAIL, PRIVACY_OPERATOR } from '../config/privacy';
+import { PRIVACY_DOCUMENT_UPDATED } from '../config/privacyNotice';
 
-const supportEmail = 'puratripapp@gmail.com';
+const supportEmail = PRIVACY_EMAIL;
 const appUrl = 'https://puratrip.web.app/';
 
 const helpTopics = [
   {
     icon: <AccountIcon color="primary" />,
     title: 'Account and login',
-    description: 'Sign in securely with Google. Existing users who linked a verified mobile number can also use OTP login.',
+    description: 'PuraTrip is for adults aged 18 and over. Sign in with Google or use OTP for an already-linked number, then complete the current age and privacy choices.',
   },
   {
     icon: <PhoneIcon color="primary" />,
     title: 'Mobile number linking',
-    description: 'Verify your phone number from Profile so others can add you to trips using your linked mobile number.',
+    description: 'Verify your number for OTP login. Separately enable phone discovery in Account if you want people who know your number to find and add you.',
   },
   {
     icon: <TravelIcon color="primary" />,
@@ -67,16 +70,16 @@ const helpTopics = [
   {
     icon: <NotificationsIcon color="primary" />,
     title: 'Notifications',
-    description: 'Receive updates for trip activity, expenses, payments, chat, media uploads, and member changes.',
+    description: 'Choose trip push and email updates in Privacy choices, then adjust topics from Profile. Product announcements have a separate opt-in.',
   },
 ];
 
 const requestChecklist = [
   'Your PuraTrip account email address',
   'A clear description of the issue or question',
-  'Trip name or invite link, if the issue is related to a specific trip',
+  'Trip name, only if needed; share an invite link privately only when support asks for it',
   'Device type, operating system, and browser',
-  'Screenshots or screen recording if something looks wrong',
+  'Screenshots with unrelated names, messages, phone numbers and payment details hidden',
   'Steps to reproduce the issue',
 ];
 
@@ -85,7 +88,12 @@ const howTo = [
   ['How do I add an expense?', 'Open a trip, choose Finances, then Add expense. Enter what was paid, who paid, and who shared it. Finances will show your personal balance and suggested payments.'],
   ['How do I record a payment?', 'Open Finances and choose Add payment. Select the person paid, enter the amount and method, then save it so the group balance stays current.'],
   ['Where are trip tools on mobile?', 'Inside a trip, Dashboard and Finances are always available at the bottom. Plan and More open grouped tools; choose a child item to navigate.'],
-  ['How do I change my name or phone number?', 'Open the account menu, choose Account, then update your profile. Verify a mobile number if other people should be able to add you by phone.'],
+  ['How do I change my name or phone number?', 'Open the account menu, choose Account, then update your profile. Verify a mobile number for OTP login. Turn on phone discovery separately if people who know your number should be able to find and add you.'],
+  ['Why am I being asked to confirm my age again?', 'PuraTrip is for people aged 18 and over. New and existing users must complete the current age and privacy-notice checks before opening trips. Your declared birth date is checked but not saved. If you are under 18 with an existing account, contact privacy support for help accessing or deleting your data.'],
+  ['How do I change or withdraw consent?', 'Open Privacy choices from the footer or Account and privacy. Optional analytics, trip push/email and product announcements can be changed there. Withdrawing account and trip consent stops trip access; privacy requests and export remain available.'],
+  ['What does Export my data include?', 'It downloads your available account, consent and shared-trip records. Download original files separately from their trips. For provider records, former trips or personal information in free text, submit an access request. Temporary export access expires after 24 hours.'],
+  ['How do I delete my account?', 'Open Privacy choices and choose Request account deletion. If asked for a recent sign-in, sign out and sign in again. Access stops when the request is accepted; cleanup continues afterward. Unsettled balances do not block a request, but deletion does not cancel debts. Shared financial values can remain with anonymous references, and restricted records may remain for one year.'],
+  ['How do I make a privacy request or grievance?', 'Use Privacy choices to submit and follow a request, or email puratripapp@gmail.com if you cannot sign in. We aim to respond within 30 days and resolve grievances within 90 days. You can request language assistance or nominate a representative through the same contact. Never send passwords or OTPs.'],
   ['How do I install PuraTrip?', 'Use your browser’s Add to Home screen or Install app option when it appears. PuraTrip works as a Progressive Web App on modern browsers.'],
 ];
 
@@ -110,6 +118,8 @@ const Support: React.FC = () => {
             Get help with trip planning, shared expenses, mobile verification, media uploads, notifications, and account access.
           </Typography>
           <Button sx={{ mt: 2 }} variant="outlined" startIcon={<HelpIcon />} onClick={() => setTourOpen(true)}>Take the app tour again</Button>
+          <Typography sx={{ mt: 2 }}>Privacy and grievances: {PRIVACY_OPERATOR} · <Link href={`mailto:${supportEmail}`}>{supportEmail}</Link>. <Link href="/privacy-choices">Manage consent and data requests</Link>.</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Last updated: {PRIVACY_DOCUMENT_UPDATED}. Read the <Link href="/privacy-policy">Privacy Policy</Link> and <Link href="/terms-of-service">Terms of Service</Link>.</Typography>
         </Box>
 
         <Card sx={{ mb: 3 }}>
@@ -198,10 +208,8 @@ const Support: React.FC = () => {
             </Typography>
             <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mb: 3 }}>
               <Chip icon={<InstallIcon />} label="Installable PWA" />
-              <Chip label="React" />
-              <Chip label="TypeScript" />
-              <Chip label="Material UI" />
-              <Chip label="Firebase" />
+              <Chip label="For adults 18+" />
+              <Chip label="Privacy choices" />
               <Chip label="Mobile OTP verification" />
               <Chip label="Trip Assistant" />
               <Chip label="Offline-ready planning" />

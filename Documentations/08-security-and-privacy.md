@@ -1,87 +1,33 @@
-# Security and Privacy
+# Security and privacy
 
-## Current implementation update — October 5, 2026
+YS Digi Solutions operates PuraTrip. Privacy and grievance contact: **puratripapp@gmail.com**. The [Privacy Policy](https://puratrip.web.app/privacy-policy) gives the full notice; this guide explains the choices.
 
-User HTML continues to use a narrow allow-list through `DOMPurify`. Phone normalization uses `libphonenumber-js`; unverified numbers remain ineligible for lookup. Admin preview remains read-only.
+## Adults only
 
-## Authentication
+PuraTrip is restricted to people aged 18 and over. New and existing users complete the age and current-notice checks before opening trips. The check uses the birth date you declare, does not save that date and does not verify government identity. There is no parental-consent route.
 
-The app uses Firebase Authentication.
+If an existing account belongs to someone under 18, contact privacy support about access to or deletion of their information.
 
-Supported sign-in methods:
+## Who can see your data
 
-- Google sign-in.
-- Phone OTP for users who already linked a verified phone number.
+Members can see the identity and content shared in their trip. Optional settlement details support payments outside PuraTrip; the bank-account display shows only the last four digits. Other members cannot browse your full private profile or consent history.
 
-Protected routes require a signed-in Firebase user.
+People suggestions come from shared-trip relationships. Phone discovery is a separate opt-in; verifying a number for OTP login does not by itself enable discovery.
 
-## Authorization
+Authorised staff may access necessary records for support, administration and privacy requests. Protect your own Google account, phone, browser and device.
 
-Trip access is based on email membership:
+## Optional choices
 
-```text
-trips/{tripId}.users includes currentUser.email
-```
+Analytics, trip push/email and product announcements start off and can be changed in **Privacy choices**. Analytics may be linked to your account and should not be described as anonymous. Push additionally needs browser permission.
 
+Advertising is off by default. Where offered after the required setup, it needs your separate choice. Do not treat the absence of a notification prompt as permission to collect data.
 
-## Sensitive Data
+Withdrawing account/trip consent stops trip access. Privacy tools remain available; withdrawal and account deletion are separate actions.
 
-Sensitive or personal data includes:
+## Safe sharing and deletion
 
-- User email.
-- User name.
-- Profile photo URL.
-- Phone number.
-- Trip membership.
-- Location coordinates.
-- Expense/payment history.
-- Uploaded media and documents.
-- Notification content.
-- Google Drive file metadata and imported document contents when a user imports a Drive folder.
-- Per-user dashboard preferences such as pinned trips, settled trip markers, and last seen release id.
+Only upload information you are authorised to share. Avoid unnecessary identity, medical or financial details. Start location sharing only when you want the group to see your position, and stop it afterward.
 
-## Secrets
+Account deletion starts cleanup; it is not a promise of immediate removal of every record. Shared financial amounts can remain with anonymous references. Restricted records may remain for one year, and backups, provider records or copies downloaded by members can require separate handling.
 
-Do not commit:
-
-- SMTP passwords.
-- Firebase service account keys.
-- Private API keys.
-- Local `.env` secrets.
-
-SMTP configuration should use Firebase Secret Manager through `RUNTIME_CONFIG`.
-
-## Download Protection
-
-The `downloadFile` function requires an ID token and checks trip membership before streaming Storage objects. This protects media/document downloads even when browser direct fetch is blocked by CORS.
-
-## Google Drive Access
-
-Google Drive import is initiated by the signed-in user and uses OAuth permission to read selected folder contents. Imported files are copied into PuraTrip Storage and metadata is stored under the trip documents collection. Drive OAuth scopes and Google app verification should be reviewed before production rollout.
-
-## Privacy Considerations
-
-Location sharing requires browser permission and writes latest location into a trip subcollection. Users should understand that trip members can see shared locations while sharing is active.
-
-Archived trips are presented as read-only in the client, including finance and document actions. This is a user-interface safeguard; deployed Firestore and Storage rules must still enforce authorization independently.
-
-Phone numbers are used for account linking and participant lookup. Only verified numbers should be considered valid for lookup.
-
-## Security Gaps to Review
-
-Review Firebase Security Rules separately. This repository documentation is based on app code and Cloud Functions. Final production security depends on deployed Firestore and Storage rules.
-
-Current compatibility rule state:
-
-- Authenticated users can currently read and write trip documents and subcollections so legacy email-based memberships do not break existing TripDetails listeners.
-- Authenticated users can read profile documents, notifications, admin records, and announcements; profile writes remain owner-only and admin records remain write-protected.
-- This compatibility state is broader than least-privilege access and should be hardened after trip membership is migrated to normalized member UIDs.
-
-Recommended hardening checks:
-
-- Only authenticated users can read the minimum public profile fields needed for trip display; private payment fields should remain owner-only.
-- User dashboard fields such as `pinnedTripIds`, `settledTrips`, and `lastSeenReleaseId` remain user-specific.
-- Only normalized trip members can read trip documents and subcollections.
-- Only trip members can create expenses, payments, media, documents, chat, planner updates, and location records for that trip.
-- Storage writes are restricted to authenticated trip members.
-- Storage reads are either restricted by rules or routed through `downloadFile`.
+See [Your data](./12-your-data.md) for export, deletion, access requests and grievances. Report suspected exposure privately to **puratripapp@gmail.com**; do not post trip links or personal screenshots publicly.

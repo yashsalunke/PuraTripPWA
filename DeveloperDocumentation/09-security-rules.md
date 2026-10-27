@@ -1,24 +1,34 @@
 # Security rules and privacy
 
-## Current implementation update — October 5, 2026
+Review both rules files, callables, headers and secrets together. Route guards, feature flags, sanitisation and duplicate-click locks support UX; they do not replace server authorisation.
 
-Client sanitization and duplicate-submit protection are defense-in-depth only; deployed Firestore and Storage rules remain authoritative.
+## Enforced boundaries
 
-## Required review
+| Resource | Current client contract |
+| --- | --- |
+| `users/{uid}` | Owner get, restricted create/update; no list, cross-user read or delete, including Admin clients |
+| Eligibility/consent/erasure fields | Trusted server writes only |
+| Own consent history | Owner read, no client writes |
+| Trip roots/subcollections | Eligibility plus the applicable membership/creator/admin checks |
+| Trip Storage paths | Eligible trip membership |
+| Privacy requests | Owner read; trusted callables create/manage |
+| Temporary privacy exports | Authenticated owner, unexpired metadata; no client writes; current trip eligibility not required |
+| Erasure jobs, archives, retained files and access logs | No client access |
 
-Review `firestore.rules`, `storage.rules`, callable authorization, Hosting headers, and secret configuration together. Client-side route protection is UX; it is not authorization.
+Read exact predicates before changes. Owner-only partial login/profile creation must remain possible before the adult/privacy gate. Phone linking must match the token, identity email cannot be substituted, and post-erasure stale tokens cannot recreate profiles.
 
-## Sensitive areas
+## Compatibility and scoped projections
 
-- Trip membership and creator permissions.
-- Creator-only dummy-user management; dummy users cannot authenticate or access another trip.
-- User profiles and email identity matching.
-- Media/file paths and the authorized `/download` proxy.
-- Admin-only operational and broadcast data.
-- Account deletion, sessions, notifications, analytics, and consent.
+Use `getMemberProfiles`, `getTripSettlementProfiles`, `findParticipantByPhone`, `getTripInvitePreview` and `getAdminUserProfiles` instead of broad profile queries. Bank display receives last four digits only. Phone discovery requires explicit opt-in in addition to verification.
 
-Never widen a rule only to fix a client error without documenting the ownership model and testing a non-member request. Compatibility rules must be treated as a known risk until least-privilege behavior is verified in the deployed project.
+The trusted admin allow-list for callables is separate from the Auth `admin` claim used for broad trip reads. Do not widen profile access to repair an Admin client error.
 
-## Privacy
+Do not describe per-file/folder UI access selectors as independently enforced server security unless corresponding rules/handlers actually enforce them. Review existing bearer/download URLs separately; changing a rule does not revoke a copy someone already obtained.
 
-Collect the minimum data needed, avoid sensitive logs, honor consent categories, and document retention/deletion behavior. Live Firebase Console settings, App Check enforcement, provider credentials, and deployed rules require separate verification.
+## Privacy and verification
+
+Age assurance is a checked self-declaration, not government identity verification. Optional analytics, notifications, marketing and advertising start off. Advertising needs an external consent setup as well as an app preference.
+
+Verify owner, member, creator, non-member, Admin and signed-out cases, direct paths, partial profiles, missing token email, stale tokens, export expiry and repeatable erasure. Run the demo-project emulator suite and target-runtime checks.
+
+Provider contracts, retention/backups, App Check settings and live rules need independent review. See [Privacy and DPDP operations](./PrivacyAndDPDP.md); tests are not legal certification.

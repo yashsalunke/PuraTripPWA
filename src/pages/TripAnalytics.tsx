@@ -6,6 +6,7 @@ import { collection, doc, getDoc, getDocs, orderBy, query } from 'firebase/fires
 import { db } from '../firebase/config';
 import { calculateBalances, calculateSettlementSuggestions } from '../utils/tripUtils';
 import PageLoadingSkeleton from '../components/PageLoadingSkeleton';
+import { getMemberProfiles } from '../utils/memberProfiles';
 
 interface Trip {
   id: string;
@@ -55,7 +56,7 @@ const TripAnalytics: React.FC = () => {
         getDoc(doc(db, 'trips', tripId)),
         getDocs(query(collection(db, 'trips', tripId, 'expenses'), orderBy('timestamp', 'desc'))),
         getDocs(query(collection(db, 'trips', tripId, 'payments'), orderBy('timestamp', 'desc'))),
-        getDocs(collection(db, 'users')),
+        getMemberProfiles(tripId),
       ]);
 
       if (tripSnap.exists()) setTrip({ id: tripSnap.id, ...(tripSnap.data() as Omit<Trip, 'id'>) });
@@ -63,8 +64,7 @@ const TripAnalytics: React.FC = () => {
       setPayments(paymentsSnap.docs.map((item) => ({ id: item.id, ...(item.data() as Omit<Payment, 'id'>) })));
 
       const usersMap: Record<string, { name?: string; email?: string }> = {};
-      usersSnap.forEach((item) => {
-        const data = item.data();
+      Object.values(usersSnap).forEach((data) => {
         if (data.email) usersMap[data.email] = { email: data.email, name: data.name };
       });
       setUsers(usersMap);

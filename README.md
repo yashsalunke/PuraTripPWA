@@ -2,13 +2,15 @@
 
 PuraTrip is a Firebase-backed Progressive Web App for group trip planning, shared expenses, payments, media, documents, live locations, chat, and notifications.
 
-The app is built as one working checkout with separate Firebase Hosting targets for development and production.
+YS Digi Solutions operates PuraTrip for adults aged 18 and over. Privacy/grievance contact: **puratripapp@gmail.com**. The app records settlements; it does not transfer or hold money.
+
+The app uses one checkout with two Firebase Hosting targets sharing the same Auth, Firestore, Storage and Functions backend.
 
 ## Current Capabilities
 
 - Create and join trips with invite links.
 - View a public home page before login.
-- Add members by email or verified mobile number.
+- Add members by email, invite, or verified mobile number when that person has separately enabled phone discovery.
 - Sign in with Google or phone OTP for linked accounts.
 - Track expenses, payments, balances, group-wide settlement suggestions, advanced expense filters, and downloadable CSV/PDF finance reports.
 - Sort dashboard trips by created date, pin priority trips, collapse settled/inactive trips per user, and avoid showing unsorted trips while loading.
@@ -16,7 +18,7 @@ The app is built as one working checkout with separate Firebase Hosting targets 
 - Preview media inside the app.
 - Download single media files or selected media as a ZIP with mobile-friendly controls and progress.
 - Upload, organize, preview, download, soft-delete, and restore trip documents.
-- Control read/write access for trip documents and folders.
+- Manage document/folder access choices in the UI; server rules currently enforce trip membership rather than independent per-file ACLs.
 - Create folders in the trip documents area and import nested folders from Google Drive.
 - Share live locations on a Google Map.
 - Edit rich trip planner content.
@@ -29,14 +31,18 @@ The app is built as one working checkout with separate Firebase Hosting targets 
 - Open a live Trip Dashboard with upcoming itinerary activities, settlements, decisions, checklist progress, emergency-pack readiness, activity, spending highlights, and shortcuts to key sections.
 - Use the collapsed Trip Assistant to ask about balances, trip cost, shares, biggest expenses, payments, itinerary, decisions, checklist items, documents, members, and recent changes.
 - View assistant answers with member names, formatted totals, progress indicators, and links to the related trip section.
-- Navigate through six main trip sections: Dashboard, Plan, Finances, Files, Updates, and Trip Info, with compact internal tabs for grouped tools.
+- Navigate through Dashboard, Finances, Plan, Files, Updates and Trip Info, with compact internal tabs for grouped tools.
 - Search the current trip beside its notification bell, or search every joined trip from the main navigation, then open matching content in its trip section.
 - Use offline cache and a visible connection status indicator.
 - Show versioned What's New release notes after deployments.
-- Receive in-app, push, and optional email notifications.
+- View in-app activity and opt into trip push/email; product announcements require a separate choice.
 - Send payment reminders manually or receive automatic reminders for unpaid settlements.
 - Install the app as a PWA.
-- Show low-impact AdSense banners only on public Support, Privacy Policy, and Terms pages.
+- Manage default-off analytics, notifications, marketing and advertising from public Privacy choices.
+- Confirm adult eligibility and the current notice before trip access, including for existing accounts; the declared birth date is not saved or government-ID verified.
+- Export available account/trip records, submit tracked rights requests, withdraw consent and request queued account deletion without requiring settled balances.
+- Keep full profiles owner-private and use scoped member, settlement and Admin projections.
+- Gate advertising on the external consent-readiness setup, eligible access and separate opt-in; keep the readiness flag false until verified.
 
 ## Tech Stack
 
@@ -62,13 +68,15 @@ src/
   main.tsx                  App entry
   App.tsx                   Theme, providers, routes
   firebase/config.ts        Firebase app, Auth, Firestore, Storage, Messaging
-  contexts/                 Shared data cache
+  contexts/                 Privacy/eligibility, shared data cache, app state
   pages/                    Route-level screens
   components/               Tabs, dialogs, layout, notifications
   services/UploadManager.ts Uploads, thumbnails, document uploads
   utils/                    Downloads, zip, notifications, finance logic, SEO
 functions/
-  index.js                  Cloud Functions
+  index.js                  Existing Functions and privacy registration
+  privacy.js                Consent, scoped profiles, rights, export, erasure
+  privacyPolicy.js          Pure privacy validation and policy helpers
 public/
   manifest.json             PWA manifest
   firebase-messaging-sw.js  FCM service worker
@@ -82,11 +90,12 @@ Documentations/
 | Route | Access | Purpose |
 | --- | --- | --- |
 | `/login` | Public | Google and phone OTP login |
-| `/invite/:tripId` | Public with auth handoff | Join a trip |
+| `/invite/:tripId` | Auth/eligibility handoff | Limited invite preview and join |
 | `/support` | Public | Support page |
 | `/privacy-policy` | Public | Privacy policy |
+| `/privacy-choices` | Public entry | Owner consent, export and rights tools before eligibility/after withdrawal |
 | `/terms-of-service` | Public | Terms |
-| `/` | Public/protected | Public app information when signed out, trip dashboard when signed in |
+| `/` | Public/protected | Public landing; eligible signed-in trip dashboard |
 | `/profile` | Protected | Profile, photo, verified phone |
 | `/create-trip` | Protected | Create trip |
 | `/trip/:tripId` | Protected | Trip workspace |
@@ -111,6 +120,7 @@ VITE_ADSENSE_HOME_BOTTOM_SLOT=
 VITE_ADSENSE_TRIP_BOTTOM_SLOT=
 VITE_ADSENSE_SUPPORT_BOTTOM_SLOT=
 VITE_ADSENSE_LEGAL_BOTTOM_SLOT=
+VITE_ADSENSE_CONSENT_READY=false
 ```
 
 ## Development
@@ -131,7 +141,7 @@ http://127.0.0.1:3000
 npm.cmd run build
 ```
 
-This runs TypeScript build and Vite production bundling into `dist`.
+This bumps generated app-version files, then runs TypeScript and Vite into `dist`. For validation without a version change, run `npm.cmd run typecheck` followed by `npx.cmd vite build`.
 
 ## Deployment
 
@@ -187,7 +197,7 @@ SMTP is configured through Firebase Secret Manager secret `RUNTIME_CONFIG`.
 
 ## Documentation
 
-Full documentation lives in [Documentations/README.md](Documentations/README.md).
+Plain-language user help lives in [Documentations/README.md](Documentations/README.md). Engineering contracts and operator work live in [DeveloperDocumentation/README.md](DeveloperDocumentation/README.md).
 
 Key root docs:
 
@@ -195,11 +205,16 @@ Key root docs:
 - [RELEASE_NOTES.md](RELEASE_NOTES.md)
 - [architecture.md](architecture.md)
 - [DEPLOYMENT.md](DEPLOYMENT.md)
-- [memory.md](memory.md)
+- [.codex-context.md](.codex-context.md): current project memory
+- [Privacy and DPDP operations](DeveloperDocumentation/PrivacyAndDPDP.md)
+
+Public pages: [Support](https://puratrip.web.app/support), [Privacy Policy](https://puratrip.web.app/privacy-policy), [Terms](https://puratrip.web.app/terms-of-service), [Privacy choices](https://puratrip.web.app/privacy-choices).
 
 ## Verification Notes
 
-`npm.cmd run test` runs the local regression tests. `npm.cmd run build` verifies TypeScript and frontend bundle health. Neither proves deployed Cloud Functions, SMTP email delivery, Firestore rules, FCM delivery, Maps key configuration, or live AdSense fill.
+`npm.cmd test` runs unit regressions. `npm.cmd run test:privacy-rules` runs isolated Auth/Firestore/Storage emulator and trusted-handler checks. `e2e/privacy.e2e.spec.ts` checks public/synthetic privacy flows. Typecheck and direct Vite build validate source/bundling. None proves live Google/OTP, deployed Functions/rules, SMTP/FCM delivery, provider settings or operational compliance.
+
+Do not deploy restricted profile rules against a legacy frontend. Matching Functions, frontend and both rules require a coordinated release across both active Hosting sites. See [DEPLOYMENT.md](DEPLOYMENT.md). Source edits and prepared release copy are not live deployment evidence.
 
 ## Recent implementation notes
 

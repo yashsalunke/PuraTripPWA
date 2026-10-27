@@ -1,7 +1,8 @@
 import type { User } from 'firebase/auth';
-import { collection, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
 import { isPossiblePhoneNumber, parsePhoneNumberFromString } from 'libphonenumber-js';
-import { db } from '../firebase/config';
+import { db, functions } from '../firebase/config';
 
 export interface AppUserProfile {
   uid?: string;
@@ -12,7 +13,7 @@ export interface AppUserProfile {
   phoneLinked?: boolean;
   photoURL?: string;
   privacyConsent?: boolean;
-  consentPreferences?: { analytics: boolean; notifications: boolean; marketing: boolean };
+  consentPreferences?: { analytics: boolean; notifications: boolean; marketing: boolean; advertising: boolean };
   notificationPreferences?: {
     chat?: boolean;
     expenses?: boolean;
@@ -43,18 +44,8 @@ export const findUserByPhoneNumber = async (phoneNumber: string): Promise<AppUse
   const normalized = normalizePhoneNumber(phoneNumber);
   if (!normalized) return null;
 
-  const usersQuery = query(
-    collection(db, 'users'),
-    where('phoneNumber', '==', normalized),
-    where('phoneLinked', '==', true),
-    limit(1)
-  );
-  const snapshot = await getDocs(usersQuery);
-  const match = snapshot.docs[0];
-
-  if (!match) return null;
-
-  return { uid: match.id, ...(match.data() as AppUserProfile) };
+  const result = await httpsCallable<{ phoneNumber: string }, { profile: AppUserProfile | null }>(functions, 'findParticipantByPhone')({ phoneNumber: normalized });
+  return result.data.profile;
 };
 
 // Loads or creates the signed-in user's profile; creation changes Firestore and enables downstream profile-dependent UI.

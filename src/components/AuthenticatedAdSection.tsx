@@ -5,8 +5,10 @@ import { useLocation } from 'react-router-dom';
 import { auth } from '../firebase/config';
 import { AD_SLOTS } from '../config/ads';
 import AdSenseAd from './AdSenseAd';
+import { usePrivacy } from '../contexts/PrivacyContext';
 
 const AuthenticatedAdSection = () => {
+  const { allowed, preferences } = usePrivacy();
   const location = useLocation();
   const [isSignedIn, setIsSignedIn] = useState(false);
 
@@ -16,7 +18,7 @@ const AuthenticatedAdSection = () => {
   const isAnalytics = /^\/trip\/[^/]+\/analytics$/.test(location.pathname);
   const adSlot = isHome ? AD_SLOTS.authenticatedHome : isAnalytics ? AD_SLOTS.authenticatedAnalytics : '';
 
-  if (!isSignedIn || !adSlot) return null;
+  if (!allowed || !preferences.advertising || import.meta.env.VITE_ADSENSE_CONSENT_READY !== 'true' || !isSignedIn || !adSlot) return null;
 
   return (
     <Box

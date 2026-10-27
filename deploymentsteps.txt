@@ -1,38 +1,36 @@
-Recommended flow:
+PuraTrip release quick reference
 
-1. Develop locally: `npm.cmd run dev`
+Read DEPLOYMENT.md before running a deployment.
+Project: pura-trip-firebase.
+Hosting: dev -> puratripdev; prod -> puratrip.
+Both sites share Auth, Firestore, Storage and Functions.
 
-2. Validate locally:
-
-```powershell
+Validation without bumping versions:
 npm.cmd run typecheck
-npm.cmd run lint
 npm.cmd test
+npx.cmd vite build
 git diff --check
-```
 
-3. Deploy and smoke-test development:
+For privacy/backend/rules changes:
+npm.cmd run test:privacy-rules
+node --check functions/index.js
+node --check functions/privacy.js
+node --check functions/privacyPolicy.js
 
-```powershell
-npm.cmd run deploy:dev
-$env:SMOKE_BASE_URL='https://puratripdev.web.app'
-npm.cmd run smoke:deployment
-```
+Deploy only with an authorised release.
+npm.cmd run build changes generated app versions.
+Do not deploy restricted profile rules against an old frontend.
+Coordinate matching Functions, both rules and both active Hosting sites.
+Firebase deployment is not atomic; follow the full rollout and rollback plan.
 
-Test login, invite/join, trip access, finance, uploads, permissions, PWA refresh, and notifications.
+After deployment:
+Set SMOKE_BASE_URL to the actual deployed site.
+Run npm.cmd run smoke:deployment.
+Verify real Google/OTP sign-in, age/consent, trips, members, Admin, files,
+notification choices, export, disposable-account erasure and PWA refresh.
 
-4. Deploy and smoke-test production:
+Use Firebase Console Hosting release history for a frontend rollback.
+A compatible Functions/rules/client set must be preserved.
 
-```powershell
-npm.cmd run deploy:prod
-$env:SMOKE_BASE_URL='https://puratrip.web.app'
-npm.cmd run smoke:deployment
-```
-
-5. Roll back if needed:
-
-```powershell
-firebase.cmd hosting:rollback --project pura-trip-firebase --site puratrip
-```
-
-Record the target, commit/version, timestamp, operator, checks, and smoke-test result after deployment.
+Record target, source revision/version, time, operator and actual results.
+Local checks and prepared release copy do not establish live deployment.

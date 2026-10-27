@@ -13,6 +13,7 @@ import { getErrorDetails, reportOperationalEvent } from '../utils/operationalEve
 import { runWriteOnce } from '../utils/writeGate';
 
 export type UploadState = {
+  ownerUid?: string;
   id: string;
   tripId: string;
   fileName: string;
@@ -97,6 +98,7 @@ const isVideoFile = (file: Pick<File, 'name' | 'type'>) => file.type.startsWith(
 const heicConversionCache = new Map<string, Blob>();
 
 type PersistedMediaUpload = {
+  ownerUid?: string;
   id: string;
   batchId: string;
   tripId: string;
@@ -110,7 +112,7 @@ type PersistedMediaUpload = {
   retryCount?: number;
 };
 
-type PersistedMediaBatch = MediaUploadBatch & { batchId: string; updatedAt: number };
+type PersistedMediaBatch = MediaUploadBatch & { batchId: string; updatedAt: number; ownerUid?: string };
 
 const openMediaUploadDb = (): Promise<IDBDatabase | null> => {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
@@ -422,6 +424,7 @@ export const fetchOriginalMediaBlob = async (tripId: string, media: ExistingMedi
 };
 
 class UploadManagerClass {
+  private sessionUid: string | null = null;
   uploads: Record<string, UploadState> = {};
   listeners: Record<string, ((u: UploadState) => void)[]> = {};
   private mediaUploadQueue: Array<{ id: string; tripId: string; file: File }> = [];
@@ -435,8 +438,22 @@ class UploadManagerClass {
   private aggregateToastId?: string | number;
 
   constructor() {
-    void this.restorePersistedUploads();
     if (typeof window !== 'undefined') {
+      window.addEventListener('puratrip:privacy-session', (event) => {
+        const uid = (event as CustomEvent<string | null>).detail;
+        if (uid === this.sessionUid) return;
+        Object.keys(this.tasks).forEach((id) => this.pauseUpload(id));
+        this.mediaUploadQueue = [];
+        this.sessionUid = uid;
+        if (uid) void this.restorePersistedUploads();
+      });
+      window.addEventListener('puratrip:clear-upload-queue', () => {
+        this.sessionUid = null;
+        Object.keys(this.uploads).forEach((id) => this.cancelUpload(id));
+        this.mediaUploadQueue = [];
+        Object.values(this.retryTimers).forEach(window.clearTimeout);
+        Object.values(this.persistTimers).forEach(window.clearTimeout);
+      });
       window.addEventListener('online', () => { void this.restorePersistedUploads(); });
       window.addEventListener('beforeunload', (event) => {
         if (this.hasActiveUploads()) {
@@ -448,6 +465,7 @@ class UploadManagerClass {
   }
 
   private async persistBatch(batchId: string) {
+    if (!this.sessionUid) return;
     try {
       const database = await openMediaUploadDb();
       const batch = this.mediaUploadBatches[batchId];
@@ -464,13 +482,14 @@ class UploadManagerClass {
   }
 
   private async persistUpload(id: string) {
+    if (!this.sessionUid || this.uploads[id]?.ownerUid !== this.sessionUid) return;
     try {
       const database = await openMediaUploadDb();
       const state = this.uploads[id];
       const file = this.mediaUploadFiles[id];
       if (!database || !state || !file || !state.batchId) return;
       const record: PersistedMediaUpload = {
-        id, batchId: state.batchId, tripId: state.tripId, file,
+        id, batchId: state.batchId, tripId: state.tripId, file, ownerUid: state.ownerUid,
         fileName: file.name, fileType: file.type || 'application/octet-stream', fileSize: file.size,
         createdAt: Date.now(), status: state.status, progress: state.progress,
         retryCount: state.retryCount || 0,
@@ -517,6 +536,8 @@ class UploadManagerClass {
   }
 
   private async restorePersistedUploads() {
+    const ownerUid = this.sessionUid;
+    if (!ownerUid) return;
     const database = await openMediaUploadDb();
     if (!database) return;
     const { batches, uploads } = await new Promise<{ batches: PersistedMediaBatch[]; uploads: PersistedMediaUpload[] }>((resolve, reject) => {
@@ -527,12 +548,16 @@ class UploadManagerClass {
       transaction.onerror = () => reject(transaction.error);
     }).finally(() => database.close());
 
+    if (ownerUid !== this.sessionUid) return;
+    const allowedBatches = new Set(uploads.filter((record) => record.ownerUid === ownerUid).map((record) => record.batchId));
     const staleBatchCutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
     batches.forEach(({ batchId, updatedAt, ...batch }) => {
+      if (!allowedBatches.has(batchId)) return;
       if (batch.notified && updatedAt < staleBatchCutoff) return;
       this.mediaUploadBatches[batchId] = batch;
     });
     uploads.forEach((record) => {
+      if (record.ownerUid !== ownerUid) return;
       const existing = this.uploads[record.id];
       if (existing) {
         if (existing.status === 'queued' && !this.mediaUploadQueue.some((queued) => queued.id === record.id)) {
@@ -545,7 +570,7 @@ class UploadManagerClass {
       const file = new File([record.file], record.fileName, { type: record.fileType, lastModified: record.createdAt });
       this.mediaUploadFiles[record.id] = file;
       this.uploads[record.id] = {
-        id: record.id, tripId: record.tripId, fileName: record.fileName, fileType: record.fileType,
+        id: record.id, tripId: record.tripId, fileName: record.fileName, fileType: record.fileType, ownerUid,
         progress: 0, status: 'queued', batchId: record.batchId,
         retryCount: record.retryCount || 0,
       };
@@ -667,7 +692,7 @@ class UploadManagerClass {
   }
 
   getAll() {
-    return Object.values(this.uploads);
+    return this.sessionUid ? Object.values(this.uploads).filter((upload) => upload.ownerUid === this.sessionUid) : [];
   }
 
   getBatchSummaries() {
@@ -765,11 +790,13 @@ class UploadManagerClass {
   }
 
   private enqueueMediaUpload(tripId: string, file: File, batchId: string, index: number) {
+    if (!this.sessionUid) throw new Error('Confirm your age and privacy choices before uploading.');
     if (!isImageFile(file) && !isVideoFile(file)) {
       throw new Error('Only image and video files can be uploaded here.');
     }
     const id = `${batchId}-${index}`;
     this.uploads[id] = {
+      ownerUid: this.sessionUid,
       id,
       tripId,
       fileName: file.name,
@@ -785,9 +812,10 @@ class UploadManagerClass {
   }
 
   private drainMediaUploadQueue() {
+    if (!this.sessionUid) return;
     while (this.activeMediaUploads < MAX_CONCURRENT_MEDIA_UPLOADS && this.mediaUploadQueue.length > 0) {
       const next = this.mediaUploadQueue.shift();
-      if (!next || ['canceled', 'paused'].includes(this.uploads[next.id]?.status || '')) continue;
+      if (!next || this.uploads[next.id]?.ownerUid !== this.sessionUid || ['canceled', 'paused'].includes(this.uploads[next.id]?.status || '')) continue;
       this.activeMediaUploads += 1;
       this.runMediaUpload(next.tripId, next.file, next.id).finally(() => {
         this.activeMediaUploads -= 1;
@@ -857,6 +885,8 @@ class UploadManagerClass {
   }
 
   private async runMediaUpload(tripId: string, file: File, id: string) {
+    const ownerUid = this.uploads[id]?.ownerUid;
+    if (!ownerUid || ownerUid !== this.sessionUid) return;
     const safeName = sanitizeStorageName(file.name);
     const uploadPath = `trips/${tripId}/media/${id}-${safeName}`;
     const thumbnailPath = `trips/${tripId}/thumbnails/${id}.jpg`;
@@ -869,7 +899,7 @@ class UploadManagerClass {
 
 
     const thumbnailPromise = createThumbnail(file);
-    const uploadTask = uploadBytesResumable(storageRef, file);
+    const uploadTask = uploadBytesResumable(storageRef, file, { customMetadata: { ownerUid: auth.currentUser?.uid || '' } });
     // keep reference so we can pause/resume/cancel
     this.tasks[id] = uploadTask;
 
@@ -915,14 +945,16 @@ class UploadManagerClass {
             let thumbnailURL: string | undefined;
 
             if (thumbnail) {
+              if (ownerUid !== this.sessionUid || auth.currentUser?.uid !== ownerUid) throw new Error('Upload paused because the account changed.');
               const thumbnailTask = uploadBytesResumable(thumbnailStorageRef, thumbnail.blob, {
                 contentType: 'image/jpeg',
-                customMetadata: { originalPath: uploadPath },
+                customMetadata: { originalPath: uploadPath, ownerUid },
               });
               await waitForUpload(thumbnailTask);
               thumbnailURL = await getDownloadURL(thumbnailStorageRef);
             }
 
+            if (ownerUid !== this.sessionUid || auth.currentUser?.uid !== ownerUid) throw new Error('Upload paused because the account changed.');
             await setDoc(doc(db, 'trips', tripId, 'photos', id), {
               url: downloadURL,
               storagePath: uploadPath,
@@ -964,6 +996,8 @@ class UploadManagerClass {
   }
 
   async startDocumentUpload(tripId: string, file: File, folderId: string | null = null) {
+    const ownerUid = this.sessionUid;
+    if (!ownerUid) throw new Error('Confirm your age and privacy choices before uploading.');
     if (!isSupportedDocumentFile(file)) {
       throw new Error('Unsupported document type.');
     }
@@ -974,6 +1008,7 @@ class UploadManagerClass {
     const storageRef = ref(storage, uploadPath);
 
     this.uploads[id] = {
+      ownerUid,
       id,
       tripId,
       fileName: file.name,
@@ -987,6 +1022,7 @@ class UploadManagerClass {
       contentType: file.type || undefined,
       customMetadata: {
         originalName: file.name,
+        ownerUid: auth.currentUser?.uid || '',
         tripId,
       },
     });
@@ -1017,6 +1053,7 @@ class UploadManagerClass {
       async () => {
         try {
           const downloadURL = await getDownloadURL(storageRef);
+          if (ownerUid !== this.sessionUid || auth.currentUser?.uid !== ownerUid) throw new Error('Upload paused because the account changed.');
           await runWriteOnce(`document-upload-record:${tripId}:${uploadPath}`, () => addDoc(collection(db, 'trips', tripId, 'documents'), {
             url: downloadURL,
             storagePath: uploadPath,

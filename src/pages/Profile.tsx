@@ -23,12 +23,13 @@ import {
   PhoneIphone as PhoneIcon,
   AccountBalance as AccountBalanceIcon,
   NotificationsActive as NotificationsIcon,
-  Security as SecurityIcon,
   Save as SaveIcon,
 } from '@mui/icons-material';
 import { PhoneAuthProvider, RecaptchaVerifier, onAuthStateChanged, signOut, updatePhoneNumber, updateProfile, type User } from 'firebase/auth';
 import { clearClientPrivacyData } from '../utils/clientPrivacy';
-import { collection, doc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { PrivacyControls } from './PrivacyChoices';
+import { usePrivacy } from '../contexts/PrivacyContext';
 import { httpsCallable } from 'firebase/functions';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -38,6 +39,7 @@ import Header from '../components/Header';
 import { ensureUserProfileDocument, normalizePhoneNumber } from '../utils/profile';
 
 const Profile: React.FC = () => {
+  const { profile: accountProfile } = usePrivacy();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const selectedSection = searchParams.get('section');
@@ -52,6 +54,7 @@ const Profile: React.FC = () => {
   const [name, setName] = useState('');
   const [mobileNumber, setMobileNumber] = useState('');
   const [verifiedMobileNumber, setVerifiedMobileNumber] = useState('');
+  const [phoneDiscoverable, setPhoneDiscoverable] = useState(false);
   const [upiId, setUpiId] = useState('');
   const [bankName, setBankName] = useState('');
   const [accountHolderName, setAccountHolderName] = useState('');
@@ -81,6 +84,7 @@ const Profile: React.FC = () => {
       setName(data.name || currentUser.displayName || currentUser.email || '');
       setMobileNumber(data.mobileNumber || data.phoneNumber || currentUser.phoneNumber || '');
       setVerifiedMobileNumber(data.phoneLinked ? data.phoneNumber || '' : '');
+      setPhoneDiscoverable(data.phoneDiscoverable === true);
       setUpiId(String(data.upiId || ''));
       setBankName(String(data.bankName || ''));
       setAccountHolderName(String(data.accountHolderName || ''));
@@ -168,10 +172,11 @@ const Profile: React.FC = () => {
       setVerifyingCode(true);
       const credential = PhoneAuthProvider.credential(verificationId, otp.trim());
       await updatePhoneNumber(user, credential);
+      await user.getIdToken(true);
       const linkedPhone = user.phoneNumber || normalizePhoneNumber(mobileNumber);
       await setDoc(doc(db, 'users', user.uid), {
         uid: user.uid,
-        email: user.email,
+        email: user.email || accountProfile?.email || '',
         name: name.trim() || user.displayName || user.email,
         mobileNumber: linkedPhone,
         phoneNumber: linkedPhone,
@@ -213,7 +218,7 @@ const Profile: React.FC = () => {
       await updateProfile(user, { photoURL: url });
       await setDoc(doc(db, 'users', user.uid), {
         uid: user.uid,
-        email: user.email,
+        email: user.email || accountProfile?.email || '',
         photoURL: url,
         updatedAt: serverTimestamp(),
       }, { merge: true });
@@ -248,11 +253,12 @@ const Profile: React.FC = () => {
       await updateProfile(user, { displayName: name.trim(), photoURL: photoURL || user.photoURL });
       await setDoc(doc(db, 'users', user.uid), {
         uid: user.uid,
-        email: user.email,
+        email: user.email || accountProfile?.email || '',
         name: name.trim(),
         mobileNumber: verifiedMobileNumber,
         phoneNumber: verifiedMobileNumber,
         phoneLinked: Boolean(verifiedMobileNumber),
+        phoneDiscoverable,
         photoURL: photoURL || user.photoURL || '',
         upiId: upiId.trim(),
         bankName: bankName.trim(),
@@ -283,32 +289,6 @@ const Profile: React.FC = () => {
     }
   };
 
-  const handleExportData = async () => {
-    if (!user?.email) return;
-    try {
-      setAccountActionBusy(true);
-      const [profileSnapshot, tripsSnapshot] = await Promise.all([
-        getDocs(query(collection(db, 'users'), where('uid', '==', user.uid))),
-        getDocs(query(collection(db, 'trips'), where('users', 'array-contains', user.email))),
-      ]);
-      const payload = {
-        exportedAt: new Date().toISOString(),
-        profile: profileSnapshot.docs[0]?.data() || {},
-        trips: tripsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() })),
-      };
-      const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `puratrip-data-${new Date().toISOString().slice(0, 10)}.json`;
-      anchor.click();
-      URL.revokeObjectURL(url);
-      setMessage('Your profile and trip membership data was exported.');
-    } catch (err) {
-      setError((err as Error).message || 'Could not export your data.');
-    } finally {
-      setAccountActionBusy(false);
-    }
-  };
 
   const handleRevokeSessions = async () => {
     if (!window.confirm('Sign out all other PuraTrip sessions?')) return;
@@ -324,19 +304,6 @@ const Profile: React.FC = () => {
     }
   };
 
-  const handleDeleteAccount = async () => {
-    if (!window.confirm('Delete your account and remove your membership from trips? This cannot be undone.')) return;
-    try {
-      setAccountActionBusy(true);
-      await httpsCallable(functions, 'deleteMyAccount')({});
-      await signOut(auth);
-      await clearClientPrivacyData();
-      navigate('/login', { replace: true });
-    } catch (err) {
-      setError((err as Error).message || 'Could not delete your account.');
-      setAccountActionBusy(false);
-    }
-  };
 
   if (loading) {
     return (
@@ -378,6 +345,7 @@ const Profile: React.FC = () => {
                     <Box><Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><PhoneIcon color="primary" />Verified mobile number</Typography><Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Verify by OTP so trip members can find and add you by mobile number.</Typography><Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}><TextField label="Mobile number" value={mobileNumber} onChange={(event) => { setMobileNumber(event.target.value); setVerificationId(''); setOtp(''); }} fullWidth inputProps={{ inputMode: 'tel' }} helperText={verifiedMobileNumber ? `Linked: ${verifiedMobileNumber}` : 'Example: +919876543210'} /><Button variant="outlined" onClick={handleSendCode} disabled={sendingCode || saving} sx={{ minWidth: 132, height: 56 }}>{sendingCode ? <CircularProgress size={20} /> : 'Send OTP'}</Button></Stack></Box>
                     {verificationId && <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}><TextField label="Verification code" value={otp} onChange={(event) => setOtp(event.target.value)} fullWidth inputProps={{ inputMode: 'numeric' }} /><Button variant="contained" onClick={handleVerifyCode} disabled={verifyingCode} sx={{ minWidth: 132, height: 56 }}>{verifyingCode ? <CircularProgress size={20} color="inherit" /> : 'Verify'}</Button></Stack>}
                     {verifiedMobileNumber && <Alert icon={<CheckCircleIcon fontSize="inherit" />} severity="success">Your mobile number is verified and linked.</Alert>}
+                    <FormControlLabel control={<Switch checked={phoneDiscoverable} onChange={(event) => setPhoneDiscoverable(event.target.checked)} />} label="Let people who know my linked number find and add me to a trip" />
                   </Stack>
                 </Box>
               </Box>}
@@ -386,8 +354,9 @@ const Profile: React.FC = () => {
 
               {showSection('settlement-payment-details') && <Box><Stack direction="row" alignItems="center" gap={1} sx={{ mb: 2 }}><AccountBalanceIcon color="primary" /><Typography variant="h6">Settlement payment details</Typography></Stack><Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>These details are shared with people in your trips when they need to pay you.</Typography><Stack spacing={1.5}><TextField label="UPI ID" value={upiId} onChange={(event) => setUpiId(event.target.value)} placeholder="name@upi" fullWidth /><TextField label="Account holder name" value={accountHolderName} onChange={(event) => setAccountHolderName(event.target.value)} fullWidth /><Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}><TextField label="Bank name" value={bankName} onChange={(event) => setBankName(event.target.value)} fullWidth /><TextField label="IFSC code" value={ifscCode} onChange={(event) => setIfscCode(event.target.value.toUpperCase())} fullWidth /></Stack><TextField label="Account number" value={accountNumber} onChange={(event) => setAccountNumber(event.target.value)} fullWidth inputProps={{ inputMode: 'numeric' }} /></Stack></Box>}
 
-              {showSection('account-and-privacy') && <Box><Stack direction="row" alignItems="center" gap={1} sx={{ mb: 2 }}><SecurityIcon color="primary" /><Typography variant="h6">Account and privacy</Typography></Stack><Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Manage your data and active sessions.</Typography><Button variant="outlined" color="error" startIcon={<LogoutIcon />} onClick={handleSignOut}>Sign Out</Button><Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 1.5 }}><Button variant="outlined" onClick={() => void handleExportData()} disabled={accountActionBusy}>Export My Data</Button><Button variant="outlined" onClick={() => void handleRevokeSessions()} disabled={accountActionBusy}>Revoke Other Sessions</Button><Button variant="text" color="error" onClick={() => void handleDeleteAccount()} disabled={accountActionBusy}>Delete Account</Button></Stack><Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>Revoking sessions signs out other active sessions.</Typography></Box>}
+              {showSection('account-and-privacy') && <Stack direction="row" spacing={1}><Button color="error" startIcon={<LogoutIcon />} onClick={handleSignOut}>Sign out</Button><Button variant="outlined" onClick={() => void handleRevokeSessions()} disabled={accountActionBusy}>Revoke other sessions</Button></Stack>}
 
+              {showSection('account-and-privacy') && <PrivacyControls />}
               <Box sx={{ position: 'sticky', bottom: 0, zIndex: 2, bgcolor: 'background.paper', borderTop: 1, borderColor: 'divider', mx: { xs: -3, md: -4 }, mb: { xs: -3, md: -4 }, px: { xs: 3, md: 4 }, py: 1.5, pb: 'calc(12px + env(safe-area-inset-bottom, 0px))' }}>
                 <Button variant="contained" size="large" fullWidth startIcon={<SaveIcon />} onClick={handleSaveProfile} disabled={saving}>{saving ? 'Saving...' : 'Save Profile'}</Button>
               </Box>

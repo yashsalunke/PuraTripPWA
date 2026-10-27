@@ -3,52 +3,83 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function self(uid) { return signedIn() && request.auth.uid == uid; }
-    function email() { return signedIn() && request.auth.token.email != null ? request.auth.token.email : ''; }
-    function admin() { return signedIn() && request.auth.token.get('admin', false) == true; }
+    function authEmail() { return request.auth.token.get('email', null) != null ? request.auth.token.email : ''; }
+    function profile() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function adult() { return signedIn() && profile().get('adultConfirmed', false) == true
+      && profile().get('privacyConsent', false) == true && profile().get('privacyNoticeVersion', '') == '2026-10-26'
+      && profile().get('erasureRequested', false) == false; }
+    function email() { return signedIn() ? (request.auth.token.get('email', null) != null ? request.auth.token.email : profile().get('email', '')) : ''; }
+    function admin() { return adult() && request.auth.token.get('admin', false) == true; }
     function tripExists(id) { return exists(/databases/$(database)/documents/trips/$(id)); }
     function trip(id) { return get(/databases/$(database)/documents/trips/$(id)).data; }
-    function member(id) { return signedIn() && tripExists(id) && email() in trip(id).users; }
-    function creator(id) { return signedIn() && tripExists(id) && trip(id).createdBy == email(); }
+    function member(id) { return adult() && tripExists(id) && email() in trip(id).users; }
+    function creator(id) { return adult() && tripExists(id) && trip(id).createdBy == email(); }
     function tripWrite(id) { return member(id) || creator(id) || admin(); }
 
     match /users/{uid} {
-      allow read: if signedIn();
-      allow create, update, delete: if self(uid);
+      allow get: if self(uid);
+      allow list, delete: if false;
+      // Eligibility, consent and deletion locks are written only by trusted Functions.
+      allow create: if self(uid) && !exists(/databases/$(database)/documents/erasureJobs/$(uid))
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'name', 'photoURL',
+          'mobileNumber', 'phoneNumber', 'phoneLinked', 'createdAt', 'updatedAt', 'lastLoginAt', 'loginCount'])
+        && request.resource.data.get('uid', uid) == uid
+        && request.resource.data.get('email', authEmail()) == authEmail()
+        && (request.resource.data.get('phoneLinked', false) == false
+          || request.resource.data.get('phoneNumber', '') == request.auth.token.get('phone_number', 'unverified'));
+      allow update: if self(uid) && resource.data.get('erasureRequested', false) == false
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['adultConfirmed', 'ageAssuranceMethod', 'ageConfirmedAt',
+          'privacyConsent', 'privacyConsentDate', 'privacyNoticeVersion', 'consentPreferences', 'erasureRequested'])
+        && request.resource.data.get('uid', uid) == uid
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['fcmToken', 'fcmTokens', 'notificationsEnabled'])
+          || (adult() && resource.data.get('consentPreferences', {}).get('notifications', false) == true))
+        && (request.resource.data.get('email', '') == resource.data.get('email', '')
+          || (authEmail() != '' && request.resource.data.get('email', '') == authEmail()))
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['phoneNumber', 'mobileNumber', 'phoneLinked'])
+          || (resource.data.get('phoneLinked', false) == false && request.resource.data.get('phoneLinked', false) == false
+            && request.resource.data.get('phoneNumber', '') == '' && request.resource.data.get('mobileNumber', '') == '')
+          || (request.resource.data.get('phoneLinked', false) == true
+            && request.resource.data.get('phoneNumber', '') == request.auth.token.get('phone_number', 'unverified')
+            && request.resource.data.get('mobileNumber', '') == request.auth.token.get('phone_number', 'unverified')));
+      match /consentHistory/{id} { allow read: if self(uid); allow write: if false; }
     }
     match /admin/{adminId} {
       allow read: if signedIn();
       allow write: if false;
     }
     match /trips/{tripId} {
-      allow get: if signedIn();
-      allow list: if signedIn() && (admin() || email() in resource.data.users);
-      allow create: if signedIn() && request.resource.data.createdBy == email() && email() in request.resource.data.users;
+      allow get: if tripWrite(tripId);
+      allow list: if adult() && (admin() || email() in resource.data.users);
+      allow create: if adult() && email() != '' && request.resource.data.createdBy == email() && email() in request.resource.data.users;
       allow update: if admin() || creator(tripId)
-        || (member(tripId) && request.resource.data.users == resource.data.users)
-        || (signedIn() && (!('isActive' in resource.data) || resource.data.isActive == true) && request.resource.data.users.hasAll(resource.data.users)
+        || (member(tripId) && request.resource.data.users == resource.data.users && request.resource.data.createdBy == resource.data.createdBy)
+        || (member(tripId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['users'])
+          && !(email() in request.resource.data.users) && resource.data.users.hasAll(request.resource.data.users)
+          && request.resource.data.users.size() == resource.data.users.size() - 1)
+        || (adult() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['users']) && (!('isActive' in resource.data) || resource.data.isActive == true) && request.resource.data.users.hasAll(resource.data.users)
           && request.resource.data.users.size() == resource.data.users.size() + 1 && email() in request.resource.data.users);
       allow delete: if admin() || creator(tripId);
     }
-    match /trips/{tripId}/dummyUsers/{dummyId} { allow read: if signedIn(); allow write: if member(tripId); }
-    match /trips/{tripId}/expenses/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
-    match /trips/{tripId}/payments/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
-    match /trips/{tripId}/photos/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
-    match /trips/{tripId}/documents/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
-    match /trips/{tripId}/messages/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
-    match /trips/{tripId}/checklist/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
-    match /trips/{tripId}/decisions/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
-    match /trips/{tripId}/emergencyPack/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
-    match /trips/{tripId}/itinerary/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
-    match /trips/{tripId}/locations/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
-    match /trips/{tripId}/mediaAuditLogs/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
-    match /trips/{tripId}/transactionActivity/{docId} { allow read: if signedIn(); allow write: if tripWrite(tripId); }
+    match /trips/{tripId}/dummyUsers/{dummyId} { allow read: if tripWrite(tripId); allow write: if member(tripId); }
+    match /trips/{tripId}/expenses/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/payments/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/photos/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/documents/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/messages/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/checklist/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/decisions/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/emergencyPack/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/itinerary/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/locations/{docId} { allow read: if tripWrite(tripId); allow write: if member(tripId) && docId == email(); }
+    match /trips/{tripId}/mediaAuditLogs/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/transactionActivity/{docId} { allow read, write: if tripWrite(tripId); }
     match /announcements/{announcementId} {
       allow read: if true;
       allow write: if admin();
     }
     match /announcementLogs/{logId} {
-      allow read: if signedIn();
-      allow create, update: if signedIn();
+      allow read: if adult() && (admin() || logId.matches('.*_' + request.auth.uid) || resource.data.userEmail == email());
+      allow create, update: if adult() && logId.matches('.*_' + request.auth.uid) && request.resource.data.userEmail == email();
       allow delete: if admin();
     }
     match /adminbroadcasts/{broadcastId} {
@@ -60,9 +91,10 @@ service cloud.firestore {
       allow write: if admin();
     }
     match /notifications/{notificationId} {
-      allow read, update, delete: if signedIn() && resource.data.userEmail == email();
-      allow create: if signedIn() && request.resource.data.userEmail is string;
+      allow read, update, delete: if adult() && resource.data.userEmail == email();
+      allow create: if adult() && request.resource.data.userEmail is string && tripWrite(request.resource.data.tripId);
     }
+    match /privacyRequests/{id} { allow read: if signedIn() && resource.data.uid == request.auth.uid; allow write: if false; }
     match /operationalEvents/{eventId} { allow read, write: if admin(); }
     match /{document=**} { allow read, write: if false; }
   }

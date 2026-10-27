@@ -23,6 +23,8 @@ import { getSeoMetadata } from './utils/seo';
 import { auth } from './firebase/config';
 import { onAuthStateChanged } from 'firebase/auth';
 import { logAnalyticsEvent, logNativeAnalyticsEvent } from './utils/analytics';
+import { PrivacyProvider, usePrivacy } from './contexts/PrivacyContext';
+import PrivacyChoices from './pages/PrivacyChoices';
 import AppErrorBoundary from './components/AppErrorBoundary';
 import AppTour from './components/AppTour';
 import AuthenticatedAdSection from './components/AuthenticatedAdSection';
@@ -48,14 +50,14 @@ const NotFound = lazy(() => import('./pages/NotFound'));
 const LoadingFallback = () => <PageLoadingSkeleton />;
 
 const PostLoginOverlays = () => {
+  const { allowed } = usePrivacy();
   const location = useLocation();
-  const [ready, setReady] = useState(false);
+  const [readyPath, setReadyPath] = useState('');
   useEffect(() => {
-    setReady(false);
-    const timer = window.setTimeout(() => setReady(true), 1500);
+    const timer = window.setTimeout(() => setReadyPath(location.pathname), 1500);
     return () => window.clearTimeout(timer);
   }, [location.pathname]);
-  if (!ready || location.pathname === '/login') return null;
+  if (!allowed || readyPath !== location.pathname || location.pathname === '/login' || location.pathname === '/privacy-choices') return null;
   return <><WhatsNewDialog /><AnnouncementService /><AppTour /></>;
 };
 
@@ -231,14 +233,17 @@ const SeoManager = () => {
 
 const AnalyticsTracker = () => {
   const location = useLocation();
+  const { allowed, preferences } = usePrivacy();
 
   useEffect(() => {
-    const route = `${location.pathname}${location.search}`;
+    if (!allowed || !preferences.analytics) return;
+    const route = location.pathname.replace(/\/(trip|invite)\/[^/]+/, '/$1/:id');
     logAnalyticsEvent('site_visit', route, { referrer: document.referrer ? new URL(document.referrer).hostname : '' });
-    logNativeAnalyticsEvent('page_view', { page_path: route, page_location: window.location.href, page_title: document.title });
-  }, [location.pathname, location.search]);
+    logNativeAnalyticsEvent('page_view', { page_path: route, page_location: `${window.location.origin}${route}`, page_title: 'PuraTrip', page_referrer: '' });
+  }, [location.pathname, allowed, preferences.analytics]);
 
   useEffect(() => {
+    if (!allowed || !preferences.analytics) return;
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       if (!user) return;
       const loginKey = `puratrip-analytics-login-${user.uid}-${user.metadata.lastSignInTime || ''}`;
@@ -262,7 +267,7 @@ const AnalyticsTracker = () => {
       window.removeEventListener('click', recordActivity);
       window.removeEventListener('keydown', recordActivity);
     };
-  }, []);
+  }, [allowed, preferences.analytics]);
 
   return null;
 };
@@ -297,7 +302,7 @@ function App() {
   useEffect(() => { measureInitialLoad(); }, []);
 
   return (
-    <ThemeProvider theme={theme}>
+    <PrivacyProvider><ThemeProvider theme={theme}>
       <CssBaseline />
       <OperationalErrorTracker />
       <NotificationService />
@@ -345,11 +350,12 @@ function App() {
             <Suspense fallback={<LoadingFallback />}>
               <Routes>
                 <Route path="/login" element={<Login />} />
-                <Route path="/invite/:tripId" element={<FeatureFlagGate flag="invites"><Invite /></FeatureFlagGate>} />
+                <Route path="/invite/:tripId" element={<FeatureFlagGate flag="invites"><ProtectedRoute allowSignedOut><Invite /></ProtectedRoute></FeatureFlagGate>} />
                 <Route path="/support" element={<Support />} />
                 <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+                <Route path="/privacy-choices" element={<PrivacyChoices />} />
                 <Route path="/terms-of-service" element={<TermsOfService />} />
-                <Route path="/" element={<Home />} />
+                <Route path="/" element={<ProtectedRoute allowSignedOut><Home /></ProtectedRoute>} />
                 <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
                 <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
                 <Route path="/create-trip" element={<FeatureFlagGate flag="createTrip"><ProtectedRoute><CreateTrip /></ProtectedRoute></FeatureFlagGate>} />
@@ -366,7 +372,7 @@ function App() {
         </DataCacheProvider>
         </FeatureFlagProvider>
       </AppErrorBoundary>
-    </ThemeProvider>
+    </ThemeProvider></PrivacyProvider>
   );
 }
 

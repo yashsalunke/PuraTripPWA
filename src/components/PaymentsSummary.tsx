@@ -5,6 +5,7 @@ import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { Timestamp } from 'firebase/firestore';
 import { calculateBalances } from '../utils/tripUtils';
+import { getMemberProfiles } from '../utils/memberProfiles';
 
 interface Expense {
   id: string;
@@ -69,13 +70,7 @@ const PaymentsSummary: React.FC<PaymentsSummaryProps> = ({ userEmail }) => {
         setTripsState(trips);
 
         // Fetch users data
-        const usersQuery = query(collection(db, 'users'));
-        const usersSnapshot = await getDocs(usersQuery);
-        const usersData: Record<string, User> = {};
-        usersSnapshot.forEach(doc => {
-          const userData = doc.data() as User;
-          usersData[userData.email] = userData;
-        });
+        const usersData = await getMemberProfiles();
         setUsers(usersData);
 
         // Aggregate balances across all trips

@@ -2,9 +2,10 @@
 // unsubscribed whenever the authenticated user or trip scope changes.
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
-import { auth, db } from '../firebase/config';
-import { collection, doc, getDoc, onSnapshot, query, where, orderBy, limit, getDocs } from 'firebase/firestore';
+import { db } from '../firebase/config';
+import { collection, onSnapshot, query, where, orderBy, limit } from 'firebase/firestore';
+import { usePrivacy } from './PrivacyContext';
+import { getMemberProfiles } from '../utils/memberProfiles';
 import type { AppUserProfile } from '../types/domain';
 import type { TripExpense, TripMedia, TripPayment, TripWorkspace } from '../features/trip/tripWorkspaceTypes';
 import { getAdminPreviewEmail } from '../utils/adminPreview';
@@ -26,6 +27,7 @@ type DataCacheContextType = {
 const DataCacheContext = createContext<DataCacheContextType | undefined>(undefined);
 
 export const DataCacheProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, profile, allowed } = usePrivacy();
   const [ready, setReady] = useState(false);
   const [trips, setTrips] = useState<Record<string, TripData>>({});
   const [users, setUsers] = useState<Record<string, AppUserProfile>>({});
@@ -34,7 +36,8 @@ export const DataCacheProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const unsubRefs = useRef<Record<string, () => void>>({});
 
   useEffect(() => {
-    const authUnsub = onAuthStateChanged(auth, async (user) => {
+    let active = true;
+    const start = async () => {
       // cleanup previous listeners
       Object.values(unsubRefs.current).forEach((u) => u());
       unsubRefs.current = {};
@@ -42,22 +45,14 @@ export const DataCacheProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setUsers({});
       setReady(false);
 
-      if (!user) {
+      if (!user || !allowed) {
         setReady(true);
         return;
       }
 
       // Phone-auth users have no Firebase email. Resolve the linked profile email
       // before querying email-based trip membership and member profiles.
-      let effectiveEmail = user.email || '';
-      if (!effectiveEmail) {
-        try {
-          const profile = await getDoc(doc(db, 'users', user.uid));
-          effectiveEmail = String(profile.data()?.email || '').trim();
-        } catch (error) {
-          console.error('Could not resolve phone-auth profile email', error);
-        }
-      }
+      const effectiveEmail = user.email || profile?.email || '';
 
       // Subscribe to trips where the current user is a member
       const previewEmail = getAdminPreviewEmail();
@@ -65,16 +60,11 @@ export const DataCacheProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       const tripsUnsub = onSnapshot(tripsQuery, (snapshot) => {
         const memberEmails = Array.from(new Set(snapshot.docs.flatMap((d) => (d.data().users || []) as string[]))).filter(Boolean);
-        // Phone-auth sessions have no email claim. Do not issue the broad
-        // member-profile `where in` query for them; it can race Firebase Auth
-        // token propagation and produce a misleading permission error.
-        if (memberEmails.length && user.email) {
-          const lookupEmails = Array.from(new Set(memberEmails.flatMap((email) => [email, email.toLowerCase()]))).slice(0, 30);
-          getDocs(query(collection(db, 'users'), where('email', 'in', lookupEmails)))
+        // The trusted projection supports Google and linked-phone sessions.
+        if (memberEmails.length) {
+          getMemberProfiles(undefined, memberEmails)
             .then((profiles) => {
-              const usersMap: Record<string, AppUserProfile> = {};
-              profiles.forEach((d) => { const data = d.data(); if (data.email) usersMap[String(data.email).toLowerCase()] = data as AppUserProfile; });
-              setUsers(usersMap);
+              if (active) setUsers(profiles);
             })
             .catch((error) => console.error('Failed to load trip member profiles', error));
         }
@@ -151,14 +141,15 @@ export const DataCacheProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       unsubRefs.current['trips'] = tripsUnsub;
 
-    });
+    };
+    void start();
 
     return () => {
-      authUnsub();
+      active = false;
       Object.values(unsubRefs.current).forEach((u) => u());
       unsubRefs.current = {};
     };
-  }, []);
+  }, [user?.uid, allowed, profile?.email]);
 
   const getTripData = (tripId: string) => {
     return trips[tripId] || null;

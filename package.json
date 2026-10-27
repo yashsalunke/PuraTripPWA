@@ -10,6 +10,7 @@
     "lint": "eslint .",
     "test": "node --test tests/*.test.cjs",
     "test:e2e": "playwright test",
+    "test:privacy-rules": "firebase emulators:exec --config firebase.privacy-test.json --project demo-puratrip-privacy --only auth,firestore,storage \"node --test tests/privacy.rules.test.mjs\"",
     "smoke:deployment": "node scripts/deployment-smoke-test.mjs",
     "preview": "vite preview",
     "version:bump": "node scripts/bump-version.mjs",
@@ -43,6 +44,7 @@
   "devDependencies": {
     "@babel/core": "^7.29.6",
     "@eslint/js": "^9.39.1",
+    "@firebase/rules-unit-testing": "^5.0.0",
     "@playwright/test": "^1.63.0",
     "@types/node": "^24.10.1",
     "@types/react": "^19.2.5",

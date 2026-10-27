@@ -1,29 +1,39 @@
 # Firebase and data access
 
-## Current implementation update — October 5, 2026
+## Identity and eligibility
 
-The current utility migrations do not replace Firebase authorization, Firestore rules, or read/write boundaries. Admin preview remains read-only.
+Firebase Auth supports popup-only Google sign-in and linked-phone OTP for returning accounts. Auth and Firestore are independent: allow owner-only partial login/profile hydration before eligibility. Do not require a complete profile for the initial owner read or write.
 
-## Services
+Adult confirmation, current-notice consent and no erasure lock are required for trip processing. A declared birth date is checked server-side in India calendar time and is not stored or logged. Phone sessions without an email claim resolve the immutable linked profile email.
 
-- Firebase Auth: Google/email identity and session persistence.
-- Firestore: users, trips, trip subcollections, notifications, operational records, and summaries.
-- Storage: trip media and files.
-- Cloud Functions: trusted writes, notifications, scheduled work, download authorization, maintenance, and summaries.
-- Hosting: dev/prod SPA delivery, headers, rewrites, and `/download`.
+## Profile access contracts
 
-## Data rules
+| Need | Supported path | Scope |
+| --- | --- | --- |
+| Own profile and consent history | Owner document/subcollection read | Available before eligibility; restricted owner writes |
+| Member names, emails, photos | `getMemberProfiles` | Shared-trip relationships only |
+| Settlement display details | `getTripSettlementProfiles` | Requested trip access; bank account last four only |
+| Phone lookup | `findParticipantByPhone` | Verified linked number plus explicit discoverability |
+| Pre-auth OTP eligibility | `checkPhoneLoginEligibility` | Rate limited; only `{ exists }` |
+| Admin account list | `getAdminUserProfiles` | Trusted admin allow-list, explicit projection, logged access |
+| Invite preview | `getTripInvitePreview` | Limited preview without member/contact/file details |
 
-Firestore paths and fields are maintained in the implementation and this developer documentation. Read the rules and relevant source before changing a collection. Expense/payment changes maintain trip totals and `balanceSummary` through backend triggers; legacy records may require recomputation tools.
+Client collection queries and cross-user profile reads are denied, including for Admin clients. Broad trip Admin reads separately require the `admin` Auth claim. Do not widen profile rules to restore an obsolete query.
 
-Use trip-scoped reads. Avoid global `users` listeners and unbounded subcollection reads. For large datasets, add pagination or server-maintained summaries before shipping.
+## Trip and privacy records
 
-Dummy participants live at `trips/{tripId}/dummyUsers/{dummyId}` and are never global accounts. Finance records reference stable dummy IDs until the creator calls `mergeDummyTripUser`; the trusted Function rewrites expense and payment references, records the merge marker, and marks the dummy document as merged.
+Membership is email-based in `trips.users`; profiles are UID-keyed. Trip roots, nested data and file paths enforce their membership/creator/admin rules. Dummy participants live under `trips/{tripId}/dummyUsers`, cannot authenticate, and merge through `mergeDummyTripUser`.
 
-## Cache and offline behavior
+Privacy requests are owner-readable but written through trusted callables. Consent history is server-written. `erasureJobs`, `privacyArchives`, administrative access logs and retained files have no client access. UI feature flags and document/folder access selectors are not a substitute for rule enforcement.
 
-`DataCacheContext` and page-level listeners provide shared data and realtime updates. Preserve Firebase Auth persistence when clearing PWA caches. A refresh must not delete IndexedDB broadly because Auth may use it.
+Exports are server-generated JSON under `users/{uid}/privacy-exports/`, owner-readable for 24 hours even without current trip eligibility. Daily cleanup removes expired export files. Original binaries and provider/backups/former-trip/free-text coverage require separate handling.
 
-## Error handling
+Restricted retained copies use a 366-day policy with daily cleanup and documented legal holds. Jobs/tombstones prevent stale-token profile recreation; failed erasure work must remain actionable.
 
-Translate expected Firebase errors into user-safe messages. Keep the technical error in controlled operational logging, with sensitive values removed. Do not silently treat permission errors as empty data.
+## Queries, cache and errors
+
+Prefer trip-scoped, bounded reads and existing summaries/listeners. Finance triggers maintain totals and `balanceSummary`; legacy data may need recomputation.
+
+Reset account-specific state on logout, switch, consent withdrawal or deletion. Upload queues belong to a UID and restore only for that eligible owner. Do not clear Firebase Auth/Firestore databases when clearing application-owned data.
+
+Translate permission failures into useful messages without silently treating denied data as empty. Avoid sensitive logging. Exact rules and handlers remain authoritative; verify live deployment separately.
