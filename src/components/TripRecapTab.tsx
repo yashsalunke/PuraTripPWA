@@ -253,21 +253,6 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
       </CardContent>
     </Card>
 
-    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1.25, mb: 2.25 }}>
-      {[
-        { title: upcomingItinerary.length ? 'Review your itinerary' : 'Add the first activity', text: upcomingItinerary.length ? `${upcomingItinerary.length} upcoming item${upcomingItinerary.length === 1 ? '' : 's'} need a quick review.` : 'Add places, times, owners, and reminders for the group.', section: 'itinerary' as const, label: 'Open itinerary', icon: <ItineraryIcon color="primary" /> },
-        { title: checklist.length && completedTasks < checklist.length ? 'Finish the checklist' : 'Start the checklist', text: checklist.length ? `${completedTasks} of ${checklist.length} items completed.` : 'Track packing, bookings, shopping, and responsibilities.', section: 'checklist' as const, label: 'Open checklist', icon: <ChecklistIcon color="primary" /> },
-        { title: activeDocuments.length ? 'Review trip documents' : 'Add trip documents', text: activeDocuments.length ? `${activeDocuments.length} document${activeDocuments.length === 1 ? '' : 's'} available to the group.` : 'Keep tickets, bookings, and confirmations together.', section: 'docs' as const, label: 'Open documents', icon: <DocumentIcon color="primary" /> },
-        { title: openDecisions ? 'Vote on group decisions' : 'Create a group decision', text: openDecisions ? `${openDecisions} vote${openDecisions === 1 ? '' : 's'} still need attention.` : 'Compare options and decide together.', section: 'decisions' as const, label: 'Open decisions', icon: <DecisionIcon color="primary" /> },
-      ].filter((action) => isEnabled(sectionFlag[action.section])).map((action) => (
-        <Card key={action.section} variant="outlined" sx={{ bgcolor: 'action.hover' }}>
-          <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: { xs: 1.5, sm: 2 } } }}>
-            <Stack direction="row" spacing={1} alignItems="flex-start"><Box sx={{ mt: 0.25 }}>{action.icon}</Box><Box sx={{ minWidth: 0, flex: 1 }}><Typography sx={{ fontWeight: 800 }}>{action.title}</Typography><Typography variant="body2" color="text.secondary">{action.text}</Typography><Button size="small" onClick={() => openSection(action.section)} sx={{ mt: 0.75, px: 0 }}>{action.label}</Button></Box></Stack>
-          </CardContent>
-        </Card>
-      ))}
-    </Box>
-
     <Card sx={{ mb: 2.25, background: 'linear-gradient(135deg, rgba(25,118,210,0.10), rgba(156,39,176,0.08))', border: '1px solid', borderColor: 'primary.100' }}>
       <CardContent sx={{ p: { xs: 2, md: 2.5 } }}>
         <Stack direction="row" spacing={1.25} alignItems="center" justifyContent="space-between">
@@ -287,6 +272,23 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
       <DialogTitle sx={{ pr: 6 }}>Trip assistant<IconButton aria-label="Close assistant" onClick={() => setAssistantQuestion(null)} sx={{ position: 'absolute', right: 8, top: 8 }}><CloseIcon /></IconButton></DialogTitle>
       <DialogContent><Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 }, mb: 2, borderRadius: 2, bgcolor: 'action.hover' }}>{assistantAnswer}</Paper><Button variant="outlined" onClick={() => { setAssistantQuestion(null); if (assistantQuestion === 'owe' || assistantQuestion === 'personal-balance' || assistantQuestion === 'paid-where') onNavigate?.('finances'); else if (assistantQuestion === 'next') onNavigate?.('itinerary'); else if (assistantQuestion === 'checklist') onNavigate?.('checklist'); }}>Open related section</Button></DialogContent>
     </Dialog>
+
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1.25, mb: 2.25 }}>
+      {[
+        { title: upcomingItinerary.length ? 'Review your itinerary' : 'Add the first activity', text: upcomingItinerary.length ? `${upcomingItinerary.length} upcoming item${upcomingItinerary.length === 1 ? '' : 's'} need a quick review.` : 'Add places, times, owners, and reminders for the group.', section: 'itinerary' as const, label: 'Open itinerary', icon: <ItineraryIcon color="primary" /> },
+        { title: checklist.length && completedTasks < checklist.length ? 'Finish the checklist' : 'Start the checklist', text: checklist.length ? `${completedTasks} of ${checklist.length} items completed.` : 'Track packing, bookings, shopping, and responsibilities.', section: 'checklist' as const, label: 'Open checklist', icon: <ChecklistIcon color="primary" /> },
+        { title: activeDocuments.length ? 'Review trip documents' : 'Add trip documents', text: activeDocuments.length ? `${activeDocuments.length} document${activeDocuments.length === 1 ? '' : 's'} available to the group.` : 'Keep tickets, bookings, and confirmations together.', section: 'docs' as const, label: 'Open documents', icon: <DocumentIcon color="primary" /> },
+        { title: openDecisions ? 'Vote on group decisions' : 'Create a group decision', text: openDecisions ? `${openDecisions} vote${openDecisions === 1 ? '' : 's'} still need attention.` : 'Compare options and decide together.', section: 'decisions' as const, label: 'Open decisions', icon: <DecisionIcon color="primary" /> },
+      ].filter((action) => isEnabled(sectionFlag[action.section])).map((action) => (
+        <Card key={action.section} variant="outlined" sx={{ bgcolor: 'action.hover' }}>
+          <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: { xs: 1.5, sm: 2 } } }}>
+            <Stack direction="row" spacing={1} alignItems="flex-start"><Box sx={{ mt: 0.25 }}>{action.icon}</Box><Box sx={{ minWidth: 0, flex: 1 }}><Typography sx={{ fontWeight: 800 }}>{action.title}</Typography><Typography variant="body2" color="text.secondary">{action.text}</Typography><Button size="small" onClick={() => openSection(action.section)} sx={{ mt: 0.75, px: 0 }}>{action.label}</Button></Box></Stack>
+          </CardContent>
+        </Card>
+      ))}
+    </Box>
+
+    
 
     <Stack spacing={2.25}>
       <Typography variant="h6">Next up</Typography>

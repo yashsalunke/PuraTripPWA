@@ -45,11 +45,10 @@ import {
   Payment as PaymentIcon,
   Send as SendIcon,
   Visibility as VisibilityIcon,
-  EventAvailable as EventAvailableIcon,
   BarChart as AnalyticsIcon,
 } from '@mui/icons-material';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { addDoc, collection, deleteDoc, doc, getDocs, limit, orderBy, query, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, getDocs, Timestamp, writeBatch } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
@@ -57,7 +56,6 @@ import { auth, db, firebaseApp } from '../firebase/config';
 import { UploadManager } from '../services/UploadManager';
 import { isAdminEmail } from '../utils/admin';
 import { getAdminAnalytics } from '../utils/analytics';
-import { CURRENT_RELEASE } from '../config/releaseNotes';
 import { calculateBalances, calculateSettlementSuggestions } from '../utils/tripUtils';
 import { FEATURE_FLAG_LABELS, useFeatureFlags, type FeatureFlagKey } from '../contexts/FeatureFlagContext';
 
@@ -105,30 +103,6 @@ type MediaThumbnailQueueItem = {
   status: 'pending' | 'retrying' | 'rebuilt' | 'failed';
 };
 
-const TRIP_ACTIVITY_DATE_FIELDS = [
-  { collectionName: 'expenses', field: 'timestamp' },
-  { collectionName: 'payments', field: 'timestamp' },
-  { collectionName: 'photos', field: 'uploadedAt' },
-  { collectionName: 'documents', field: 'uploadedAt' },
-  { collectionName: 'messages', field: 'timestamp' },
-  { collectionName: 'locations', field: 'updatedAt' },
-] as const;
-const TRIP_CREATED_DATE_FIELDS = ['createdAtMillis', 'createdAt'] as const;
-const LEGACY_TRIP_DATE_FIELDS = ['createdDate', 'createddate', 'created', 'timestamp'] as const;
-
-const escapeEmailHtml = (value: string): string => value
-  .replace(/&/g, '&amp;')
-  .replace(/</g, '&lt;')
-  .replace(/>/g, '&gt;')
-  .replace(/"/g, '&quot;')
-  .replace(/'/g, '&#039;');
-
-const releaseNotesEmailBody = [
-  `<p style="margin:0 0 20px;font-size:15px;line-height:24px;color:#475569;">${escapeEmailHtml(CURRENT_RELEASE.subtitle)}</p>`,
-  `<h2 style="margin:20px 0 8px;font-size:19px;line-height:25px;color:#0f172a;">Highlights</h2>`,
-  `<ul style="list-style-type:disc;margin:0 0 16px;padding-left:22px;">${CURRENT_RELEASE.highlights.map((item) => `<li style="list-style-type:disc;margin:0 0 8px;">${escapeEmailHtml(item)}</li>`).join('')}</ul>`,
-  ...CURRENT_RELEASE.sections.map((section) => `<h2 style="margin:22px 0 8px;font-size:19px;line-height:25px;color:#0f172a;">${escapeEmailHtml(section.title)}</h2><ul style="list-style-type:disc;margin:0 0 16px;padding-left:22px;">${section.items.map((item) => `<li style="list-style-type:disc;margin:0 0 8px;">${escapeEmailHtml(item)}</li>`).join('')}</ul>`),
-].join('');
 
 const getDateTime = (value: DateLike): number => {
   if (!value) return 0;
@@ -147,18 +121,6 @@ const getDateTime = (value: DateLike): number => {
 const formatAdminDate = (value: unknown) => {
   const time = getDateTime(value as DateLike);
   return time ? new Date(time).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
-};
-
-const hasStoredCreatedDate = (trip: FirestoreRecord) => (
-  TRIP_CREATED_DATE_FIELDS.some((field) => getDateTime(trip[field] as DateLike))
-);
-
-const getLegacyTripDateTime = (trip: FirestoreRecord): number => {
-  const legacyTimes = LEGACY_TRIP_DATE_FIELDS
-    .map((field) => getDateTime(trip[field] as DateLike))
-    .filter((dateTime) => dateTime > 0);
-
-  return legacyTimes.length ? Math.min(...legacyTimes) : 0;
 };
 
 interface AdminTripData {
@@ -212,33 +174,6 @@ const JsonBlock: React.FC<{ data: unknown }> = ({ data }) => (
   </Box>
 );
 
-const getEarliestTripActivityTime = async (tripId: string): Promise<number> => {
-  const activityTimes = await Promise.all(TRIP_ACTIVITY_DATE_FIELDS.map(async ({ collectionName, field }) => {
-    try {
-      const activitySnapshot = await getDocs(query(
-        collection(db, 'trips', tripId, collectionName),
-        orderBy(field, 'asc'),
-        limit(1)
-      ));
-      const activityTime = getDateTime(activitySnapshot.docs[0]?.data()?.[field] as DateLike);
-      return activityTime;
-    } catch (error) {
-      console.error(`[Trip created date backfill] Could not read ${collectionName}.${field}`, { tripId, error });
-      return 0;
-    }
-  }));
-
-  const datedActivities = activityTimes.filter((activityTime) => activityTime > 0);
-  return datedActivities.length ? Math.min(...datedActivities) : 0;
-};
-
-const getBackfilledTripCreatedTime = async (tripId: string, trip: FirestoreRecord): Promise<number> => {
-  const legacyTripDateTime = getLegacyTripDateTime(trip);
-  const earliestActivityAt = await getEarliestTripActivityTime(tripId);
-  const candidates = [legacyTripDateTime, earliestActivityAt].filter((dateTime) => dateTime > 0);
-  return candidates.length ? Math.min(...candidates) : 0;
-};
-
 const Admin: React.FC = () => {
   const navigate = useNavigate();
   const [user, setUser] = useState<User | null>(null);
@@ -247,13 +182,6 @@ const Admin: React.FC = () => {
   const [trips, setTrips] = useState<AdminTripData[]>([]);
   const [users, setUsers] = useState<FirestoreRecord[]>([]);
   const [error, setError] = useState('');
-  const [broadcastOpen, setBroadcastOpen] = useState(false);
-  const [broadcastTestMode, setBroadcastTestMode] = useState(false);
-  const [broadcastSending, setBroadcastSending] = useState(false);
-  const [broadcastMessage, setBroadcastMessage] = useState('');
-  const [broadcastError, setBroadcastError] = useState('');
-  const [releaseNotificationSending, setReleaseNotificationSending] = useState(false);
-  const [releaseNotificationMessage, setReleaseNotificationMessage] = useState('');
   const [announcementOpen, setAnnouncementOpen] = useState(false);
   const [announcementTitle, setAnnouncementTitle] = useState('');
   const [announcementBody, setAnnouncementBody] = useState('');
@@ -263,9 +191,6 @@ const Admin: React.FC = () => {
   const [mediaThumbnailQueue, setMediaThumbnailQueue] = useState<MediaThumbnailQueueItem[]>([]);
   const [mediaThumbnailRebuildMessage, setMediaThumbnailRebuildMessage] = useState('');
   const [mediaThumbnailRebuildError, setMediaThumbnailRebuildError] = useState('');
-  const [tripDateBackfillRunning, setTripDateBackfillRunning] = useState(false);
-  const [tripDateBackfillMessage, setTripDateBackfillMessage] = useState('');
-  const [tripDateBackfillError, setTripDateBackfillError] = useState('');
   const [balanceRebuildRunning, setBalanceRebuildRunning] = useState(false);
   const [balanceRebuildMessage, setBalanceRebuildMessage] = useState('');
   const [balanceRebuildError, setBalanceRebuildError] = useState('');
@@ -390,40 +315,6 @@ const Admin: React.FC = () => {
       { expenses: 0, payments: 0, photos: 0, messages: 0 }
     );
   }, [trips]);
-
-  const handleSendBroadcast = async () => {
-    setBroadcastError('');
-    setBroadcastMessage('');
-
-    try {
-      setBroadcastSending(true);
-      const functions = getFunctions(firebaseApp);
-      const sendBroadcast = httpsCallable(functions, 'sendAdminBroadcastEmail', { timeout: 540000 });
-      const result = await sendBroadcast({
-        subject: CURRENT_RELEASE.title,
-        htmlBody: releaseNotesEmailBody,
-        testMode: broadcastTestMode,
-      });
-      const data = result.data as { sent?: number; failed?: number; total?: number; mode?: string };
-      const modeLabel = data.mode === 'test' ? 'Test email' : 'Email broadcast';
-      setBroadcastMessage(`${modeLabel} complete. Sent ${data.sent || 0} of ${data.total || 0}. Failed: ${data.failed || 0}.`);
-    } catch (err) {
-      setBroadcastError((err as Error).message || 'Could not send broadcast email.');
-    } finally {
-      setBroadcastSending(false);
-    }
-  };
-
-  const handleSendReleaseNotification = async () => {
-    setReleaseNotificationSending(true); setReleaseNotificationMessage('');
-    try {
-      const sendReleaseNotification = httpsCallable(getFunctions(firebaseApp), 'sendReleasePushNotification');
-      const result = await sendReleaseNotification({ version: CURRENT_RELEASE.id, title: 'PuraTrip has a new update', body: `${CURRENT_RELEASE.subtitle}. Open PuraTrip to see what changed.` });
-      const data = result.data as { sent?: number; alreadySent?: boolean };
-      setReleaseNotificationMessage(data.alreadySent ? 'This release notification was already sent.' : `Release notification sent to ${data.sent || 0} user(s).`);
-    } catch (err) { setReleaseNotificationMessage((err as Error).message || 'Could not send release notification.'); }
-    finally { setReleaseNotificationSending(false); }
-  };
 
   const handleCreateAnnouncement = async (adminTest = false) => {
     const title = announcementTitle.trim();
@@ -559,85 +450,6 @@ const Admin: React.FC = () => {
     }
   };
 
-  const handleBackfillTripCreatedDates = async () => {
-    const confirmBackfill = window.confirm('Backfill created dates for all trips missing createdAt and createdAtMillis?');
-    if (!confirmBackfill) return;
-
-    setTripDateBackfillRunning(true);
-    setTripDateBackfillMessage('Scanning all trips for missing created dates...');
-    setTripDateBackfillError('');
-
-    let checked = 0;
-    let updated = 0;
-    let skippedAlreadyDated = 0;
-    let skippedNoDate = 0;
-    let failed = 0;
-    const updatedTripDates = new Map<string, number>();
-
-    try {
-      const tripsSnapshot = await getDocs(collection(db, 'trips'));
-      const totalTrips = tripsSnapshot.docs.length;
-
-      for (const tripDoc of tripsSnapshot.docs) {
-        checked++;
-        const trip: FirestoreRecord = { id: tripDoc.id, ...tripDoc.data() };
-        const tripName = String(trip.name || tripDoc.id);
-        setTripDateBackfillMessage(`Checking trip ${checked}/${totalTrips}: ${tripName}`);
-
-        if (hasStoredCreatedDate(trip)) {
-          skippedAlreadyDated++;
-          continue;
-        }
-
-        try {
-          const createdAt = await getBackfilledTripCreatedTime(tripDoc.id, trip);
-
-          if (!createdAt) {
-            skippedNoDate++;
-            continue;
-          }
-
-          await updateDoc(doc(db, 'trips', tripDoc.id), {
-            createdAtMillis: createdAt,
-            createdAt: Timestamp.fromMillis(createdAt),
-            createdAtBackfilled: true,
-            createdAtBackfillSource: 'legacy-or-earliest-trip-activity',
-          });
-
-          updated++;
-          updatedTripDates.set(tripDoc.id, createdAt);
-        } catch (error) {
-          failed++;
-          console.error('[Trip created date backfill] Failed:', tripName, { tripId: tripDoc.id, error });
-        }
-      }
-
-      if (updatedTripDates.size > 0) {
-        setTrips((currentTrips) => currentTrips.map((tripData) => {
-          const createdAt = updatedTripDates.get(tripData.id);
-          if (!createdAt) return tripData;
-
-          return {
-            ...tripData,
-            trip: {
-              ...tripData.trip,
-              createdAtMillis: createdAt,
-              createdAt: Timestamp.fromMillis(createdAt),
-              createdAtBackfilled: true,
-              createdAtBackfillSource: 'legacy-or-earliest-trip-activity',
-            },
-          };
-        }));
-      }
-
-      setTripDateBackfillMessage(`Trip date backfill complete. Checked ${checked}. Updated ${updated}. Already dated ${skippedAlreadyDated}. No usable date ${skippedNoDate}. Failed ${failed}.`);
-    } catch (err) {
-      setTripDateBackfillError((err as Error).message || 'Could not backfill trip created dates.');
-    } finally {
-      setTripDateBackfillRunning(false);
-    }
-  };
-
   const handleRebuildTripBalances = async () => {
     if (!window.confirm('Recalculate balances and totals for every trip? This may take time for a large dataset.')) return;
     setBalanceRebuildRunning(true);
@@ -705,13 +517,6 @@ const Admin: React.FC = () => {
             <Button variant="contained" color="secondary" startIcon={<SendIcon />} onClick={() => setAnnouncementOpen(true)}>
               New announcement
             </Button>
-            <Button variant="contained" startIcon={<SendIcon />} onClick={() => setBroadcastOpen(true)}>
-              Broadcast latest release notes
-            </Button>
-            <Button variant="outlined" startIcon={<SendIcon />} onClick={() => void handleSendReleaseNotification()} disabled={releaseNotificationSending}>
-              {releaseNotificationSending ? 'Sending update notification...' : 'Notify users of update'}
-            </Button>
-            {releaseNotificationMessage && <Alert severity={releaseNotificationMessage.includes('Could not') ? 'error' : 'info'} sx={{ mt: 1 }}>{releaseNotificationMessage}</Alert>}
             <Button
               variant="outlined"
               startIcon={<MediaIcon />}
@@ -719,14 +524,6 @@ const Admin: React.FC = () => {
               disabled={mediaThumbnailRebuildRunning}
             >
               {mediaThumbnailRebuildRunning ? 'Rebuilding...' : 'Rebuild Media Thumbnails'}
-            </Button>
-            <Button
-              variant="outlined"
-              startIcon={<EventAvailableIcon />}
-              onClick={handleBackfillTripCreatedDates}
-              disabled={tripDateBackfillRunning}
-            >
-              {tripDateBackfillRunning ? 'Backfilling...' : 'Backfill Trip Dates'}
             </Button>
             <Button variant="outlined" color="warning" onClick={() => void handleRebuildTripBalances()} disabled={balanceRebuildRunning}>
               {balanceRebuildRunning ? 'Rebuilding Balances...' : 'Rebuild Trip Balances'}
@@ -761,8 +558,6 @@ const Admin: React.FC = () => {
             </CardContent>
           </Card>
         )}
-        {tripDateBackfillError && <Alert severity="error" sx={{ mb: 3 }}>{tripDateBackfillError}</Alert>}
-        {tripDateBackfillMessage && <Alert severity="info" sx={{ mb: 3 }}>{tripDateBackfillMessage}</Alert>}
         {balanceRebuildError && <Alert severity="error" sx={{ mb: 3 }}>{balanceRebuildError}</Alert>}
         {balanceRebuildMessage && <Alert severity="info" sx={{ mb: 3 }}>{balanceRebuildMessage}</Alert>}
 
@@ -1007,49 +802,6 @@ const Admin: React.FC = () => {
             </Box>
         </Stack>
       </Container>
-
-      <Dialog open={broadcastOpen} onClose={() => !broadcastSending && setBroadcastOpen(false)} fullWidth maxWidth="md">
-        <DialogTitle>Broadcast latest release notes</DialogTitle>
-        <DialogContent dividers>
-          <Stack spacing={2}>
-            {broadcastError && <Alert severity="error">{broadcastError}</Alert>}
-            {broadcastMessage && <Alert severity="success">{broadcastMessage}</Alert>}
-            <TextField
-              label="Release notes"
-              fullWidth
-              value={`${CURRENT_RELEASE.title}\n\n${CURRENT_RELEASE.subtitle}\n\nHighlights\n${CURRENT_RELEASE.highlights.map((item) => `• ${item}`).join('\n')}\n\n${CURRENT_RELEASE.sections.map((section) => `${section.title}\n${section.items.map((item) => `• ${item}`).join('\n')}`).join('\n\n')}`}
-              multiline
-              minRows={10}
-              slotProps={{ input: { readOnly: true } }}
-              helperText="This is the current releaseNotes.ts content and will be sent to all users."
-            />
-            <Box>
-              <Button
-                variant={broadcastTestMode ? 'contained' : 'outlined'}
-                aria-pressed={broadcastTestMode}
-                onClick={() => {
-                  setBroadcastTestMode((current) => !current);
-                  setBroadcastError('');
-                  setBroadcastMessage('');
-                }}
-              >
-                {broadcastTestMode ? 'Test Mode On' : 'Test Send'}
-              </Button>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
-                Test mode sends only to the configured admins. Turn it off to send to all users.
-              </Typography>
-            </Box>
-          </Stack>
-        </DialogContent>
-        <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button onClick={() => setBroadcastOpen(false)} disabled={broadcastSending}>
-            Close
-          </Button>
-          <Button variant="contained" startIcon={<SendIcon />} onClick={handleSendBroadcast} disabled={broadcastSending}>
-            {broadcastSending ? 'Sending...' : broadcastTestMode ? 'Send Test' : 'Broadcast to all users'}
-          </Button>
-        </DialogActions>
-      </Dialog>
 
       <Dialog open={announcementOpen} onClose={() => !announcementSending && setAnnouncementOpen(false)} fullWidth maxWidth="sm">
         <DialogTitle>Publish announcement</DialogTitle>

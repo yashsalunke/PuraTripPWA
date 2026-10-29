@@ -42,6 +42,26 @@ service cloud.firestore {
             && request.resource.data.get('phoneNumber', '') == request.auth.token.get('phone_number', 'unverified')
             && request.resource.data.get('mobileNumber', '') == request.auth.token.get('phone_number', 'unverified')));
       match /consentHistory/{id} { allow read: if self(uid); allow write: if false; }
+      match /aiChats/{chatId} {
+        function validChat(data) {
+          return data.keys().hasOnly(['tripId', 'title', 'messages', 'createdAt', 'updatedAt'])
+            && data.keys().hasAll(['tripId', 'title', 'messages', 'createdAt', 'updatedAt'])
+            && data.tripId is string && data.tripId.matches('^[A-Za-z0-9_-]{1,128}$')
+            && data.title is string && data.title.size() > 0 && data.title.size() <= 100
+            && data.messages is list && data.messages.size() >= 2 && data.messages.size() <= 24
+            && data.createdAt is timestamp && data.updatedAt is timestamp;
+        }
+        allow read, delete: if self(uid) && adult();
+        allow create: if self(uid) && adult() && validChat(request.resource.data)
+          && tripWrite(request.resource.data.tripId)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if self(uid) && adult() && validChat(request.resource.data)
+          && request.resource.data.tripId == resource.data.tripId
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time
+          && tripWrite(resource.data.tripId);
+      }
     }
     match /admin/{adminId} {
       allow read: if signedIn();
@@ -61,8 +81,26 @@ service cloud.firestore {
       allow delete: if admin() || creator(tripId);
     }
     match /trips/{tripId}/dummyUsers/{dummyId} { allow read: if tripWrite(tripId); allow write: if member(tripId); }
-    match /trips/{tripId}/expenses/{docId} { allow read, write: if tripWrite(tripId); }
-    match /trips/{tripId}/payments/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/expenses/{docId} {
+      allow read: if tripWrite(tripId);
+      allow create: if tripWrite(tripId) && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.amount is number && request.resource.data.amount > 0;
+      allow update: if tripWrite(tripId) && (creator(tripId) || admin() || resource.data.createdByUid == request.auth.uid)
+        && request.resource.data.createdByUid == resource.data.createdByUid
+        && request.resource.data.updatedByUid == request.auth.uid
+        && request.resource.data.amount is number && request.resource.data.amount > 0;
+      allow delete: if creator(tripId) || admin();
+    }
+    match /trips/{tripId}/payments/{docId} {
+      allow read: if tripWrite(tripId);
+      allow create: if tripWrite(tripId) && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.amount is number && request.resource.data.amount > 0;
+      allow update: if tripWrite(tripId) && (creator(tripId) || admin() || resource.data.createdByUid == request.auth.uid)
+        && request.resource.data.createdByUid == resource.data.createdByUid
+        && request.resource.data.updatedByUid == request.auth.uid
+        && request.resource.data.amount is number && request.resource.data.amount > 0;
+      allow delete: if creator(tripId) || admin();
+    }
     match /trips/{tripId}/photos/{docId} { allow read, write: if tripWrite(tripId); }
     match /trips/{tripId}/documents/{docId} { allow read, write: if tripWrite(tripId); }
     match /trips/{tripId}/messages/{docId} { allow read, write: if tripWrite(tripId); }
@@ -72,7 +110,11 @@ service cloud.firestore {
     match /trips/{tripId}/itinerary/{docId} { allow read, write: if tripWrite(tripId); }
     match /trips/{tripId}/locations/{docId} { allow read: if tripWrite(tripId); allow write: if member(tripId) && docId == email(); }
     match /trips/{tripId}/mediaAuditLogs/{docId} { allow read, write: if tripWrite(tripId); }
-    match /trips/{tripId}/transactionActivity/{docId} { allow read, write: if tripWrite(tripId); }
+    match /trips/{tripId}/transactionActivity/{docId} {
+      allow read: if tripWrite(tripId);
+      allow create: if tripWrite(tripId) && request.resource.data.actorUid == request.auth.uid;
+      allow update, delete: if false;
+    }
     match /announcements/{announcementId} {
       allow read: if true;
       allow write: if admin();

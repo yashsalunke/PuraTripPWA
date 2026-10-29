@@ -15,7 +15,7 @@ PuraTrip is a collaborative trip management PWA. It gives every trip a shared wo
 - Existing and new accounts complete the current notice and declared-age check before trips; the birth date is checked without being stored. This is not identity verification.
 - Full profiles are owner-private. Cross-user display uses scoped trusted projections; phone discovery is a separate opt-in.
 - Optional analytics, trip push/email, marketing and advertising start off. Advertising also requires verified external consent readiness.
-- Public copy is dated October 27, 2026; the consent version remains `2026-10-26`. Editorial dates and consent-version changes serve different purposes.
+- Public copy is dated October 28, 2026; the consent version remains `2026-10-26`. The optional AI planner has its own start choice before any prompt is sent.
 
 Primary users:
 

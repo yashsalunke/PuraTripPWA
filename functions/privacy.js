@@ -359,7 +359,10 @@ async function eraseAccount(jobRef) {
     if (user.exists) await retain(user);
     for (const collection of await userRef.listCollections()) {
       const snapshot = await collection.get();
-      for (const doc of snapshot.docs) { await retain(doc); await doc.ref.delete(); }
+      for (const doc of snapshot.docs) {
+        if (collection.id !== 'aiChats') await retain(doc);
+        await doc.ref.delete();
+      }
     }
     const [files] = await admin.storage().bucket().getFiles({ prefix: `users/${uid}/` });
     for (const file of files) await eraseFile(file.name);

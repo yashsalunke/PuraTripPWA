@@ -69,6 +69,7 @@ interface Expense {
   splitValues?: Record<string, number>;
   timestamp: Timestamp;
   category?: string;
+  createdByUid?: string;
 }
 
 interface Payment {
@@ -78,6 +79,7 @@ interface Payment {
   amount: number;
   timestamp: Timestamp;
   method?: string;
+  createdByUid?: string;
 }
 
 interface Trip {
@@ -542,7 +544,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                           </Box>
                           <Stack direction="row" spacing={0.25} alignItems="flex-start">
                             <Typography variant="subtitle1" color="primary" sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>{currency(payment.amount)}</Typography>
-                            {onPaymentMenuOpen && !readOnly && <IconButton size="small" aria-label={`Actions for payment from ${displayUserName(payment.fromUser)}`} onClick={(e) => { e.stopPropagation(); onPaymentMenuOpen(e, payment); }}><MoreVertIcon /></IconButton>}
+                            {onPaymentMenuOpen && !readOnly && (payment.createdByUid === auth.currentUser?.uid || trip.createdBy === currentUserEmail) && <IconButton size="small" aria-label={`Actions for payment from ${displayUserName(payment.fromUser)}`} onClick={(e) => { e.stopPropagation(); onPaymentMenuOpen(e, payment); }}><MoreVertIcon /></IconButton>}
                           </Stack>
                         </CardContent>
                       </Card>
@@ -640,7 +642,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                           </Box>
                           <Stack direction="row" spacing={0.25} alignItems="flex-start">
                             <Typography variant="subtitle1" color="primary" sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>{currency(expense.amount)}</Typography>
-                            {!readOnly && <IconButton onClick={(e) => { e.stopPropagation(); onExpenseMenuOpen(e, expense); }} size="small" aria-label={`Actions for ${expense.description}`}><MoreVertIcon /></IconButton>}
+                            {!readOnly && (expense.createdByUid === auth.currentUser?.uid || trip.createdBy === currentUserEmail) && <IconButton onClick={(e) => { e.stopPropagation(); onExpenseMenuOpen(e, expense); }} size="small" aria-label={`Actions for ${expense.description}`}><MoreVertIcon /></IconButton>}
                           </Stack>
                         </CardContent>
                       </Card>

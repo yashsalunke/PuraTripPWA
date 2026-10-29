@@ -6,12 +6,13 @@ import { db } from '../firebase/config';
 export type FeatureFlagKey =
   | 'createTrip' | 'invites' | 'analytics' | 'notifications' | 'search'
   | 'finances' | 'media' | 'documents' | 'people' | 'itinerary' | 'locations'
-  | 'planner' | 'chat' | 'timeline' | 'checklist' | 'decisions' | 'emergency';
+  | 'planner' | 'chat' | 'timeline' | 'checklist' | 'decisions' | 'emergency' | 'aiPlanner';
 
 export const FEATURE_FLAG_LABELS: Record<FeatureFlagKey, string> = {
   createTrip: 'Create trips', invites: 'Trip invites', analytics: 'Trip analytics', notifications: 'Notifications', search: 'Trip search',
   finances: 'Finances', media: 'Media', documents: 'Documents', people: 'People', itinerary: 'Itinerary', locations: 'Live locations',
   planner: 'Planner', chat: 'Chat', timeline: 'Timeline', checklist: 'Checklist', decisions: 'Decisions', emergency: 'Emergency pack',
+  aiPlanner: 'AI itinerary planner',
 };
 
 export const DEFAULT_FEATURE_FLAGS: Record<FeatureFlagKey, boolean> = Object.keys(FEATURE_FLAG_LABELS)

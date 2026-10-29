@@ -1,6 +1,7 @@
 // Firebase is initialized once per browser module instance. Client config is
 // not authorization; Firestore and Storage rules enforce access on the server.
 import { initializeApp } from 'firebase/app';
+import { CustomProvider, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { getAuth } from 'firebase/auth';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
@@ -26,6 +27,24 @@ export const functionsBaseUrl = (import.meta.env.VITE_FIREBASE_FUNCTIONS_BASE_UR
 
 const app = initializeApp(firebaseConfig);
 export const firebaseApp = app;
+const isLocalDevelopment = import.meta.env.DEV
+  && typeof window !== 'undefined'
+  && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+const appCheckSiteKey = import.meta.env.VITE_FIREBASE_APPCHECK_ENTERPRISE_SITE_KEY;
+
+// The SDK exchanges a local debug token before invoking this provider. A
+// production build uses reCAPTCHA Enterprise and never enables debug mode.
+if (isLocalDevelopment) {
+  (globalThis as typeof globalThis & { FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+}
+export const appCheck = typeof window !== 'undefined' && (isLocalDevelopment || appCheckSiteKey)
+  ? initializeAppCheck(app, {
+      provider: isLocalDevelopment
+        ? new CustomProvider({ getToken: async () => { throw new Error('App Check debug mode is required on localhost.'); } })
+        : new ReCaptchaEnterpriseProvider(appCheckSiteKey),
+      isTokenAutoRefreshEnabled: true,
+    })
+  : null;
 export const auth = getAuth(app);
 export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),

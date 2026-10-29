@@ -44,6 +44,9 @@ export interface TripExpense {
   splitValues?: Record<string, number>;
   timestamp: Timestamp;
   category?: string;
+  createdByUid?: string;
+  updatedByUid?: string;
+  updatedAt?: Timestamp;
 }
 
 export interface TripPayment {
@@ -53,6 +56,9 @@ export interface TripPayment {
   amount: number;
   timestamp: Timestamp;
   method?: string;
+  createdByUid?: string;
+  updatedByUid?: string;
+  updatedAt?: Timestamp;
 }
 
 export interface TripMedia {

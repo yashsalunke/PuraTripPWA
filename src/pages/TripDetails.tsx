@@ -7,7 +7,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, setDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit, startAfter, type QueryDocumentSnapshot } from 'firebase/firestore';
 import { usePrivacy } from '../contexts/PrivacyContext';
-import { db, auth } from '../firebase/config';
+import { db, auth, appCheck } from '../firebase/config';
 import { functions } from '../firebase/config';
 import { httpsCallable } from 'firebase/functions';
 import { useDataCache } from '../contexts/DataCacheContext';
@@ -921,6 +921,7 @@ const TripDetails: React.FC = () => {
         transactionType: 'payment',
         transactionId: deletePaymentId,
         actor,
+          actorUid: auth.currentUser?.uid || '',
         after: null,
       }, trip.users);
       setDeletePaymentId(null);
@@ -1310,6 +1311,7 @@ const TripDetails: React.FC = () => {
           transactionType: 'expense',
           transactionId: editingExpense.id,
           actor: user.email || '',
+          actorUid: user.uid,
           after: {
             description: expenseDesc,
             amount,
@@ -1352,6 +1354,7 @@ const TripDetails: React.FC = () => {
           splitValues: persistedSplitValues,
           timestamp,
           category: expenseCategory,
+          createdByUid: user.uid,
         });
         setExpenses((current) => [{
           id: expenseRef.id,
@@ -1442,6 +1445,7 @@ const TripDetails: React.FC = () => {
         transactionType: 'expense',
         transactionId: deleteExpenseId,
         actor,
+          actorUid: auth.currentUser?.uid || '',
         after: null,
       }, trip.users);
       setDeleteExpenseId(null);
@@ -1491,6 +1495,7 @@ const TripDetails: React.FC = () => {
           transactionType: 'payment',
           transactionId: editingPayment.id,
           actor: user.email || '',
+          actorUid: user.uid,
           after: {
             fromUser: paymentFromUser,
             toUser: paymentToUser,
@@ -1513,6 +1518,7 @@ const TripDetails: React.FC = () => {
           toUser: paymentToUser,
           amount,
           method: paymentMethod || undefined,
+          createdByUid: user.uid,
           timestamp: Timestamp.now(),
         });
         // Notify other users about new payment
@@ -1584,6 +1590,10 @@ const TripDetails: React.FC = () => {
         onEditPayment={(payment) => { const value = payments.find((item) => item.id === payment.id); if (value) handleEditPayment(value); }}
         onDeleteExpense={setDeleteExpenseId}
         onDeletePayment={setDeletePaymentId}
+        canEditExpense={Boolean(expenseMenuExpense && auth.currentUser && (expenseMenuExpense.createdByUid === auth.currentUser.uid || trip.createdBy === auth.currentUser.email))}
+        canDeleteExpense={Boolean(expenseMenuExpense && trip.createdBy === auth.currentUser?.email)}
+        canEditPayment={Boolean(paymentMenuPayment && auth.currentUser && (paymentMenuPayment.createdByUid === auth.currentUser.uid || trip.createdBy === auth.currentUser.email))}
+        canDeletePayment={Boolean(paymentMenuPayment && trip.createdBy === auth.currentUser?.email)}
       />
 
       <Box sx={{ px: { xs: 1.25, sm: 2, md: 4 }, py: { xs: 1.25, md: 3 }, maxWidth: 1440, mx: 'auto' }}>
@@ -1693,7 +1703,7 @@ const TripDetails: React.FC = () => {
         )}
 
         {tabValue === 5 && isEnabled('itinerary') && (
-          <ItineraryTab tripId={tripId!} tripName={trip.name} users={tripUsers} />
+          <ItineraryTab tripId={tripId!} tripName={trip.name} users={tripUsers} aiEnabled={isEnabled('aiPlanner') && !isArchived && !previewMode && Boolean(appCheck)} />
         )}
 
         {tabValue === 6 && isEnabled('locations') && (

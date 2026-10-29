@@ -5,6 +5,7 @@ import {
 } from '@mui/material';
 import {
   Add as AddIcon,
+  AutoAwesome as AiIcon,
   ArrowDownward as DownIcon,
   ArrowUpward as UpIcon,
   CalendarMonth as CalendarIcon,
@@ -23,6 +24,7 @@ import { auth, db } from '../firebase/config';
 import MobilePrimaryAction from './MobilePrimaryAction';
 import ResponsiveFormDialog from './ResponsiveFormDialog';
 import { runWriteOnce } from '../utils/writeGate';
+import ItineraryAiChat from './ItineraryAiChat';
 
 type ItineraryStatus = 'planned' | 'confirmed' | 'done' | 'cancelled';
 type ReminderMinutes = 0 | 15 | 60 | 1440;
@@ -47,6 +49,7 @@ interface ItineraryTabProps {
   tripId: string;
   tripName: string;
   users: Record<string, { name?: string }>;
+  aiEnabled: boolean;
 }
 
 interface ActivityForm {
@@ -99,7 +102,7 @@ const statusColor: Record<ItineraryStatus, 'default' | 'primary' | 'success' | '
   cancelled: 'warning',
 };
 
-const ItineraryTab: React.FC<ItineraryTabProps> = ({ tripId, tripName, users }) => {
+const ItineraryTab: React.FC<ItineraryTabProps> = ({ tripId, tripName, users, aiEnabled }) => {
   const [items, setItems] = useState<ItineraryItem[]>([]);
   const [form, setForm] = useState<ActivityForm>(emptyForm);
   const [editing, setEditing] = useState<ItineraryItem | null>(null);
@@ -107,6 +110,7 @@ const ItineraryTab: React.FC<ItineraryTabProps> = ({ tripId, tripName, users }) 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [aiOpen, setAiOpen] = useState(false);
 
   const sortedUsers = useMemo(
     () => Object.keys(users).sort((a, b) => (users[a]?.name || a).localeCompare(users[b]?.name || b)),
@@ -283,6 +287,13 @@ const ItineraryTab: React.FC<ItineraryTabProps> = ({ tripId, tripName, users }) 
       </Stack>
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      {aiEnabled && <Card variant="outlined" sx={{ mb: 2 }}><CardContent sx={{ p: { xs: 1.5, sm: 2.5 } }}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} gap={1}>
+          <Box><Typography variant="h6" sx={{ display: 'flex', gap: 1, alignItems: 'center' }}><AiIcon color="primary" /> AI itinerary planner</Typography><Typography variant="body2" color="text.secondary">Ask for ideas, then add the activities you want to keep.</Typography></Box>
+          <Button variant="outlined" onClick={() => setAiOpen((open) => !open)} aria-expanded={aiOpen} aria-controls="itinerary-ai-chat">{aiOpen ? 'Hide chat' : 'Ask AI'}</Button>
+        </Stack>
+        <Box id="itinerary-ai-chat" sx={{ display: aiOpen ? 'block' : 'none' }}><ItineraryAiChat tripId={tripId} /></Box>
+      </CardContent></Card>}
       {items.length > 1 && <Alert severity="info" sx={{ mb: 2 }}>Drag activities within a day to reorder. On mobile, use the arrow buttons.</Alert>}
 
       {days.length === 0 && <Card><CardContent sx={{ p: { xs: 2, sm: 2.5 } }}><Typography variant="h6">No activities yet</Typography><Typography color="text.secondary" sx={{ mt: 0.5 }}>Build the trip one day at a time with schedules, owners, places, and reminders.</Typography><Button sx={{ mt: 2, display: { xs: 'none', md: 'inline-flex' } }} variant="outlined" startIcon={<AddIcon />} onClick={openAdd}>Add first activity</Button></CardContent></Card>}

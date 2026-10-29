@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, getDocs, collection, query, where, deleteDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, getDocs, collection, query, where, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { ref, uploadString, getBytes } from 'firebase/storage';
 import { createRequire } from 'node:module';
 const require = createRequire(new URL('../functions/index.js', import.meta.url));
@@ -87,6 +87,26 @@ test('Google and linked-phone sessions keep trip, finance and membership-query a
   }
   await assertSucceeds(getDoc(doc(ctx('phone', { email: null }).firestore(), 'trips', 'shared')));
 });
+test('AI chats are private to their adult owner and tied to a writable trip', async () => {
+  const alice = ctx('alice').firestore();
+  const chat = doc(alice, 'users', 'alice', 'aiChats', 'private-plan');
+  const messages = [{ role: 'user', text: 'Plan a day' }, { role: 'assistant', text: 'Start with a walk.' }];
+  await assertSucceeds(setDoc(chat, { tripId: 'shared', title: 'Plan a day', messages, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertSucceeds(getDoc(chat));
+  await assertSucceeds(getDocs(query(collection(alice, 'users', 'alice', 'aiChats'), where('tripId', '==', 'shared'))));
+  await assertSucceeds(updateDoc(chat, { messages: [...messages, ...messages], updatedAt: serverTimestamp() }));
+  for (const uid of ['bob', 'outsider', 'admin']) {
+    const other = ctx(uid, uid === 'admin' ? { admin: true } : {}).firestore();
+    await assertFails(getDoc(doc(other, 'users', 'alice', 'aiChats', 'private-plan')));
+    await assertFails(getDocs(collection(other, 'users', 'alice', 'aiChats')));
+    await assertFails(deleteDoc(doc(other, 'users', 'alice', 'aiChats', 'private-plan')));
+  }
+  await assertFails(setDoc(doc(alice, 'users', 'alice', 'aiChats', 'foreign-trip'), { tripId: 'foreign', title: 'No access', messages, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(alice, 'users', 'alice', 'aiChats', 'missing-timestamp'), { tripId: 'shared', title: 'Invalid', messages, updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(chat, { tripId: 'foreign', updatedAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(ctx('minor').firestore(), 'users', 'minor', 'aiChats', 'plan'), { tripId: 'shared', title: 'Plan', messages, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertSucceeds(deleteDoc(chat));
+});
 test('outsiders, unconfirmed, withdrawn and erasing accounts cannot access private trip data', async () => {
   for (const uid of ['outsider', 'minor', 'withdrawn', 'erasing']) {
     const db = ctx(uid).firestore();
@@ -164,12 +184,14 @@ test('rights requests are idempotent and administrative responses remain on the 
   assert.equal((await adminSdk.firestore().doc(`privacyRequests/${first.id}`).get()).data().status, 'resolved');
 });
 test('export contains nested trip and consent records and is stored in an owner-only object', async () => {
+  await adminSdk.firestore().doc('users/bob/aiChats/exported-plan').set({ tripId: 'shared', title: 'Trip ideas', messages: [{ role: 'user', text: 'Plan a day' }, { role: 'assistant', text: 'Take a walk' }] });
   const result = await api.exportMyPrivacyData.run({}, serverContext('bob'));
   assert.match(result.storagePath, /^users\/bob\/privacy-exports\//);
   const [data] = await adminSdk.storage().bucket().file(result.storagePath).download();
   const value = JSON.parse(data.toString());
   assert.ok(value.records.some((record) => record.path === 'trips/shared/expenses/hotel'));
   assert.ok(value.records.some((record) => record.path.startsWith('privacyRequests/bob_')));
+  assert.ok(value.records.some((record) => record.path === 'users/bob/aiChats/exported-plan'));
   assert.ok(!value.trips.some((trip) => trip.id === 'foreign'));
 });
 test('account erasure is repeatable, ignores unsettled balances and preserves other members finance amounts', async () => {
@@ -181,6 +203,7 @@ test('account erasure is repeatable, ignores unsettled balances and preserves ot
   await db.doc('trips/erasure-trip/expenses/unpaid').set({ paidBy: email, amount: 101, description: 'Hotel' });
   await db.doc('trips/erasure-trip/messages/private').set({ sender: email, text: 'Remove this message' });
   await db.doc('trips/erasure-trip/photos/photo').set({ uploadedBy: email, storagePath: 'trips/erasure-trip/media/photo.jpg' });
+  await db.doc(`users/${uid}/aiChats/private-plan`).set({ tripId: 'erasure-trip', title: 'Private plan', messages: [{ role: 'user', text: 'Secret plan' }] });
   await adminSdk.storage().bucket().file('trips/erasure-trip/media/photo.jpg').save('photo');
   const result = await api.deleteMyAccount.run({}, serverContext(uid));
   assert.equal(result.queued, true);
@@ -189,6 +212,8 @@ test('account erasure is repeatable, ignores unsettled balances and preserves ot
   await api.processAccountErasure.run(job, { params: { uid } });
   await api.processAccountErasure.run(job, { params: { uid } });
   assert.equal((await db.doc(`users/${uid}`).get()).exists, false);
+  assert.equal((await db.doc(`users/${uid}/aiChats/private-plan`).get()).exists, false);
+  assert.equal((await db.collection(`privacyArchives/${uid}/records`).where('path', '==', `users/${uid}/aiChats/private-plan`).get()).size, 0);
   assert.equal((await db.doc('trips/erasure-trip/messages/private').get()).exists, false);
   assert.equal((await db.doc('trips/erasure-trip/photos/photo').get()).exists, false);
   assert.equal((await adminSdk.storage().bucket().file('trips/erasure-trip/media/photo.jpg').exists())[0], false);

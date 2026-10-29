@@ -44,6 +44,7 @@ export type TripActivity = TransactionActivity | TripNameActivity;
 type TransactionChange = {
   transactionId: string;
   actor: string;
+  actorUid: string;
 } & (
   | { transactionType: 'expense'; after: ExpenseSnapshot | null }
   | { transactionType: 'payment'; after: PaymentSnapshot | null }
@@ -76,7 +77,7 @@ export const changeTransactionWithActivity = async (
   change: TransactionChange,
   tripUsers: string[],
 ) => {
-  if (!change.actor) throw new Error('Sign in again to change this transaction.');
+  if (!change.actor || !change.actorUid) throw new Error('Sign in again to change this transaction.');
 
   const transactionRef = doc(db, 'trips', tripId, `${change.transactionType}s`, change.transactionId);
   const activityRef = doc(collection(db, 'trips', tripId, 'transactionActivity'));
@@ -92,7 +93,7 @@ export const changeTransactionWithActivity = async (
       : paymentSnapshot(current.data());
 
     if (change.after) {
-      transaction.update(transactionRef, { ...change.after });
+      transaction.update(transactionRef, { ...change.after, updatedByUid: change.actorUid, updatedAt: serverTimestamp() });
     } else {
       transaction.delete(transactionRef);
     }
@@ -102,6 +103,7 @@ export const changeTransactionWithActivity = async (
       transactionType: change.transactionType,
       action: change.after ? 'updated' : 'deleted',
       actor: change.actor,
+      actorUid: change.actorUid,
       before,
       after: change.after,
       timestamp: serverTimestamp(),

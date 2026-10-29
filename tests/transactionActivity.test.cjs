@@ -118,7 +118,7 @@ const createFirestore = (transactionType, initialData, options = {}) => {
   });
   return {
     change: (after, actingUser = actor) => changeTransactionWithActivity(db, tripId, {
-      transactionType, transactionId, actor: actingUser, after,
+      transactionType, transactionId, actor: actingUser, actorUid: actingUser === actor ? 'uid-actor' : 'uid-other', after,
     }, members),
     current: () => clone(documents.get(transactionPath)),
     history: () => [...documents.entries()]
@@ -137,12 +137,12 @@ for (const [transactionType, original] of [['expense', expense], ['payment', pay
     const after = { ...clone(original), amount: original.amount + 100 };
     await firestore.change(after);
 
-    assert.deepEqual(firestore.current(), { ...stored, ...after });
+    assert.deepEqual(firestore.current(), { ...stored, ...after, updatedByUid: 'uid-actor', updatedAt: { __serverTimestamp: true } });
     assert.equal(firestore.committedBatches(), 1);
     assert.deepEqual(firestore.attempts[0].map((write) => write.operation), ['update', 'set']);
     assert.deepEqual(firestore.history(), [{
       id: 'event-1', transactionId, transactionType, action: 'updated', actor,
-      before: original, after, timestamp: { __serverTimestamp: true },
+      before: original, after, actorUid: 'uid-actor', timestamp: { __serverTimestamp: true },
     }]);
     const rendered = describeTransactionActivity(firestore.history()[0], getUserName);
     assert.equal(rendered.title, `Editor edited ${transactionType}`);
@@ -164,7 +164,7 @@ for (const [transactionType, original] of [['expense', expense], ['payment', pay
     assert.deepEqual(firestore.attempts[0].map((write) => write.operation), ['delete', 'set']);
     assert.deepEqual(firestore.history(), [{
       id: 'event-1', transactionId, transactionType, action: 'deleted', actor,
-      before: original, after: null, timestamp: { __serverTimestamp: true },
+      before: original, after: null, actorUid: 'uid-actor', timestamp: { __serverTimestamp: true },
     }]);
     const rendered = describeTransactionActivity(firestore.history()[0], getUserName);
     assert.equal(rendered.title, `Editor deleted ${transactionType}`);
@@ -199,7 +199,7 @@ for (const [transactionType, original] of [['expense', expense], ['payment', pay
     assert.equal(firestore.attempts[0][1].path, firestore.attempts[1][1].path);
     assert.deepEqual(firestore.history()[0].before, concurrentEdit);
     assert.deepEqual(firestore.history()[0].after, after);
-    assert.deepEqual(firestore.current(), after);
+    assert.deepEqual(firestore.current(), { ...after, updatedByUid: 'uid-actor', updatedAt: { __serverTimestamp: true } });
   });
 
   for (const action of ['edit', 'delete']) {
