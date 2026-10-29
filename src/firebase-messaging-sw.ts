@@ -49,6 +49,7 @@ firebase.messaging().onBackgroundMessage((payload) => {
     body: data.body || 'New trip activity',
     icon: '/ic_launcher.webp',
     badge: '/notification-badge.png',
+    ...(data.imageUrl ? { image: data.imageUrl } : {}),
     data,
     tag: data.type || 'general',
   });

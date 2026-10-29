@@ -2,7 +2,7 @@
 // the dashboard does not duplicate feature listeners.
 // src/pages/Home.tsx
 import React, { useEffect, useState } from 'react';
-import { Container, Typography, Card, CardContent, Box, Button, Stack, Avatar, Alert, Collapse, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Snackbar, Fab, Skeleton, FormControl, InputLabel, Select, Chip } from '@mui/material';
+import { Container, Typography, Card, CardContent, Box, Button, Stack, Avatar, Alert, Collapse, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Snackbar, Fab, Skeleton, FormControl, InputLabel, Select, Chip, Dialog, DialogTitle, DialogContent } from '@mui/material';
 import { Photo as PhotoIcon, AttachMoney as MoneyIcon, Add as AddIcon, FlightTakeoff as TripIcon, PhoneIphone as PhoneIcon, Groups as GroupsIcon, Chat as ChatIcon, Folder as FolderIcon, PushPin as PinIcon, PushPinOutlined as PinOutlinedIcon, ExpandMore as ExpandMoreIcon, CheckCircle as CheckCircleIcon, CheckCircleOutline as CheckCircleOutlineIcon, MoreVert as MoreVertIcon, Archive as ArchiveIcon, Unarchive as UnarchiveIcon } from '@mui/icons-material';
 import { alpha } from '@mui/material/styles';
 import { collection, query, where, onSnapshot, doc, getDoc, getDocs, setDoc, serverTimestamp, updateDoc, deleteField } from 'firebase/firestore';
@@ -15,6 +15,7 @@ import ResponsiveFormDialog from '../components/ResponsiveFormDialog';
 import { getAdminPreviewEmail } from '../utils/adminPreview';
 import { calculateBalances } from '../utils/tripUtils';
 import { useFeatureFlags } from '../contexts/FeatureFlagContext';
+import ItineraryAiChat from '../components/ItineraryAiChat';
 
 interface Trip {
   id: string;
@@ -61,6 +62,7 @@ const Home: React.FC = () => {
   const [feedback, setFeedback] = useState('');
   const [tripsError, setTripsError] = useState('');
   const [tripLoadAttempt, setTripLoadAttempt] = useState(0);
+  const [homeAiOpen, setHomeAiOpen] = useState(false);
   const [expenseTripId, setExpenseTripId] = useState('');
   const [expensePickerOpen, setExpensePickerOpen] = useState(false);
   const [settledOpen, setSettledOpen] = useState(false);
@@ -647,10 +649,20 @@ const Home: React.FC = () => {
               Plan together, track money clearly, and keep every trip memory in one place.
             </Typography>
           </Box>
-          {isEnabled('createTrip') && <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/create-trip')} sx={{ alignSelf: { xs: 'stretch', md: 'center' }, minHeight: 44 }}>
-            Create trip
-          </Button>}
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ width: { xs: '100%', md: 'auto' } }}>
+            <Button variant="outlined" startIcon={<ChatIcon />} onClick={() => setHomeAiOpen(true)} sx={{ minHeight: 44 }}>Plan with AI</Button>
+            {isEnabled('createTrip') && <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/create-trip')} sx={{ minHeight: 44 }}>
+              Create trip
+            </Button>}
+          </Stack>
         </Box>
+
+        <Dialog open={homeAiOpen} onClose={() => setHomeAiOpen(false)} fullWidth maxWidth="md" scroll="paper">
+          <DialogTitle>AI trip planner</DialogTitle>
+          <DialogContent dividers>
+            <ItineraryAiChat tripId="__home__" />
+          </DialogContent>
+        </Dialog>
 
         {!dashboardReady ? (
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))', xl: 'repeat(3, minmax(0, 1fr))' }, gap: { xs: 1.25, md: 2 } }} aria-label="Loading trips" role="status">

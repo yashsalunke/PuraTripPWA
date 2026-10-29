@@ -53,6 +53,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
 import { auth, db, firebaseApp } from '../firebase/config';
+import { getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage';
 import { UploadManager } from '../services/UploadManager';
 import { isAdminEmail } from '../utils/admin';
 import { getAdminAnalytics } from '../utils/analytics';
@@ -185,6 +186,8 @@ const Admin: React.FC = () => {
   const [announcementOpen, setAnnouncementOpen] = useState(false);
   const [announcementTitle, setAnnouncementTitle] = useState('');
   const [announcementBody, setAnnouncementBody] = useState('');
+  const [announcementMediaUrls, setAnnouncementMediaUrls] = useState<string[]>([]);
+  const [announcementMediaUploading, setAnnouncementMediaUploading] = useState(false);
   const [announcementSending, setAnnouncementSending] = useState(false);
   const [announcementMessage, setAnnouncementMessage] = useState('');
   const [mediaThumbnailRebuildRunning, setMediaThumbnailRebuildRunning] = useState(false);
@@ -316,6 +319,19 @@ const Admin: React.FC = () => {
     );
   }, [trips]);
 
+  const handleAnnouncementMedia = async (files: FileList | null) => {
+    const selected = Array.from(files || []).slice(0, 4);
+    if (!selected.length) return;
+    if (selected.some((file) => !file.type.startsWith('image/') && !file.type.startsWith('video/'))) { setAnnouncementMessage('Only images and videos can be attached.'); return; }
+    setAnnouncementMediaUploading(true); setAnnouncementMessage('');
+    try {
+      const storage = getStorage(firebaseApp);
+      const urls = await Promise.all(selected.map(async (file) => { const fileRef = ref(storage, `announcements/${auth.currentUser?.uid || 'admin'}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`); await uploadBytes(fileRef, file, { contentType: file.type }); return getDownloadURL(fileRef); }));
+      setAnnouncementMediaUrls((current) => [...current, ...urls].slice(0, 4));
+    } catch (error) { setAnnouncementMessage((error as Error).message || 'Could not upload announcement media.'); }
+    finally { setAnnouncementMediaUploading(false); }
+  };
+
   const handleCreateAnnouncement = async (adminTest = false) => {
     const title = announcementTitle.trim();
     const body = announcementBody.trim();
@@ -323,7 +339,7 @@ const Admin: React.FC = () => {
     setAnnouncementSending(true); setAnnouncementMessage('');
     try {
       const announcementRef = await addDoc(collection(db, 'announcements'), {
-        title, body, publishedAt: Timestamp.now(), createdAt: Timestamp.now(), createdBy: user?.email || '', audience: adminTest ? 'admins' : 'all',
+        title, body, mediaUrls: announcementMediaUrls, publishedAt: Timestamp.now(), createdAt: Timestamp.now(), createdBy: user?.email || '', audience: adminTest ? 'admins' : 'all',
       });
       if (!adminTest) {
         const logs = await getDocs(collection(db, 'announcementLogs'));
@@ -334,13 +350,13 @@ const Admin: React.FC = () => {
       for (let start = 0; start < emails.length; start += 400) {
         const batch = writeBatch(db);
         emails.slice(start, start + 400).forEach((email) => batch.set(doc(collection(db, 'notifications')), {
-          userEmail: email, tripId: '', type: 'announcement', title, message: body, read: false,
+          userEmail: email, tripId: '', type: 'announcement', title, message: body, mediaUrls: announcementMediaUrls, read: false,
           announcementId: announcementRef.id, createdAt: Timestamp.now(),
         }));
         await batch.commit();
       }
       setAnnouncementMessage(`${adminTest ? 'Admin test sent to' : 'Published and notified'} ${emails.length} user(s).`);
-      setAnnouncementTitle(''); setAnnouncementBody('');
+      setAnnouncementTitle(''); setAnnouncementBody(''); setAnnouncementMediaUrls([]);
     } catch (err) { setAnnouncementMessage((err as Error).message || 'Could not publish announcement.'); }
     finally { setAnnouncementSending(false); }
   };
@@ -810,6 +826,11 @@ const Admin: React.FC = () => {
             {announcementMessage && <Alert severity={announcementMessage.startsWith('Published') ? 'success' : 'error'}>{announcementMessage}</Alert>}
             <TextField label="Title" value={announcementTitle} onChange={(event) => setAnnouncementTitle(event.target.value)} fullWidth />
             <TextField label="Announcement" value={announcementBody} onChange={(event) => setAnnouncementBody(event.target.value)} fullWidth multiline minRows={7} helperText="Line breaks are preserved in the in-app announcement." />
+            <Button component="label" variant="outlined" disabled={announcementMediaUploading || announcementSending}>
+              {announcementMediaUploading ? 'Uploading media…' : 'Attach images or videos'}
+              <input hidden type="file" accept="image/*,video/*" multiple onChange={(event) => { void handleAnnouncementMedia(event.target.files); event.currentTarget.value = ''; }} />
+            </Button>
+            {announcementMediaUrls.length > 0 && <Typography variant="caption" color="text.secondary">{announcementMediaUrls.length} attachment{announcementMediaUrls.length === 1 ? '' : 's'} ready. Attachments appear in announcement emails and as the image preview in push notifications.</Typography>}
             <Typography variant="caption" color="text.secondary">Publishing replaces the active announcement, clears previous announcement logs, and sends in-app, email, and push notifications.</Typography>
           </Stack>
         </DialogContent>

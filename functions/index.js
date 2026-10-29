@@ -571,7 +571,14 @@ async function sendNotificationEmail(userEmail, title, message, data = {}) {
 
   const tripUrl = getTripUrl(data.tripId);
   const safeTitle = escapeHtml(title || 'PuraTrip notification');
+  // Preserve announcement line breaks in HTML while keeping notification text escaped.
   const safeMessage = escapeHtml(message || '');
+  const messageHtml = safeMessage
+    .split(/\r?\n\s*\r?\n/)
+    .map((paragraph) => `<p style="margin: 0 0 16px;">${paragraph.replace(/\r?\n/g, '<br>')}</p>`)
+    .join('');
+  const mediaUrls = Array.isArray(data.mediaUrls) ? data.mediaUrls.filter((url) => typeof url === 'string' && /^https:\/\//i.test(url)).slice(0, 4) : [];
+  const mediaHtml = mediaUrls.map((url) => `<p style="margin: 0 0 16px;"><a href="${escapeHtml(url)}" style="color: #1976d2;">View announcement media</a><br><img src="${escapeHtml(url)}" alt="Announcement media" style="display:block;max-width:100%;height:auto;border-radius:8px;margin-top:8px;"></p>`).join('');
   const text = [
     title || 'PuraTrip notification',
     '',
@@ -582,7 +589,8 @@ async function sendNotificationEmail(userEmail, title, message, data = {}) {
   const html = `
     <div style="font-family: Arial, sans-serif; color: #1f2937; line-height: 1.5;">
       <h2 style="color: #1976d2; margin: 0 0 12px;">${safeTitle}</h2>
-      <p style="margin: 0 0 16px;">${safeMessage}</p>
+      ${messageHtml}
+      ${mediaHtml}
       ${tripUrl ? `<p style="margin: 0 0 16px;"><a href="${escapeHtml(tripUrl)}" style="color: #1976d2;">Open this trip in PuraTrip</a></p>` : ''}
       <p style="color: #6b7280; font-size: 12px; margin-top: 24px;">You received this because you have a PuraTrip notification.</p>
     </div>
@@ -807,6 +815,7 @@ exports.emailNotificationCreated = functions
           tripId: notification.tripId,
           type: notification.type,
           notificationId: snap.id,
+          mediaUrls: notification.mediaUrls,
         }
       );
       await writeOperationalEvent({ source: 'notification', severity: delivery.sent ? 'info' : 'warning', eventType: 'email_delivery_result', message: delivery.sent ? 'Notification email sent' : 'Notification email skipped because SMTP is not configured', tripId: notification.tripId, email: userEmail, metadata: { notificationType: notification.type || 'unknown', notificationId: snap.id, sent: delivery.sent, reason: delivery.reason || null } });
@@ -835,6 +844,8 @@ exports.pushNotificationCreated = functions.firestore
         tripId: notification.tripId,
         type: notification.type,
         notificationId: snap.id,
+        mediaUrls: notification.mediaUrls,
+        imageUrl: Array.isArray(notification.mediaUrls) ? notification.mediaUrls[0] : null,
       }
     );
   });

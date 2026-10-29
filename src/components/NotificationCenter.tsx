@@ -53,7 +53,7 @@ const NotificationCenter: React.FC<{ tripIdFilter?: string }> = ({ tripIdFilter 
   const click = async (item: AppNotification) => {
     if (!item.read) { await markNotificationAsRead(item.id); setRows((items) => items.map((row) => row.id === item.id ? { ...row, read: true } : row)); setUnread((value) => Math.max(0, value - 1)); }
     if (item.announcementId) {
-      window.dispatchEvent(new CustomEvent('puratrip:open-announcement', { detail: { announcementId: item.announcementId, title: item.title, body: item.message } }));
+      window.dispatchEvent(new CustomEvent('puratrip:open-announcement', { detail: { announcementId: item.announcementId, title: item.title, body: item.message, mediaUrls: item.mediaUrls } }));
       return;
     }
     if (!item.tripId) return;

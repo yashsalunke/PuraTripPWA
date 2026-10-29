@@ -6,6 +6,7 @@ service firebase.storage {
     function adult() { return signedIn() && profile().get('adultConfirmed', false) == true
       && profile().get('privacyConsent', false) == true && profile().get('privacyNoticeVersion', '') == '2026-10-26'
       && profile().get('erasureRequested', false) == false; }
+    function admin() { return adult() && request.auth.token.get('admin', false) == true; }
     function email() { return request.auth.token.get('email', null) != null ? request.auth.token.email : profile().get('email', ''); }
     function member(tripId) {
       return adult() && email() in firestore.get(/databases/(default)/documents/trips/$(tripId)).data.users;
@@ -20,6 +21,9 @@ service firebase.storage {
       allow read: if signedIn() && request.auth.uid == uid && resource.metadata.expiresAt != null
         && int(resource.metadata.expiresAt) > request.time.toMillis();
       allow write: if false;
+    }
+    match /announcements/{allPaths=**} {
+      allow read, write: if admin();
     }
     match /{allPaths=**} { allow read, write: if false; }
   }

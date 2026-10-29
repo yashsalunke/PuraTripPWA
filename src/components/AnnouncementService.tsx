@@ -7,17 +7,17 @@ import { auth, db } from '../firebase/config';
 import { isAdminEmail } from '../utils/admin';
 import { collection, doc, getDoc, getDocs, limit, orderBy, query, setDoc, Timestamp } from 'firebase/firestore';
 
-type Announcement = { id: string; title: string; body: string; createdAt?: Timestamp; publishedAt?: Timestamp };
+type Announcement = { id: string; title: string; body: string; mediaUrls?: string[]; createdAt?: Timestamp; publishedAt?: Timestamp };
 
 const AnnouncementService: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [announcement, setAnnouncement] = useState<Announcement | null>(null);
   const [open, setOpen] = useState(false);
 
-  const showAnnouncement = async (id?: string, fallback?: { title?: string; body?: string }) => {
+  const showAnnouncement = async (id?: string, fallback?: { title?: string; body?: string; mediaUrls?: string[] }) => {
     if (!auth.currentUser) {
       if (id && fallback?.title && fallback.body) {
-        setAnnouncement({ id, title: fallback.title, body: fallback.body });
+        setAnnouncement({ id, title: fallback.title, body: fallback.body, mediaUrls: fallback.mediaUrls });
         setOpen(true);
       }
       return;
@@ -33,14 +33,14 @@ const AnnouncementService: React.FC = () => {
       }
     } catch (error) { console.error('Could not load announcement record', error); }
     if (id && fallback?.title && fallback.body) {
-      setAnnouncement({ id, title: fallback.title, body: fallback.body });
+      setAnnouncement({ id, title: fallback.title, body: fallback.body, mediaUrls: fallback.mediaUrls });
       setOpen(true);
     }
   };
 
   useEffect(() => onAuthStateChanged(auth, setUser), []);
   useEffect(() => {
-    const listener = (event: Event) => { const detail = (event as CustomEvent<{ announcementId?: string; title?: string; body?: string }>).detail; void showAnnouncement(detail?.announcementId, detail); };
+    const listener = (event: Event) => { const detail = (event as CustomEvent<{ announcementId?: string; title?: string; body?: string; mediaUrls?: string[] }>).detail; void showAnnouncement(detail?.announcementId, detail); };
     window.addEventListener('puratrip:open-announcement', listener);
     return () => window.removeEventListener('puratrip:open-announcement', listener);
   }, []);
@@ -72,6 +72,7 @@ const AnnouncementService: React.FC = () => {
     <DialogContent dividers>
       <Alert severity="info" sx={{ mb: 2 }}>A new update is available in PuraTrip.</Alert>
       <Box sx={{ whiteSpace: 'pre-wrap', lineHeight: 1.7 }}><Typography>{announcement?.body}</Typography></Box>
+      {announcement?.mediaUrls?.length ? <Box sx={{ display: 'grid', gap: 1.25, mt: 2 }}>{announcement.mediaUrls.map((url) => <Box key={url} component="img" src={url} alt="Announcement attachment" sx={{ width: '100%', maxHeight: 360, objectFit: 'contain', borderRadius: 2 }} />)}</Box> : null}
     </DialogContent>
     <DialogActions><Button variant="contained" onClick={() => void close()}>Got it</Button></DialogActions>
   </Dialog>;

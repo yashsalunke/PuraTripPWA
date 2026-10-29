@@ -30,7 +30,7 @@ The app uses one checkout with two Firebase Hosting targets sharing the same Aut
 - Review trip timelines, live dashboards, and expense analytics.
 - Open a live Trip Dashboard with upcoming itinerary activities, settlements, decisions, checklist progress, emergency-pack readiness, activity, spending highlights, and shortcuts to key sections.
 - Use the collapsed Trip Assistant to ask about balances, trip cost, shares, biggest expenses, payments, itinerary, decisions, checklist items, documents, members, and recent changes.
-- Ask Gemini for itinerary ideas in the Itinerary tab, then review and add useful activities yourself.
+- Ask Gemini for itinerary ideas in the Itinerary tab, resume saved private chats, then review and add useful activities yourself. AI accepts trip-planning questions only; unsafe, abusive, sexual and adult-rated requests are blocked and reported with minimal safety metadata.
 - View assistant answers with member names, formatted totals, progress indicators, and links to the related trip section.
 - Navigate through Dashboard, Finances, Plan, Files, Updates and Trip Info, with compact internal tabs for grouped tools.
 - Search the current trip beside its notification bell, or search every joined trip from the main navigation, then open matching content in its trip section.
@@ -131,7 +131,7 @@ The Firebase JavaScript SDK already includes AI Logic. Enable **AI Logic** with 
 
 For local development on `127.0.0.1:3000`, start the app and copy the App Check debug token printed in the browser console. Register it under **Security > App Check > Apps > Manage debug tokens** for this web app. Keep the token private. The debug provider is enabled only in a local Vite development build.
 
-For production, register this web app with reCAPTCHA Enterprise, set its **public site key** as `VITE_FIREBASE_APPCHECK_ENTERPRISE_SITE_KEY`, and verify production attestation before release. Never put the reCAPTCHA secret key or an App Check debug token in a `VITE_` variable. The model defaults to `gemini-3.5-flash`; `VITE_FIREBASE_AI_MODEL` can override it. The Itinerary tab sends only messages the user types after starting AI chat. Conversations are saved per user and trip in `users/{uid}/aiChats/{chatId}`, can be reopened or deleted, and are not shared with trip members. Suggestions are not added to the itinerary automatically. The Admin feature flag **AI itinerary planner** can hide the feature.
+For production, register this web app with reCAPTCHA Enterprise, set its **public site key** as `VITE_FIREBASE_APPCHECK_ENTERPRISE_SITE_KEY`, and verify production attestation before release. Never put the reCAPTCHA secret key or an App Check debug token in a `VITE_` variable. The model defaults to `gemini-3.5-flash`; `VITE_FIREBASE_AI_MODEL` can override it. The Itinerary tab sends only messages the user types after starting AI chat. Conversations are saved per user and trip in `users/{uid}/aiChats/{chatId}`; existing chats appear as a compact dropdown and load after **Resume chat**. They can be reopened or deleted and are not shared with trip members. Suggestions are not added to the itinerary automatically. The Admin feature flag **AI itinerary planner** can hide the feature.
 
 If a live request reports depleted prepayment credits, check this Firebase project's billing plan and available Gemini API credits in [Google AI Studio](https://aistudio.google.com/billing). AI replies resume only after the linked billing account has a positive usable balance.
 

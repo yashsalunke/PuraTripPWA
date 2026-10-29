@@ -30,6 +30,7 @@ export interface AppNotification {
   relatedPaymentId?: string;
   relatedPhotoId?: string;
   announcementId?: string;
+  mediaUrls?: string[];
   amount?: number;
   dueAt?: Timestamp | Date;
 }

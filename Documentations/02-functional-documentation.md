@@ -38,6 +38,8 @@ Recycle-bin actions and removing an item from the app are not guarantees that al
 
 Create day-by-day activities with places, owners, status and reminders. Keep shared checklists, rank choices and confirm decisions. Chat supports messages and polls; the timeline groups related activity. Archived trips remain available as reference in the app where access continues.
 
+The optional AI planner is available from Itinerary. Existing private AI chats appear in a Saved chats dropdown; choose **Resume chat** to load one, or choose **Start new chat**. Ask only about trip planning, destinations, activities, timing and practical travel logistics. Unsafe, sexual, abusive, exploitative, child-abuse and adult-rated requests are refused and reported for safety review. AI suggestions are not added to the shared itinerary automatically.
+
 ## Locations and notifications
 
 Location sharing starts only when you turn it on and allow your browser to use location. Trip members can then see your current position. Stop sharing or close the view to stop updates and request removal of the current location record; connection problems can delay removal.

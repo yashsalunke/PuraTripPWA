@@ -27,6 +27,7 @@ import { collection, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../firebase/config';
 import { getAdminPreviewEmail } from '../utils/adminPreview';
 import { useFeatureFlags, type FeatureFlagKey } from '../contexts/FeatureFlagContext';
+import ItineraryAiChat from './ItineraryAiChat';
 
 type DashboardSection = 'finances' | 'media' | 'docs' | 'people' | 'locations' | 'planner' | 'chat' | 'checklist' | 'itinerary' | 'decisions' | 'emergency' | 'timeline';
 
@@ -68,6 +69,7 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
   const [overviewError, setOverviewError] = useState('');
   const [clock, setClock] = useState(() => Date.now());
   const [statsOpen, setStatsOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantQuestion, setAssistantQuestion] = useState<string | null>(null);
   const theme = useTheme();
@@ -267,6 +269,14 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
         </Stack>}
       </CardContent>
     </Card>
+
+    <Card variant="outlined" sx={{ mb: 2.25, bgcolor: 'action.hover' }}>
+      <CardContent><Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }} justifyContent="space-between"><Box><Typography variant="h6">AI trip planner</Typography><Typography variant="body2" color="text.secondary">Ask for itinerary ideas and practical travel guidance for this trip.</Typography></Box><Button variant="contained" startIcon={<RecapIcon />} onClick={() => setAiOpen(true)}>Plan with AI</Button></Stack></CardContent>
+    </Card>
+
+    <Dialog open={aiOpen} onClose={() => setAiOpen(false)} fullWidth maxWidth="md" scroll="paper">
+      <DialogTitle>AI trip planner</DialogTitle><DialogContent dividers><ItineraryAiChat tripId={trip.id} /></DialogContent>
+    </Dialog>
 
     <Dialog open={Boolean(assistantQuestion)} onClose={() => setAssistantQuestion(null)} fullWidth maxWidth="sm">
       <DialogTitle sx={{ pr: 6 }}>Trip assistant<IconButton aria-label="Close assistant" onClick={() => setAssistantQuestion(null)} sx={{ position: 'absolute', right: 8, top: 8 }}><CloseIcon /></IconButton></DialogTitle>

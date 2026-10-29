@@ -1,21 +1,25 @@
 // Defines the What's New payload; changing the id causes clients to show the release dialog once.
 export const CURRENT_RELEASE = {
-  id: '2026-10-23-expenses-and-reliability',
+  id: '2026-10-29-ai-chat-safety-and-history-1',
   title: "What's New",
-  subtitle: 'Share expenses more easily and save trip changes more reliably',
+  subtitle: 'New AI trip planner for smarter itinerary planning',
   highlights: [
-    'Split an expense by custom amounts or percentages without filling in every person.',
-    'Prevent duplicate expenses and repeated changes when you tap Save quickly.',
-    'Get smoother updates for expenses, payments, plans, documents, media, and profile changes.',
-    'Keep your sign-in session when the app refreshes after an update.',
-    'Add trip-only dummy participants by username when someone is not joining the trip.',
-    'Include dummy participants in expenses, payments, and settlement calculations.',
-    'Merge a dummy participant into a real trip member using the guided member selector.',
-    'See trip balances consistently on the Home dashboard and inside Finances.',
-    'Use Pay now, Remind, or Mark paid based on whether money is owed or due to you.',
-    'Get a smoother app refresh when a new version is available.',
+    'Use the new AI trip planner to get itinerary ideas and practical travel guidance.',
+    'Resume saved AI planning chats from a compact dropdown.',
+    'Keep AI replies limited to trip planning and block unsafe or adult-rated requests before Gemini.',
+    'Review minimal safety-report metadata for blocked requests without storing prompt text.',
+    'Read longer AI replies clearly and collapse them when needed.',
   ],
   sections: [
+    { title: 'New AI Trip Planner', items: [
+      'Chat with AI for destinations, itineraries, activities, timing and practical travel logistics.',
+      'Open the trip-specific AI planner directly from the Trip Dashboard or Itinerary section.',
+      'Open a separate Home AI planner for planning a future trip before creating its trip workspace.',
+      'Resume saved AI chats or start a separate new chat.',
+      'Ask about destinations, itineraries, activities, timing and practical travel logistics.',
+      'Unsafe, sexual, abusive, exploitative and adult-rated requests are refused and reported for safety review.',
+      'Long replies show headings, bullets and paragraphs and can be collapsed.',
+    ] },
     { title: 'Easier Shared Expenses', items: [
       'Enter custom amounts only for the people sharing an expense.',
       'Enter percentages only for the people sharing an expense.',
