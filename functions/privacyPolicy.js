@@ -13,8 +13,8 @@ function hasAppAccess(profile) {
     && profile?.privacyNoticeVersion === NOTICE_VERSION && !profile?.erasureRequested;
 }
 function preferences(value) {
-  return { analytics: value?.analytics === true, notifications: value?.notifications === true,
-    marketing: value?.marketing === true, advertising: value?.advertising === true };
+  return { analytics: value?.analytics === true, notifications: value?.notifications !== false,
+    marketing: value?.marketing !== false, advertising: value?.advertising === true };
 }
 function memberProfile(value) {
   return { email: String(value.email || ''), name: String(value.name || value.displayName || value.email || ''), photoURL: String(value.photoURL || '') };

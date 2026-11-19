@@ -10,6 +10,7 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+.superdesign/tmp/
 test-results/
 playwright-report/
 .env

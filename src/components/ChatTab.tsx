@@ -290,7 +290,7 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
 
     return (
       <Box sx={{ mt: 1 }}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
           {poll.question}
         </Typography>
         <Stack spacing={1} sx={{ mt: 1 }}>
@@ -415,7 +415,7 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
   return (
     <Box sx={{ pb: { xs: 12, md: 0 } }}>
       <Box sx={{ mb: { xs: 2, md: 3 } }}>
-        <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
+        <Typography variant="overline" color="primary" sx={{ fontWeight: 600 }}>
           Conversation
         </Typography>
         <Typography variant="h5" sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: { xs: '1.35rem', sm: '1.5rem' } }}>
@@ -456,7 +456,7 @@ const ChatTab: React.FC<ChatTabProps> = ({ tripId, users, getUserName }) => {
                               color: isCurrentUser ? 'primary.contrastText' : 'text.primary',
                             }}
                           >
-                            <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
+                            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
                               {getUserName(msg.sender)}
                             </Typography>
                             {msg.type === 'poll' ? (

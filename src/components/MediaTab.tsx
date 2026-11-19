@@ -925,12 +925,9 @@ const MediaTab: React.FC<MediaTabProps> = ({
                           objectFit: 'cover',
                           borderRadius: 8,
                           cursor: selectionMode ? 'default' : 'pointer',
-                          transition: 'transform 0.3s ease',
                           boxShadow: theme.palette.mode === 'dark' ? '0 4px 12px rgba(0,0,0,0.3)' : '0 4px 12px rgba(0,0,0,0.15)',
                         }}
                         onClick={() => openMediaPreview(photo)}
-                        onMouseEnter={(e) => !selectionMode && (e.currentTarget.style.transform = 'scale(1.05)')}
-                        onMouseLeave={(e) => !selectionMode && (e.currentTarget.style.transform = 'scale(1)')}
                         onError={(e) => {
                           e.currentTarget.style.display = 'none';
                         }}
@@ -1074,12 +1071,9 @@ const MediaTab: React.FC<MediaTabProps> = ({
                               objectFit: 'cover',
                               borderRadius: 8,
                               cursor: selectionMode ? 'default' : 'pointer',
-                              transition: 'transform 0.3s ease',
                               boxShadow: theme.palette.mode === 'dark' ? '0 4px 12px rgba(0,0,0,0.3)' : '0 4px 12px rgba(0,0,0,0.15)',
                             }}
                             onClick={() => openMediaPreview(photo)}
-                            onMouseEnter={(e) => !selectionMode && (e.currentTarget.style.transform = 'scale(1.05)')}
-                            onMouseLeave={(e) => !selectionMode && (e.currentTarget.style.transform = 'scale(1)')}
                             onError={(e) => {
                               e.currentTarget.style.display = 'none';
                             }}

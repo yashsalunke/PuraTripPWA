@@ -7,11 +7,12 @@ test('18th birthday is allowed; future dates, minors and invalid leap dates are 
   assert.equal(policy.isAdultDate('2008-02-29', '2026-02-28'), false);
   assert.equal(policy.isAdultDate('2008-02-29', '2026-03-01'), true);
 });
-test('all access conditions are required and optional consent is strict opt-in', () => {
+test('all access conditions are required and notifications/email default on unless explicitly disabled', () => {
   const good = { adultConfirmed: true, privacyConsent: true, privacyNoticeVersion: policy.NOTICE_VERSION };
   assert.equal(policy.hasAppAccess(good), true);
   for (const change of [{ adultConfirmed: false }, { privacyConsent: false }, { privacyNoticeVersion: 'old' }, { erasureRequested: true }]) assert.equal(policy.hasAppAccess({ ...good, ...change }), false);
-  assert.deepEqual(policy.preferences({ analytics: 'true', notifications: 1 }), { analytics: false, notifications: false, advertising: false, marketing: false });
+  assert.deepEqual(policy.preferences({ analytics: 'true', notifications: 1 }), { analytics: false, notifications: true, advertising: false, marketing: true });
+  assert.deepEqual(policy.preferences({ notifications: false, marketing: false }), { analytics: false, notifications: false, advertising: false, marketing: false });
 });
 test('directory and settlement projections never expose full private profiles', () => {
   const value = { email: 'a@example.com', name: 'A', photoURL: '/photo', phoneNumber: '+919876543210', fcmToken: 'secret', privacyConsent: true, accountNumber: '123456789012', bankName: 'Bank', upiId: 'a@upi' };

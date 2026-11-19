@@ -41,7 +41,7 @@ const ResponsiveFormDialog = ({
       }}
     >
       <DialogTitle sx={{ position: 'sticky', top: 0, zIndex: 2, display: 'flex', alignItems: 'center', gap: 1, py: { xs: 1.25, sm: 2 }, pr: 1, bgcolor: 'background.paper', borderBottom: 1, borderColor: 'divider', pt: { xs: 'calc(10px + env(safe-area-inset-top, 0px))', sm: 2 } }}>
-        <Box component="span" sx={{ flex: 1, minWidth: 0, fontWeight: 800 }}>{title}</Box>
+        <Box component="span" sx={{ flex: 1, minWidth: 0, fontWeight: 600 }}>{title}</Box>
         <IconButton aria-label={`Close ${title}`} onClick={onClose} disabled={submitting} sx={{ width: 44, height: 44 }}>
           <CloseIcon />
         </IconButton>

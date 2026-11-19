@@ -97,7 +97,7 @@ const OperationalEventsPanel = () => {
                     <Stack direction="row" flexWrap="wrap" gap={0.75} alignItems="center">
                       <Chip size="small" color={severityColor(event.severity)} label={event.severity} />
                       <Chip size="small" variant="outlined" label={event.source} />
-                      <Typography fontWeight={800}>{event.eventType}</Typography>
+                      <Typography fontWeight={600}>{event.eventType}</Typography>
                     </Stack>
                     <Typography variant="body2" sx={{ mt: 0.75, wordBreak: 'break-word' }}>{event.message}</Typography>
                     <Typography variant="caption" color="text.secondary">{formatTime(event.createdAtMillis)}{event.tripId ? ` · Trip ${event.tripId}` : ''}{event.email ? ` · ${event.email}` : ''}</Typography>

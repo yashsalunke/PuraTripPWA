@@ -297,7 +297,7 @@ const LocationsTab: React.FC<LocationsTabProps> = ({ tripId, users, getUserName 
   return (
     <Box>
       <Box sx={{ mb: { xs: 2, md: 3 } }}>
-        <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
+        <Typography variant="overline" color="primary" sx={{ fontWeight: 600 }}>
           Locations
         </Typography>
         <Typography variant="h5" sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: { xs: '1.35rem', sm: '1.5rem' } }}>

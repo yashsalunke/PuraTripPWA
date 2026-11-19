@@ -1,10 +1,12 @@
 import { Box, Button, Stack, Typography } from '@mui/material';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { APP_VERSION } from '../config/appVersion';
 
 export default function Footer() {
   const navigate = useNavigate();
-  return <Box component="footer" sx={{ bgcolor: 'background.paper', borderTop: 1, borderColor: 'divider', px: { xs: 1.5, sm: 3 }, py: { xs: 1, sm: 1.25 } }}>
+  const location = useLocation();
+  const showOnMobile = location.pathname === '/';
+  return <Box component="footer" sx={{ display: { xs: showOnMobile ? 'block' : 'none', sm: 'block' }, bgcolor: 'background.paper', borderTop: 1, borderColor: 'divider', px: { xs: 1.5, sm: 3 }, py: { xs: 1, sm: 1.25 } }}>
     <Stack direction="row" spacing={1} justifyContent="center" alignItems="center" sx={{ flexWrap: 'wrap' }}>
       <Typography variant="body2" color="text.secondary">© 2026 YS DIGI</Typography>
       <Button size="small" color="inherit" onClick={() => navigate('/support')}>Support</Button>

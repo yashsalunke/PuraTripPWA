@@ -131,7 +131,7 @@ const TripAnalytics: React.FC = () => {
             Back
           </Button>
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>Analytics</Typography>
+            <Typography variant="overline" color="primary" sx={{ fontWeight: 600 }}>Analytics</Typography>
             <Typography variant="h4" sx={{ fontSize: { xs: '1.7rem', md: '2.125rem' }, wordBreak: 'break-word' }}>
               {trip.name}
             </Typography>
@@ -175,7 +175,7 @@ const TripAnalytics: React.FC = () => {
                       <Stack key={category} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'center' }}>
                         <Typography sx={{ width: { sm: 160 }, fontWeight: 700 }}>{category}</Typography>
                         <Box sx={{ flex: 1 }}><Bar value={amount} max={analytics.maxCategorySpend} color="secondary.main" /></Box>
-                        <Typography sx={{ width: { sm: 160 }, textAlign: { sm: 'right' }, fontWeight: 800 }}>
+                        <Typography sx={{ width: { sm: 160 }, textAlign: { sm: 'right' }, fontWeight: 600 }}>
                           {currency(amount)} ({Math.round((amount / analytics.totalExpense) * 100)}%)
                         </Typography>
                       </Stack>
@@ -193,7 +193,7 @@ const TripAnalytics: React.FC = () => {
                   <Stack key={email} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'center' }}>
                     <Typography sx={{ width: { sm: 220 }, fontWeight: 700, wordBreak: 'break-word' }}>{getUserName(email)}</Typography>
                     <Box sx={{ flex: 1 }}><Bar value={analytics.sharePerPerson[email] || 0} max={analytics.maxShare} color="info.main" /></Box>
-                    <Typography sx={{ width: { sm: 120 }, textAlign: { sm: 'right' }, fontWeight: 800 }}>{currency(analytics.sharePerPerson[email] || 0)}</Typography>
+                    <Typography sx={{ width: { sm: 120 }, textAlign: { sm: 'right' }, fontWeight: 600 }}>{currency(analytics.sharePerPerson[email] || 0)}</Typography>
                   </Stack>
                 ))}
               </Stack>
@@ -210,8 +210,8 @@ const TripAnalytics: React.FC = () => {
                   return (
                     <Box key={email} sx={{ border: 1, borderColor: 'divider', borderRadius: 1.5, p: 1.5 }}>
                       <Stack direction="row" justifyContent="space-between" spacing={1} alignItems="center" sx={{ mb: personExpenses.length ? 1 : 0 }}>
-                        <Typography sx={{ fontWeight: 800, wordBreak: 'break-word' }}>{getUserName(email)}</Typography>
-                        <Typography sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>{currency(total)}</Typography>
+                        <Typography sx={{ fontWeight: 600, wordBreak: 'break-word' }}>{getUserName(email)}</Typography>
+                        <Typography sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{currency(total)}</Typography>
                       </Stack>
                       {personExpenses.length === 0 ? (
                         <Typography variant="body2" color="text.secondary">No expenses paid.</Typography>
@@ -250,7 +250,7 @@ const TripAnalytics: React.FC = () => {
                         <Typography sx={{ fontWeight: 700, wordBreak: 'break-word' }}>{getUserName(email)}</Typography>
                       </Stack>
                       <Box sx={{ flex: 1 }}><Bar value={Math.abs(balance)} max={analytics.maxBalance} color={positive ? 'success.main' : 'error.main'} /></Box>
-                      <Typography sx={{ width: { sm: 160 }, textAlign: { sm: 'right' }, color: positive ? 'success.main' : 'error.main', fontWeight: 800 }}>
+                      <Typography sx={{ width: { sm: 160 }, textAlign: { sm: 'right' }, color: positive ? 'success.main' : 'error.main', fontWeight: 600 }}>
                         {positive ? `Gets ${currency(balance)}` : `Owes ${currency(Math.abs(balance))}`}
                       </Typography>
                     </Stack>

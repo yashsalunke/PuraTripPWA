@@ -182,7 +182,7 @@ const TripTimelineTab: React.FC<TripTimelineTabProps> = ({ expenses, payments, a
   return (
     <Box>
       <Box sx={{ mb: { xs: 2, md: 3 } }}>
-        <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
+        <Typography variant="overline" color="primary" sx={{ fontWeight: 600 }}>
           Activity
         </Typography>
         <Typography variant="h5" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -212,7 +212,7 @@ const TripTimelineTab: React.FC<TripTimelineTabProps> = ({ expenses, payments, a
                 >
                   <Avatar sx={{ bgcolor: item.color }}>{item.icon}</Avatar>
                   <Box sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography variant="subtitle1" sx={{ fontWeight: 800, wordBreak: 'break-word' }}>
+                    <Typography variant="subtitle1" sx={{ fontWeight: 600, wordBreak: 'break-word' }}>
                       {item.title}
                     </Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ wordBreak: 'break-word' }}>

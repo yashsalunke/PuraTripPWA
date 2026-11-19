@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 export default function NotFound() {
   const navigate = useNavigate();
   return <Container component="main" maxWidth="sm" sx={{ py: { xs: 8, md: 14 }, textAlign: 'center' }}>
-    <Typography variant="overline" color="primary" fontWeight={800}>PuraTrip</Typography>
+    <Typography variant="overline" color="primary" fontWeight={600}>PuraTrip</Typography>
     <Typography variant="h3" component="h1" sx={{ mt: 1 }}>Page not found</Typography>
     <Typography color="text.secondary" sx={{ mt: 1.5 }}>That link may be outdated or incomplete.</Typography>
     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} justifyContent="center" sx={{ mt: 3 }}>

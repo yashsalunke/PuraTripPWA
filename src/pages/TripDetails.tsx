@@ -1549,7 +1549,7 @@ const TripDetails: React.FC = () => {
 
   if (accessDenied) {
     const creatorLabel = creatorName || trip?.createdBy || 'your trip organiser';
-    return <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', px: 2, bgcolor: 'background.default' }}><Paper sx={{ maxWidth: 620, p: { xs: 2.5, sm: 4 }, textAlign: 'center' }}><Typography variant="h5" sx={{ fontWeight: 800 }}>You cannot access this trip</Typography><Typography color="text.secondary" sx={{ mt: 1.5 }}>You are not a member of this trip.</Typography><Typography sx={{ mt: 2 }}>Please connect with the trip creator <strong>{creatorLabel}</strong> to be added or to receive an invite.</Typography><Button variant="contained" sx={{ mt: 2 }} onClick={() => navigate('/')}>Back to home</Button></Paper></Box>;
+    return <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', px: 2, bgcolor: 'background.default' }}><Paper sx={{ maxWidth: 620, p: { xs: 2.5, sm: 4 }, textAlign: 'center' }}><Typography variant="h5" sx={{ fontWeight: 600 }}>You cannot access this trip</Typography><Typography color="text.secondary" sx={{ mt: 1.5 }}>You are not a member of this trip.</Typography><Typography sx={{ mt: 2 }}>Please connect with the trip creator <strong>{creatorLabel}</strong> to be added or to receive an invite.</Typography><Button variant="contained" sx={{ mt: 2 }} onClick={() => navigate('/')}>Back to home</Button></Paper></Box>;
   }
   if (!trip) {
     return <PageLoadingSkeleton />;
@@ -1597,7 +1597,7 @@ const TripDetails: React.FC = () => {
       />
 
       <Box sx={{ px: { xs: 1.25, sm: 2, md: 4 }, py: { xs: 1.25, md: 3 }, maxWidth: 1440, mx: 'auto' }}>
-        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
+        <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, alignItems: 'stretch', gap: { xs: 0, md: 3 } }}>
           <TripSectionNavigation value={tabValue} onChange={setTripSection} attention={{ finances: personalSettlementCount, chat: chatUnreadCount, checklist: pendingChecklistCount, decisions: openDecisionCount }} />
           {tabValue === 0 && isEnabled('finances') && (
             <Fab color="primary" variant="extended" aria-label="Add an expense" onClick={openAddExpenseDialog} sx={{ display: { xs: 'flex', sm: 'none' }, position: 'fixed', right: 16, bottom: 'calc(76px + env(safe-area-inset-bottom))', zIndex: (theme) => theme.zIndex.speedDial, minHeight: 60, px: 3, boxShadow: 4 }}>
@@ -1606,7 +1606,7 @@ const TripDetails: React.FC = () => {
           )}
 
         <Suspense fallback={<Box sx={{ display: 'grid', placeItems: 'center', minHeight: 240 }}><Typography>Loading section...</Typography></Box>}>
-        <Box sx={{ pb: { xs: 9, md: 0 }, ...((isArchived || previewMode) && tabValue !== 1 && tabValue !== 3 ? {
+        <Box sx={{ flex: 1, minWidth: 0, pb: { xs: 9, md: 0 }, ...((isArchived || previewMode) && tabValue !== 1 && tabValue !== 3 ? {
           position: 'relative',
           '& button, & [role="button"]': { display: 'none' },
           '& input, & textarea, & select': { pointerEvents: 'none', opacity: 0.55 },

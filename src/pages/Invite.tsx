@@ -125,7 +125,7 @@ const Invite: React.FC = () => {
 
   const preview = trip && (
     <Stack spacing={1} sx={{ mb: 3, textAlign: 'left' }}>
-      <Typography variant="h5" sx={{ fontWeight: 800 }}>{trip.name}</Typography>
+      <Typography variant="h5" sx={{ fontWeight: 600 }}>{trip.name}</Typography>
       <Typography color="text.secondary">Organised by {trip.organiserName || trip.createdBy || 'your trip organiser'}</Typography>
       {(trip.startDate || trip.endDate) && <Chip size="small" label={`${trip.startDate || 'Start date'}${trip.endDate ? ` → ${trip.endDate}` : ''}`} sx={{ alignSelf: 'flex-start' }} />}
       <Typography variant="body2" color="text.secondary">You’ll be able to view plans, coordinate with the group, record shared expenses, and access trip files.</Typography>

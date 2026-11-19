@@ -108,11 +108,11 @@ const Support: React.FC = () => {
       <Header />
       <Container maxWidth="lg" sx={{ py: { xs: 3, md: 5 }, px: { xs: 1.5, sm: 3 } }}>
         <Box sx={{ textAlign: 'center', mb: { xs: 3, md: 4 } }}>
-          <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
-            Help Center
+          <Typography variant="overline" color="primary">
+            Help center
           </Typography>
           <Typography variant="h3" component="h1" gutterBottom sx={{ fontSize: { xs: '2rem', md: '3rem' } }}>
-            PuraTrip Support
+            PuraTrip support
           </Typography>
           <Typography variant="h6" color="text.secondary" sx={{ maxWidth: 760, mx: 'auto' }}>
             Get help with trip planning, shared expenses, mobile verification, media uploads, notifications, and account access.
@@ -127,7 +127,7 @@ const Support: React.FC = () => {
             <Typography variant="h5" component="h2" sx={{ mb: 1 }}>How to use PuraTrip</Typography>
             <Typography color="text.secondary" sx={{ mb: 2 }}>Quick answers for the things users ask most often.</Typography>
             {howTo.map(([question, answer]) => <Accordion key={question} disableGutters elevation={0} sx={{ borderTop: 1, borderColor: 'divider', '&:before': { display: 'none' } }}>
-              <AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography fontWeight={700}>{question}</Typography></AccordionSummary>
+              <AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography fontWeight={600}>{question}</Typography></AccordionSummary>
               <AccordionDetails><Typography color="text.secondary">{answer}</Typography></AccordionDetails>
             </Accordion>)}
           </CardContent>
@@ -139,7 +139,7 @@ const Support: React.FC = () => {
               <Box>
                 <Typography variant="h5" component="h2" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                   <ContactMailIcon color="primary" />
-                  Contact Support
+                  Contact support
                 </Typography>
                 <Typography color="text.secondary" sx={{ maxWidth: 720 }}>
                   If something is not working as expected or you need help with your account, send a support request and include the details below.
@@ -147,10 +147,10 @@ const Support: React.FC = () => {
               </Box>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
                 <Button variant="contained" size="large" startIcon={<EmailIcon />} onClick={handleEmailClick}>
-                  Email Support
+                  Email support
                 </Button>
                 <Button variant="outlined" size="large" startIcon={<WebIcon />} href={appUrl} target="_blank" rel="noopener noreferrer">
-                  Open App
+                  Open app
                 </Button>
               </Stack>
             </Stack>
@@ -171,25 +171,22 @@ const Support: React.FC = () => {
           </CardContent>
         </Card>
 
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' }, gap: 3, mb: 3 }}>
-          {helpTopics.map((topic) => (
-            <Card key={topic.title} sx={{ height: '100%' }}>
-              <CardContent sx={{ p: { xs: 2.5, md: 3 } }}>
-                <Stack direction="row" spacing={1.5} alignItems="flex-start">
-                  <Box sx={{ mt: 0.25 }}>{topic.icon}</Box>
+        <Card sx={{ mb: 3 }}>
+          <CardContent sx={{ p: { xs: 2, md: 3 } }}>
+            <Typography variant="h5" component="h2">Help by topic</Typography>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' }, mt: 1.5, borderTop: 1, borderColor: 'divider' }}>
+              {helpTopics.map((topic, index) => (
+                <Stack key={topic.title} direction="row" spacing={1.5} alignItems="flex-start" sx={{ py: 2, px: { xs: 0, md: 2 }, borderBottom: 1, borderColor: 'divider', borderLeft: { xs: 0, md: index % 2 === 1 ? 1 : 0 } }}>
+                  <Box sx={{ mt: 0.25, color: 'primary.main' }}>{topic.icon}</Box>
                   <Box>
-                    <Typography variant="h6" component="h2">
-                      {topic.title}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {topic.description}
-                    </Typography>
+                    <Typography variant="h6" component="h3">{topic.title}</Typography>
+                    <Typography variant="body2" color="text.secondary">{topic.description}</Typography>
                   </Box>
                 </Stack>
-              </CardContent>
-            </Card>
-          ))}
-        </Box>
+              ))}
+            </Box>
+          </CardContent>
+        </Card>
 
         <Card>
           <CardContent sx={{ p: { xs: 3, md: 4 } }}>

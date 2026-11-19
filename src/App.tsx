@@ -125,16 +125,21 @@ const getTheme = (mode: 'light' | 'dark') => {
     fontFamily: '"Inter", "Roboto", "Helvetica", "Arial", sans-serif',
     button: {
       textTransform: 'none',
-      fontWeight: 700,
+      fontWeight: 600,
     },
     h4: {
-      fontWeight: 700,
+      fontWeight: 600,
     },
     h5: {
-      fontWeight: 700,
+      fontWeight: 600,
     },
     h6: {
-      fontWeight: 700,
+      fontWeight: 600,
+    },
+    overline: {
+      fontWeight: 600,
+      letterSpacing: 0,
+      textTransform: 'none',
     },
   },
   shape: {
@@ -165,9 +170,7 @@ const getTheme = (mode: 'light' | 'dark') => {
           root: {
             backgroundImage: 'none',
             border: isDark ? '1px solid rgba(221, 230, 243, 0.14)' : '1px solid #D8E0EA',
-            boxShadow: isDark
-              ? '0 18px 40px rgba(0, 0, 0, 0.42)'
-              : '0 18px 40px rgba(24, 34, 48, 0.08)',
+            boxShadow: isDark ? 'none' : '0 6px 20px rgba(24, 34, 48, 0.06)',
           },
         },
       },
@@ -186,7 +189,7 @@ const getTheme = (mode: 'light' | 'dark') => {
       MuiChip: {
         styleOverrides: {
           root: {
-            fontWeight: 700,
+            fontWeight: 600,
           },
         },
       },
@@ -194,7 +197,7 @@ const getTheme = (mode: 'light' | 'dark') => {
         styleOverrides: {
           root: {
             minHeight: 52,
-            fontWeight: 700,
+            fontWeight: 600,
           },
         },
       },

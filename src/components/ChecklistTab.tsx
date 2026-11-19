@@ -62,7 +62,7 @@ const ChecklistTab: React.FC<ChecklistTabProps> = ({ tripId, users }) => {
 
   return (
     <Box>
-      <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>Prepare</Typography>
+      <Typography variant="overline" color="primary" sx={{ fontWeight: 600 }}>Prepare</Typography>
       <Typography variant="h5" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}><ChecklistIcon color="primary" /> Shared Checklist</Typography>
       <Card sx={{ mb: 2 }}><CardContent>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5}>

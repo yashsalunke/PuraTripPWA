@@ -56,7 +56,7 @@ const PlannerTab: React.FC<PlannerTabProps> = ({
       <Box sx={{ mb: 3 }}>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} sx={{ mb: 2 }}>
           <Box>
-            <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
+            <Typography variant="overline" color="primary" sx={{ fontWeight: 600 }}>
               Plan
             </Typography>
             <Typography variant="h5" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>

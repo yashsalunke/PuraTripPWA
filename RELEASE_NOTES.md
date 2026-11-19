@@ -1,5 +1,21 @@
 # PuraTrip Release Notes
 
+## Latest improvements — November 19, 2026
+
+### Refreshed Home and Sign-in
+
+- Explore a clearer Home page showing how shared trip planning comes together.
+- Review the 18+ requirement before choosing either Google or mobile login.
+- Sign in through a more focused, easier-to-follow experience.
+
+### A Better Trip Workspace
+
+- On desktop, use the new Route Command Center to see upcoming activities, your balance and trip progress together.
+- On mobile, see your balance, next activity and items needing attention first.
+- Move between Home, Plan, Money, Updates and More using the mobile trip navigation.
+- Open both Chat and Timeline from Updates.
+- Use the refreshed experience comfortably in light or dark mode.
+
 ## Prepared privacy update — October 27, 2026
 
 This entry is prepared release copy; availability depends on the version in use.

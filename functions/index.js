@@ -624,7 +624,7 @@ async function sendNotificationToUsers(userEmails, title, body, data = {}) {
         userData.fcmToken,
         ...(Array.isArray(userData.fcmTokens) ? userData.fcmTokens : []),
       ].filter((token) => typeof token === 'string' && token.trim());
-      if (privacy.policy.hasAppAccess(userData) && userData.consentPreferences?.notifications === true && userData.notificationsEnabled !== false && (!preference || userData.notificationPreferences?.[preference] !== false) && (!['admin_broadcast', 'release_update'].includes(data.type) || userData.consentPreferences?.marketing === true)) {
+      if (privacy.policy.hasAppAccess(userData) && userData.consentPreferences?.notifications !== false && userData.notificationsEnabled !== false && (!preference || userData.notificationPreferences?.[preference] !== false) && (!['admin_broadcast', 'release_update'].includes(data.type) || userData.consentPreferences?.marketing !== false)) {
         userTokens.forEach((token) => tokenOwners.set(token, doc.ref));
       }
     });

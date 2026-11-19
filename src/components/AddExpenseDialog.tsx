@@ -128,7 +128,7 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
     >
       <Stack spacing={2.25}>
         <Box component="section">
-          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 800, mb: 1 }}>Details</Typography>
+          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 1 }}>Details</Typography>
           <Stack spacing={1.25}>
             <TextField
               autoFocus
@@ -162,7 +162,7 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
         <Divider />
 
         <Box component="section">
-          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 800, mb: 1 }}>Payer</Typography>
+          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 1 }}>Payer</Typography>
           <FormControl fullWidth error={Boolean(expensePaidByError)}>
             <InputLabel>Paid by</InputLabel>
             <Select value={expensePaidBy} label="Paid by" onChange={(event) => setExpensePaidBy(event.target.value)}>
@@ -175,7 +175,7 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
         <Divider />
 
         <Box component="section">
-          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 800, mb: 1 }}>Split</Typography>
+          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 1 }}>Split</Typography>
           <FormControl fullWidth>
             <InputLabel id="expense-split-mode-label">Split amounts</InputLabel>
             <Select labelId="expense-split-mode-label" label="Split amounts" value={expenseSplitMode} onChange={(event) => handleSplitModeChange(event.target.value as 'equal' | 'percentage' | 'amount')}>

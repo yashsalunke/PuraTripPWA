@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Typography, Card, CardContent, Avatar, Chip, IconButton, Grow, Box, Button, Stack, Tooltip, TextField, Alert, Autocomplete, createFilterOptions, Dialog, DialogTitle, DialogContent, DialogActions, MenuItem } from '@mui/material';
+import { Typography, Card, CardContent, Avatar, Chip, IconButton, Box, Button, Stack, Tooltip, TextField, Alert, Autocomplete, createFilterOptions, Dialog, DialogTitle, DialogContent, DialogActions, MenuItem } from '@mui/material';
 import { People as PeopleIcon, Delete as DeleteIcon, ExitToApp as LeaveIcon, PersonAdd as PersonAddIcon, Share as ShareIcon, PersonOutline as DummyPersonIcon, MergeType as MergeIcon } from '@mui/icons-material';
 import { auth } from '../firebase/config';
 import { formatUserNameEmail } from '../utils/userDisplay';
@@ -115,7 +115,7 @@ const ParticipantsTab: React.FC<ParticipantsTabProps> = ({
   return (
     <Box>
       <Box sx={{ mb: { xs: 2, md: 3 } }}>
-        <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
+        <Typography variant="overline" color="primary" sx={{ fontWeight: 600 }}>
           People
         </Typography>
         <Typography variant="h5" sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: { xs: '1.35rem', sm: '1.5rem' } }}>
@@ -187,9 +187,8 @@ const ParticipantsTab: React.FC<ParticipantsTabProps> = ({
         </Card>
       )}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)' }, gap: { xs: 1.5, md: 2 } }}>
-        {trip.users.map((email, index) => (
-          <Grow in={true} style={{ transformOrigin: '0 0 0' }} timeout={300 + index * 100} key={email}>
-            <Card sx={{ transition: 'transform 160ms ease, box-shadow 160ms ease', '&:hover': { transform: { sm: 'translateY(-2px)' } } }}>
+        {trip.users.map((email) => (
+            <Card key={email} sx={{ transition: 'background-color 160ms ease, border-color 160ms ease', '&:hover': { bgcolor: 'action.hover', borderColor: 'primary.light' } }}>
               <CardContent sx={{ p: { xs: 2, md: 2.5 }, display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'stretch', sm: 'center' }, justifyContent: 'space-between', gap: { xs: 1.5, md: 2 } }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0, flex: 1 }}>
                   <Avatar src={users[email]?.photoURL} sx={{ mr: 1.5, bgcolor: 'secondary.main', width: { xs: 42, sm: 48 }, height: { xs: 42, sm: 48 } }}>{getUserName(email)[0].toUpperCase()}</Avatar>
@@ -224,7 +223,6 @@ const ParticipantsTab: React.FC<ParticipantsTabProps> = ({
                 </Stack>
               </CardContent>
             </Card>
-          </Grow>
         ))}
         {dummyUsers.some((user) => !user.mergedInto) && (
           <Typography variant="subtitle1" sx={{ gridColumn: '1 / -1', mt: 1, fontWeight: 700 }}>

@@ -78,7 +78,7 @@ const WhatsNewDialog: React.FC = () => {
       <DialogContent dividers>
         {CURRENT_RELEASE.sections.map((section) => (
           <Box key={section.title} sx={{ mb: 2.5 }}>
-            <Typography variant="subtitle1" sx={{ fontWeight: 800, mb: 1 }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
               {section.title}
             </Typography>
             <List dense disablePadding>

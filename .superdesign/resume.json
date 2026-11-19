@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 1,
+  "targets": {
+    "/": {
+      "targetKind": "existing-ui",
+      "projectId": "fa912b65-aebe-472c-8eb4-fb1c6f93b305",
+      "baselineDraftId": "c85f86b4-16d4-460b-a6d3-400e378462c9",
+      "activeDraftId": "1d81b80a-0e5c-486c-8ccc-4d6e83763df1",
+      "designSystemPath": ".superdesign/design-system.md",
+      "referenceIds": [
+        "public-ic_launcher.webp"
+      ],
+      "brandAssets": {
+        "logo": {
+          "assetKey": "public-ic_launcher.webp",
+          "url": "https://vgbujcuwptvheqijyjbe.supabase.co/storage/v1/object/public/hmac-uploads/projects/fa912b65-aebe-472c-8eb4-fb1c6f93b305/brand-assets/public-ic_launcher.webp/ic_launcher.webp",
+          "sourcePath": "public/ic_launcher.webp"
+        }
+      },
+      "contextFiles": [
+        ".superdesign/design-system.md",
+        "src/pages/Home.tsx",
+        "src/components/Header.tsx",
+        "src/App.tsx",
+        "src/index.css",
+        ".superdesign/init/theme.md"
+      ],
+      "fingerprints": {
+        ".superdesign/design-system.md": "7a353171d8366d41807713e4f631d89e1daf58938b6458b48307332d2802bbd6",
+        "src/pages/Home.tsx": "3432541c1fcd40f3913b6f1cb297895f3f829a772dab8e277245d5d282326518",
+        "src/components/Header.tsx": "2b65b921416aca13428378d04cb8b2d56f44e3d3f468e9c0a2ce541026b40da9",
+        "src/App.tsx": "bd7a62eaf03389d6ac185d2ce5743b00aaf527f5b604887fd13f97aed73e95af",
+        "src/index.css": "ced0891fabf49565a723df53d90f1fa6946d36a9a70d1d1b37cdcabe3dc1ec0c",
+        ".superdesign/init/theme.md": "588b504336138a485ed81f39359fe89e5aacbfb14f903b30649c4619d023f05f"
+      },
+      "components": [
+        {
+          "name": "Header",
+          "id": "b4a1a6c0-39c3-451a-aaa8-5da2dab08c74",
+          "sourcePath": "src/components/Header.tsx",
+          "logoAssetKey": "public-ic_launcher.webp"
+        }
+      ],
+      "drafts": {
+        "c85f86b4-16d4-460b-a6d3-400e378462c9": {
+          "title": "PuraTrip Signed-Out Home",
+          "visualDirection": "faithful current signed-out Home baseline",
+          "parentDraftId": null,
+          "currentVersion": 1
+        },
+        "1d81b80a-0e5c-486c-8ccc-4d6e83763df1": {
+          "title": "PuraTrip Signed-Out Home - Asymmetric Hero",
+          "visualDirection": "product-workspace-led asymmetric hero",
+          "parentDraftId": "c85f86b4-16d4-460b-a6d3-400e378462c9",
+          "currentVersion": 1
+        },
+        "23bb922e-0a3a-4da1-a5fe-e9ad8b5b1271": {
+          "title": "PuraTrip Signed-Out Home - Journey-Led",
+          "visualDirection": "route-led product story",
+          "parentDraftId": "c85f86b4-16d4-460b-a6d3-400e378462c9",
+          "currentVersion": 1
+        }
+      },
+      "updatedAt": "2026-11-19T11:26:03.8337057+05:30"
+    },
+    "/login": {
+      "targetKind": "existing-ui",
+      "projectId": "fa912b65-aebe-472c-8eb4-fb1c6f93b305",
+      "baselineDraftId": "9e92fe7b-c1c4-4457-bba6-2edd5ae0652b",
+      "activeDraftId": "08e13190-97a9-4a86-b145-a8ca257bbfec",
+      "designSystemPath": ".superdesign/design-system.md",
+      "referenceIds": ["public-ic_launcher.webp"],
+      "brandAssets": {
+        "logo": {
+          "assetKey": "public-ic_launcher.webp",
+          "url": "https://vgbujcuwptvheqijyjbe.supabase.co/storage/v1/object/public/hmac-uploads/projects/fa912b65-aebe-472c-8eb4-fb1c6f93b305/brand-assets/public-ic_launcher.webp/ic_launcher.webp",
+          "sourcePath": "public/ic_launcher.webp"
+        }
+      },
+      "contextFiles": [
+        ".superdesign/design-system.md",
+        "src/pages/Login.tsx",
+        "src/App.tsx",
+        "src/index.css",
+        ".superdesign/init/theme.md"
+      ],
+      "fingerprints": {
+        ".superdesign/design-system.md": "7a353171d8366d41807713e4f631d89e1daf58938b6458b48307332d2802bbd6",
+        "src/pages/Login.tsx": "84044d799028f8b9d1a0957dff30c1d5e9e83e5f5a9e232263f0f4b87682fe11",
+        "src/App.tsx": "bd7a62eaf03389d6ac185d2ce5743b00aaf527f5b604887fd13f97aed73e95af",
+        "src/index.css": "ced0891fabf49565a723df53d90f1fa6946d36a9a70d1d1b37cdcabe3dc1ec0c",
+        ".superdesign/init/theme.md": "588b504336138a485ed81f39359fe89e5aacbfb14f903b30649c4619d023f05f"
+      },
+      "drafts": {
+        "9e92fe7b-c1c4-4457-bba6-2edd5ae0652b": {
+          "title": "Current PuraTrip Login",
+          "visualDirection": "faithful current Login baseline",
+          "parentDraftId": null,
+          "currentVersion": 1
+        },
+        "697af50e-f2bb-4849-84aa-53bea2c1e9b2": {
+          "title": "PuraTrip Login - Workspace-led",
+          "visualDirection": "Home-consistent asymmetric workspace entry",
+          "parentDraftId": "9e92fe7b-c1c4-4457-bba6-2edd5ae0652b",
+          "currentVersion": 3
+        },
+        "08e13190-97a9-4a86-b145-a8ca257bbfec": {
+          "title": "PuraTrip Login - Auth-focused",
+          "visualDirection": "focused authentication with compact travel proof",
+          "parentDraftId": "9e92fe7b-c1c4-4457-bba6-2edd5ae0652b",
+          "currentVersion": 4
+        }
+      },
+      "updatedAt": "2026-11-19T11:59:51.7834349+05:30"
+    },
+    "/trip/:tripId": {
+      "targetKind": "existing-ui",
+      "projectId": "fa912b65-aebe-472c-8eb4-fb1c6f93b305",
+      "baselineDraftId": "9c2fbfde-a15c-4e0c-b22e-0cd6d6ebad33",
+      "activeDraftId": "0f4a8f21-7b77-4f49-87bc-e212ee4a98aa",
+      "designSystemPath": ".superdesign/design-system.md",
+      "contextFiles": [
+        ".superdesign/design-system.md",
+        "src/pages/TripDetails.tsx:1548:1755",
+        "src/components/TripHeader.tsx",
+        "src/components/trip/TripSectionNavigation.tsx",
+        "src/components/TripRecapTab.tsx",
+        "src/App.tsx",
+        "src/index.css",
+        ".superdesign/init/theme.md"
+      ],
+      "fingerprints": {
+        ".superdesign/design-system.md": "7a353171d8366d41807713e4f631d89e1daf58938b6458b48307332d2802bbd6",
+        "src/pages/TripDetails.tsx": "0ab9469b048f6c563beb381d9f45b62b7dc32a3f85ba243b190628370d0ac7d7",
+        "src/components/TripHeader.tsx": "8b89f87635d453539a086fa6089b8c6a5392b4631038443f79085fedf507dba8",
+        "src/components/trip/TripSectionNavigation.tsx": "f595d3cc700e455d84356fd08c235e62a6e0547ec069bbd40349c73c6402371d",
+        "src/components/TripRecapTab.tsx": "69e3e74e10c20bc8e1ca4df4edc7652e14f589719e697c65e45e5911d323977c",
+        "src/App.tsx": "bd7a62eaf03389d6ac185d2ce5743b00aaf527f5b604887fd13f97aed73e95af",
+        "src/index.css": "ced0891fabf49565a723df53d90f1fa6946d36a9a70d1d1b37cdcabe3dc1ec0c",
+        ".superdesign/init/theme.md": "588b504336138a485ed81f39359fe89e5aacbfb14f903b30649c4619d023f05f"
+      },
+      "drafts": {
+        "9c2fbfde-a15c-4e0c-b22e-0cd6d6ebad33": {
+          "title": "Current PuraTrip Trip Workspace",
+          "visualDirection": "faithful current workspace baseline",
+          "parentDraftId": null,
+          "currentVersion": 1
+        },
+        "0f4a8f21-7b77-4f49-87bc-e212ee4a98aa": {
+          "title": "PuraTrip Trip - Route Command Center",
+          "visualDirection": "route-first command center with sidebar navigation",
+          "parentDraftId": null,
+          "currentVersion": 1
+        },
+        "1955bb76-4665-4812-909f-a3317d8827bb": {
+          "title": "PuraTrip Trip - Activity Dashboard",
+          "visualDirection": "attention and activity-first dashboard with top tabs",
+          "parentDraftId": null,
+          "currentVersion": 1
+        },
+        "d117ef7f-f20a-4045-88e7-70bfc06ed97d": {
+          "title": "PuraTrip Trip - Route Command Center Mobile",
+          "visualDirection": "mobile route-first command center with persistent bottom navigation",
+          "parentDraftId": "0f4a8f21-7b77-4f49-87bc-e212ee4a98aa",
+          "currentVersion": 1
+        },
+        "c2aa8ffb-4bfb-4538-902f-b2aa4289acaa": {
+          "title": "PuraTrip Trip - Activity Dashboard Mobile",
+          "visualDirection": "mobile attention-first dashboard with persistent bottom navigation",
+          "parentDraftId": "1955bb76-4665-4812-909f-a3317d8827bb",
+          "currentVersion": 1
+        }
+      },
+      "updatedAt": "2026-11-19T13:00:00+05:30"
+    }
+  }
+}

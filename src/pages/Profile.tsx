@@ -321,7 +321,7 @@ const Profile: React.FC = () => {
 
         <Card>
           <CardContent sx={{ p: { xs: 3, md: 4 } }}>
-            <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
+            <Typography variant="overline" color="primary" sx={{ fontWeight: 600 }}>
               Account
             </Typography>
             <Typography variant="h4" component="h1" sx={{ mb: 3 }}>

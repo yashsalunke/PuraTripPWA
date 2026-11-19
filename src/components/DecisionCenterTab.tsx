@@ -251,7 +251,7 @@ const DecisionCenterTab: React.FC<Props> = ({ tripId, users }) => {
 
   return <Box>
     <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={1.5} sx={{ mb: 2 }}>
-      <Box><Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>Choose together</Typography><Typography variant="h5" sx={{ display: 'flex', gap: 1, alignItems: 'center' }}><DecisionIcon color="primary" />Decision Center</Typography></Box>
+      <Box><Typography variant="overline" color="primary" sx={{ fontWeight: 600 }}>Choose together</Typography><Typography variant="h5" sx={{ display: 'flex', gap: 1, alignItems: 'center' }}><DecisionIcon color="primary" />Decision Center</Typography></Box>
       <Stack direction="row" gap={1} alignItems="center">{syncChip}<Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>New decision</Button></Stack>
     </Stack>
     {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}

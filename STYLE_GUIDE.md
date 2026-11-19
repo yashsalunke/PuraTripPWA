@@ -13,7 +13,7 @@ Use plain language for adults aged 18 and over. Keep optional consent choices se
 
 ## Brand direction
 
-PuraTrip should feel calm, dependable, practical, and travel-friendly. Prefer clear hierarchy, generous touch targets, restrained decoration, and copy that helps a group act quickly.
+PuraTrip should feel practical, companionable, optimistic, and travel-friendly. Its visual world is maps, routes, and natural travel light. Prefer clear hierarchy, generous touch targets, restrained decoration, and copy that helps a group act quickly. Use a subtle route line as the recurring signature; keep rich colour concentrated in travel artwork and meaningful finance or itinerary data.
 
 ## Colour palette
 
@@ -39,9 +39,9 @@ Use white or the theme contrast text on filled buttons. Do not use colour as the
 
 - Font stack: `Inter`, `Roboto`, `Helvetica`, `Arial`, sans-serif.
 - Use MUI `Typography` variants instead of ad-hoc font sizes.
-- Headings: bold and short; use `h1`/`h2` for page hierarchy and `h6`/`subtitle` for cards.
+- Headings: short and primarily `600`; use size and colour for hierarchy rather than weights above `600`.
 - Supporting text: `body2` or `caption` with `text.secondary`.
-- Labels and status overlines may use uppercase with strong weight and modest letter spacing.
+- Use sentence case for headings, buttons, labels, and overlines. Keep overlines at normal tracking.
 - Finance values and user-specific settlement copy must remain highly legible; use whole-rupee formatting and “You pay” / “You get” wording.
 
 ## Layout and spacing
@@ -59,6 +59,9 @@ Use white or the theme contrast text on filled buttons. Do not use colour as the
 - Secondary action: outlined or `secondary` button.
 - Destructive action: `error`, with a confirmation step when data may be lost.
 - Prefer `Card`, `Dialog`, `Alert`, `Chip`, `Tabs`, and `Stack` from MUI for consistent behavior.
+- Cards use a quiet divider border. Light mode may use `0 6px 20px rgba(24, 34, 48, 0.06)`; dark mode uses surface steps and borders without a shadow.
+- Do not lift or scale cards and media on hover. Use a quick background or border-colour change; keep press feedback subtle.
+- Avoid hue gradients on app surfaces. Semantic colour communicates status, while the primary accent identifies the main action or selection.
 - Touch targets should be at least `44px` on coarse pointers.
 - Provide visible focus states, meaningful labels, keyboard support, and reduced-motion behavior.
 - Use `prefers-reduced-motion: reduce`; never make essential information depend on animation.
@@ -67,11 +70,14 @@ Use white or the theme contrast text on filled buttons. Do not use colour as the
 
 - Preserve the official PuraTrip logo and exact app screenshots in marketing assets.
 - Prefer clean travel imagery with natural light, real people, maps, or trip-planning context.
+- Reserve `/social-preview.png` for Open Graph and Twitter link previews rather than placing it inside the product UI.
 - Avoid cluttered gradients, excessive shadows, fake UI screenshots, and unreadable text embedded in images.
 
 ## Do / avoid
 
 - Do use theme tokens, semantic status colours, concise copy, and real responsive testing.
+- Do group related information with spacing and dividers before adding another card.
 - Avoid introducing a new colour without adding it to the theme and this guide.
+- Avoid repeated equal cards when a route sequence, list, or dominant content panel gives the screen clearer hierarchy.
 - Avoid inline one-off styling when an existing MUI variant or shared token covers the need.
 - Avoid relying on colour alone for finance, error, permission, or trip status.

@@ -26,7 +26,7 @@ class AppErrorBoundary extends React.Component<React.PropsWithChildren, State> {
     return (
       <Box sx={{ maxWidth: 640, mx: 'auto', p: 3 }}>
         <Alert severity="error">
-          <Typography fontWeight={800}>PuraTrip could not display this screen.</Typography>
+          <Typography fontWeight={600}>PuraTrip could not display this screen.</Typography>
           <Typography variant="body2">The error was recorded. Refresh to try again.</Typography>
           <Button sx={{ mt: 1 }} size="small" variant="contained" onClick={() => window.location.reload()}>Refresh</Button>
         </Alert>

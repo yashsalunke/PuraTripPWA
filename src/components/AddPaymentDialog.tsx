@@ -87,7 +87,7 @@ const AddPaymentDialog: React.FC<AddPaymentDialogProps> = ({
         )}
 
         <Box component="section">
-          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 800, mb: 1 }}>People</Typography>
+          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 1 }}>People</Typography>
           <Stack spacing={1.5}>
             <FormControl fullWidth error={Boolean(paymentFromError)}>
               <InputLabel>From</InputLabel>
@@ -107,7 +107,7 @@ const AddPaymentDialog: React.FC<AddPaymentDialogProps> = ({
         </Box>
 
         <Box component="section">
-          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 800, mb: 1 }}>Payment</Typography>
+          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 1 }}>Payment</Typography>
           <Stack spacing={1.5}>
             <TextField
               label="Amount"

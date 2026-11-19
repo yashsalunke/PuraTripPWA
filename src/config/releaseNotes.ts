@@ -1,16 +1,25 @@
 // Defines the What's New payload; changing the id causes clients to show the release dialog once.
 export const CURRENT_RELEASE = {
-  id: '2026-10-29-ai-chat-safety-and-history-1',
+  id: '2026-11-19-home-login-trip-redesign-1',
   title: "What's New",
-  subtitle: 'New AI trip planner for smarter itinerary planning',
+  subtitle: 'A clearer PuraTrip from sign-in to trip planning',
   highlights: [
-    'Use the new AI trip planner to get itinerary ideas and practical travel guidance.',
-    'Resume saved AI planning chats from a compact dropdown.',
-    'Keep AI replies limited to trip planning and block unsafe or adult-rated requests before Gemini.',
-    'Review minimal safety-report metadata for blocked requests without storing prompt text.',
-    'Read longer AI replies clearly and collapse them when needed.',
+    'Explore a refreshed Home page that shows how group trips come together.',
+    'See the 18+ requirement clearly before choosing Google or mobile login.',
+    'Use the new desktop Route Command Center to see your next plans, balance and trip progress.',
+    'Use an attention-first mobile dashboard with faster access to what needs action.',
+    'Find Chat and Timeline together under Updates on mobile.',
   ],
   sections: [
+    { title: 'Refreshed PuraTrip Experience', items: [
+      'See a clearer Home page focused on shared planning, expenses, updates and memories.',
+      'Review the 18+ requirement in its own section before using either Google or mobile login.',
+      'On desktop, use the Route Command Center to see upcoming activities, your balance and trip progress together.',
+      'On mobile, see your balance, next activity and items needing attention first.',
+      'Move between Home, Plan, Money, Updates and More from the mobile trip navigation.',
+      'Open both Chat and Timeline from Updates.',
+      'Use the refreshed layouts comfortably in light or dark mode.',
+    ] },
     { title: 'New AI Trip Planner', items: [
       'Chat with AI for destinations, itineraries, activities, timing and practical travel logistics.',
       'Open the trip-specific AI planner directly from the Trip Dashboard or Itinerary section.',

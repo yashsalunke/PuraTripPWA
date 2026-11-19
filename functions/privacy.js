@@ -46,8 +46,8 @@ async function notificationAllowed(email, type, marketing = false) {
     : /payment|settled|debt/.test(type || '') ? 'payments' : /media|photo/.test(type || '') ? 'media' : /plan|itinerary/.test(type || '') ? 'planner' : null;
   return profiles.some((doc) => {
     const value = doc.data();
-    return policy.hasAppAccess(value) && value.consentPreferences?.notifications === true
-      && (!marketing || value.consentPreferences?.marketing === true)
+    return policy.hasAppAccess(value) && value.consentPreferences?.notifications !== false
+      && (!marketing || value.consentPreferences?.marketing !== false)
       && (!key || value.notificationPreferences?.[key] !== false);
   });
 }
@@ -78,7 +78,7 @@ function register({ enforceRateLimit, callerKey, requireAdminCallable }) {
   endpoints.updateMyPrivacyPreferences = functions.https.onCall(async (data, context) => {
     const identity = await ownProfile(context);
     enforceRateLimit(callerKey(context, 'privacy-preferences'), 15);
-    const selection = data?.withdrawEssential === true ? policy.preferences({}) : policy.preferences(data?.preferences);
+    const selection = data?.withdrawEssential === true ? policy.preferences({ notifications: false, marketing: false }) : policy.preferences(data?.preferences);
     const accepted = data?.withdrawEssential !== true;
     const batch = db().batch();
     batch.set(identity.ref, { privacyConsent: accepted, consentPreferences: selection,
@@ -143,9 +143,23 @@ function register({ enforceRateLimit, callerKey, requireAdminCallable }) {
     // Tokens and consent history are never included in the Admin directory.
     return { users: snapshot.docs.map((doc) => {
       const value = doc.data();
-      const fields = ['uid', 'email', 'name', 'displayName', 'photoURL', 'createdAt', 'createdAtMillis', 'updatedAt', 'lastLoginAt', 'lastActiveAt', 'loginCount', 'phoneNumber', 'mobileNumber', 'phoneLinked', 'phoneDiscoverable', 'notificationPreferences', 'notifications', 'adultConfirmed', 'privacyConsent', 'privacyNoticeVersion', 'erasureRequested'];
+      const fields = ['uid', 'email', 'name', 'displayName', 'photoURL', 'createdAt', 'createdAtMillis', 'updatedAt', 'lastLoginAt', 'lastActiveAt', 'loginCount', 'phoneNumber', 'mobileNumber', 'phoneLinked', 'phoneDiscoverable', 'notificationPreferences', 'notifications', 'consentPreferences', 'notificationsEnabled', 'adultConfirmed', 'privacyConsent', 'privacyNoticeVersion', 'erasureRequested'];
       return { ...Object.fromEntries(fields.filter((key) => key in value).map((key) => [key, value[key]])), id: doc.id };
     }) };
+  });
+  endpoints.enableDefaultNotificationsForAll = functions.https.onCall(async (_data, context) => {
+    await requireAdminCallable(context);
+    const snapshot = await db().collection('users').get();
+    const batch = db().batch();
+    let updated = 0;
+    snapshot.docs.forEach((entry) => {
+      const value = entry.data() || {};
+      if (!value.privacyConsent || value.erasureRequested) return;
+      batch.set(entry.ref, { consentPreferences: { ...(value.consentPreferences || {}), notifications: true, marketing: true }, notificationsEnabled: true, updatedAt: stamp() }, { merge: true });
+      updated += 1;
+    });
+    if (updated) await batch.commit();
+    return { updated };
   });
   endpoints.createPrivacyRequest = functions.https.onCall(async (data, context) => {
     const identity = await ownProfile(context, false);
@@ -219,7 +233,7 @@ function register({ enforceRateLimit, callerKey, requireAdminCallable }) {
     await db().runTransaction(async (tx) => {
       const previous = await tx.get(job);
       if (previous.exists) return;
-      tx.set(identity.ref, { erasureRequested: true, privacyConsent: false, consentPreferences: policy.preferences({}), fcmTokens: [], fcmToken: '', updatedAt: stamp() }, { merge: true });
+      tx.set(identity.ref, { erasureRequested: true, privacyConsent: false, consentPreferences: policy.preferences({ notifications: false, marketing: false }), fcmTokens: [], fcmToken: '', updatedAt: stamp() }, { merge: true });
       tx.create(job, { uid: identity.uid, email: identity.email, status: 'queued', createdAt: stamp(), expiresAt: expiry() });
     });
     await admin.auth().revokeRefreshTokens(identity.uid);

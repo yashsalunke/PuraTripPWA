@@ -432,11 +432,10 @@ const Home: React.FC = () => {
           borderColor: 'divider',
           boxShadow: 'none',
           bgcolor: 'background.paper',
-          transition: 'transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease',
+          transition: 'background-color 160ms ease, border-color 160ms ease',
           '&:hover': {
-            transform: 'translateY(-3px)',
             borderColor: 'primary.light',
-            boxShadow: (theme) => `0 24px 60px ${alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.22 : 0.14)}`,
+            bgcolor: 'action.hover',
           },
         }}
       >
@@ -465,12 +464,12 @@ const Home: React.FC = () => {
               <Typography variant="body2" color="text.secondary">
                 {trip.users.length} member{trip.users.length === 1 ? '' : 's'}{isPinned ? ' · Pinned' : ''}
               </Typography>
-              <Chip size="small" label={tripStatus} color={tripStatus === 'Needs attention' ? 'warning' : tripStatus === 'Settled' ? 'success' : tripStatus === 'Archived' ? 'default' : 'primary'} sx={{ mt: 0.75, fontWeight: 800 }} />
+              <Chip size="small" label={tripStatus} color={tripStatus === 'Needs attention' ? 'warning' : tripStatus === 'Settled' ? 'success' : tripStatus === 'Archived' ? 'default' : 'primary'} sx={{ mt: 0.75, fontWeight: 600 }} />
             </Box>
           </Stack>
 
           <Box sx={{ mt: { xs: 1.25, sm: 1.5 }, ml: { xs: 0, sm: 10.5 } }}>
-            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
               {balanceLabel}
             </Typography>
             <Typography
@@ -478,7 +477,7 @@ const Home: React.FC = () => {
               sx={{
                 mt: 0.15,
                 color: roundedBalance > 0 ? 'success.main' : roundedBalance < 0 ? 'error.main' : 'text.primary',
-                fontWeight: 800,
+                fontWeight: 600,
               }}
             >
               {balanceValue}
@@ -516,87 +515,141 @@ const Home: React.FC = () => {
   };
 
   if (!user) {
+    const previewStops = [
+      { time: '09:30', title: 'Arrive in Panjim', detail: 'Airport pickup confirmed' },
+      { time: '13:00', title: 'Check in by the coast', detail: '4 travellers · 3 nights' },
+      { time: '18:30', title: 'Sunset and dinner', detail: 'Table saved for the group' },
+    ];
+    const featureGroups = [
+      {
+        title: 'Plan and coordinate',
+        items: [
+          { icon: <TripIcon />, title: 'Shared planning', text: 'Keep itinerary notes, people, locations, and decisions in one trip space.' },
+          { icon: <GroupsIcon />, title: 'Team access', text: 'Invite participants and keep everyone working from the same trip view.' },
+          { icon: <ChatIcon />, title: 'Group chat', text: 'Discuss plans, mention people, and run polls without changing apps.' },
+        ],
+      },
+      {
+        title: 'Split and remember',
+        items: [
+          { icon: <MoneyIcon />, title: 'Clear money', text: 'Track expenses, payments, balances, and settlement suggestions.' },
+          { icon: <FolderIcon />, title: 'Docs and media', text: 'Keep travel documents, photos, and videos organised by trip.' },
+          { icon: <PhotoIcon />, title: 'Trip memories', text: 'Bring the group’s media together and generate a simple recap.' },
+        ],
+      },
+    ];
+
     return (
       <Box component="main" sx={{ minHeight: '100%', bgcolor: 'background.default' }}>
-        <Container maxWidth="lg" sx={{ py: { xs: 4, md: 7 }, px: { xs: 1.5, sm: 3 } }}>
-          <Stack spacing={{ xs: 3, md: 5 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
+        <Container maxWidth="lg" sx={{ pt: { xs: 2.5, md: 4 }, pb: { xs: 8, md: 12 }, px: { xs: 2, sm: 3 } }}>
+          <Stack spacing={{ xs: 6, md: 9 }}>
+            <Box component="nav" aria-label="Public navigation" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
               <Stack direction="row" spacing={1.5} alignItems="center">
-                <Avatar src="/ic_launcher.webp" alt="PuraTrip logo" sx={{ width: 48, height: 48 }} />
-                <Box>
-                  <Typography variant="h5">PuraTrip</Typography>
-                  <Typography color="text.secondary">Group travel planning</Typography>
-                </Box>
+                <Avatar src="/ic_launcher.webp" alt="PuraTrip logo" variant="rounded" sx={{ width: { xs: 40, md: 48 }, height: { xs: 40, md: 48 }, border: 1, borderColor: 'divider' }} />
+                <Typography variant="h6">PuraTrip</Typography>
               </Stack>
-              <Button variant="contained" onClick={() => navigate('/login')}>
-                Login
+              <Button variant="contained" onClick={() => navigate('/login')} sx={{ minHeight: 44 }}>
+                Log in
               </Button>
             </Box>
 
-            <Box sx={{ py: { xs: 3, md: 5 } }}>
-              <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
-                Travel together
-              </Typography>
-              <Typography variant="h3" component="h1" sx={{ mt: 1, maxWidth: 760, fontSize: { xs: '2.1rem', md: '3rem' } }}>
-                Plan trips, split costs, and keep group memories in one workspace.
-              </Typography>
-              <Typography color="text.secondary" sx={{ mt: 2, maxWidth: 680, fontSize: { xs: '1rem', md: '1.1rem' } }}>
-                PuraTrip helps travel groups coordinate plans, expenses, documents, photos, locations, chats, polls, and trip recaps after sign in.
-              </Typography>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mt: 3 }}>
-                <Button variant="contained" size="large" onClick={() => navigate('/login')}>
-                  Get Started
-                </Button>
-                <Button variant="outlined" size="large" onClick={() => navigate('/support')}>
-                  Take the app tour
-                </Button>
-              </Stack>
+            <Box component="section" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) minmax(420px, 0.92fr)' }, alignItems: 'center', gap: { xs: 6, lg: 8 } }}>
+              <Box>
+                <Typography variant="overline" color="primary">Travel together</Typography>
+                <Typography variant="h2" component="h1" sx={{ mt: 1.5, maxWidth: 680, fontSize: { xs: '2.35rem', sm: '3rem', md: '3.65rem' }, lineHeight: 1.08, letterSpacing: '-0.035em', fontWeight: 600 }}>
+                  One place for the trip everyone is planning
+                </Typography>
+                <Typography color="text.secondary" sx={{ mt: 2.5, maxWidth: 620, fontSize: { xs: '1rem', md: '1.15rem' }, lineHeight: 1.7 }}>
+                  Build the itinerary, keep the group aligned, split shared costs, and bring every travel memory home together.
+                </Typography>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mt: 3.5 }}>
+                  <Button variant="contained" size="large" onClick={() => navigate('/login')}>Start planning</Button>
+                  <Button variant="outlined" size="large" onClick={() => navigate('/support')}>Explore PuraTrip</Button>
+                </Stack>
+                <Stack direction="row" spacing={1.25} useFlexGap flexWrap="wrap" sx={{ mt: 3 }}>
+                  {['Shared itinerary', 'Clear balances', 'One group space'].map((label) => <Chip key={label} label={label} size="small" variant="outlined" />)}
+                </Stack>
+              </Box>
+
+              <Card sx={{ borderRadius: { xs: 2, md: 3 }, overflow: 'hidden', boxShadow: (theme) => theme.palette.mode === 'dark' ? 'none' : '0 20px 48px rgba(24, 34, 48, 0.10)' }}>
+                <Box sx={{ px: { xs: 2, sm: 2.5 }, py: 2, bgcolor: (theme) => alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.12 : 0.05), borderBottom: 1, borderColor: 'divider' }}>
+                  <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={2}>
+                    <Box><Typography variant="h6">Goa with friends</Typography><Typography variant="body2" color="text.secondary">12–15 January · 4 travellers</Typography></Box>
+                    <Stack direction="row" sx={{ '& .MuiAvatar-root + .MuiAvatar-root': { ml: -0.75 } }}>
+                      <Avatar sx={{ width: 32, height: 32, bgcolor: 'primary.main', fontSize: 13, border: 2, borderColor: 'background.paper' }}>A</Avatar>
+                      <Avatar sx={{ width: 32, height: 32, bgcolor: 'secondary.main', fontSize: 13, border: 2, borderColor: 'background.paper' }}>M</Avatar>
+                      <Avatar sx={{ width: 32, height: 32, bgcolor: 'text.secondary', fontSize: 12, border: 2, borderColor: 'background.paper' }}>+2</Avatar>
+                    </Stack>
+                  </Stack>
+                </Box>
+                <CardContent sx={{ p: { xs: 2, sm: 2.5 }, '&:last-child': { pb: { xs: 2, sm: 2.5 } } }}>
+                  <Box sx={{ p: 2, borderRadius: 2, bgcolor: (theme) => alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.1 : 0.045), border: 1, borderColor: 'divider' }}>
+                    <Stack direction="row" justifyContent="space-between" spacing={2}>
+                      <Box><Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>Group spend</Typography><Typography variant="h6">₹18,640</Typography></Box>
+                      <Box sx={{ textAlign: 'right' }}><Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>Your balance</Typography><Typography variant="h6" color="success.main">You get ₹860</Typography></Box>
+                    </Stack>
+                  </Box>
+                  <Typography sx={{ mt: 2.5, mb: 2, fontWeight: 600 }}>Day one</Typography>
+                  <Box sx={{ position: 'relative' }}>
+                    <Box aria-hidden sx={{ position: 'absolute', left: 11.5, top: 12, bottom: 12, borderLeft: 1, borderColor: 'divider' }} />
+                    {previewStops.map((stop, index) => (
+                      <Stack key={stop.title} direction="row" spacing={2} sx={{ position: 'relative', pb: index === previewStops.length - 1 ? 0 : 2.5 }}>
+                        <Box sx={{ mt: 0.25, width: 24, height: 24, borderRadius: '50%', bgcolor: 'background.paper', border: 2, borderColor: 'primary.main', flexShrink: 0, zIndex: 1 }} />
+                        <Box sx={{ minWidth: 0, flex: 1 }}><Typography sx={{ fontWeight: 600 }}>{stop.title}</Typography><Typography variant="body2" color="text.secondary">{stop.time} · {stop.detail}</Typography></Box>
+                      </Stack>
+                    ))}
+                  </Box>
+                </CardContent>
+              </Card>
             </Box>
 
-            <Box component="img" src="/social-preview.png" alt="PuraTrip product preview" sx={{ display: 'block', width: '100%', maxWidth: 900, mx: 'auto', borderRadius: 3, boxShadow: 4 }} />
-
             <Box component="section" aria-labelledby="how-it-works-title">
-              <Typography id="how-it-works-title" variant="h5" sx={{ fontWeight: 800 }}>See how a trip comes together</Typography>
-              <Typography color="text.secondary" sx={{ mt: 0.5 }}>Create the space, bring in your group, then plan and split everything in one place.</Typography>
-              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 2, mt: 2 }}>
+              <Box sx={{ textAlign: { xs: 'left', md: 'center' }, maxWidth: 680, mx: { md: 'auto' } }}>
+                <Typography variant="overline" color="primary">A simpler group journey</Typography>
+                <Typography id="how-it-works-title" variant="h4" sx={{ mt: 0.75 }}>From group idea to shared memories</Typography>
+                <Typography color="text.secondary" sx={{ mt: 1 }}>Create the space, bring everyone in, then plan and settle the trip together.</Typography>
+              </Box>
+              <Box sx={{
+                display: 'grid',
+                gridTemplateColumns: { xs: '1fr', md: 'repeat(3, minmax(0, 1fr))' },
+                gap: { xs: 2, md: 4 },
+                mt: { xs: 3.5, md: 5 },
+              }}>
                 {[
-                  { step: '01', title: 'Create a trip', body: 'Set the name, dates, destination, and the details your group needs.', accent: '#2457D6' },
-                  { step: '02', title: 'Invite your group', body: 'Share one invite link so everyone joins the same planning workspace.', accent: '#087D73' },
-                  { step: '03', title: 'Plan and split', body: 'Build the itinerary, record shared costs, and see clear settlement suggestions.', accent: '#B26A00' },
-                ].map((item) => (
-                  <Card key={item.step} variant="outlined" sx={{ overflow: 'hidden' }}>
-                    <Box sx={{ height: 118, p: 2, bgcolor: item.accent, color: 'white', position: 'relative' }}>
-                      <Typography variant="caption" sx={{ opacity: .85, fontWeight: 800 }}>PURATRIP · {item.step}</Typography>
-                      <Typography variant="h6" sx={{ mt: 3, fontWeight: 800 }}>{item.title}</Typography>
-                      <Box sx={{ position: 'absolute', right: 16, top: 16, width: 42, height: 42, borderRadius: 2, bgcolor: 'rgba(255,255,255,.18)', border: '1px solid rgba(255,255,255,.35)' }} />
+                  { step: '01', title: 'Create a trip', body: 'Set the name, dates, destination, and the details your group needs.' },
+                  { step: '02', title: 'Invite your group', body: 'Share one invite link so everyone joins the same planning workspace.' },
+                  { step: '03', title: 'Plan and split', body: 'Build the itinerary, record shared costs, and see clear settlement suggestions.' },
+                ].map((item, index) => (
+                  <Box key={item.step} sx={{ position: 'relative', display: 'grid', gridTemplateColumns: { xs: '48px minmax(0, 1fr)', md: '1fr' }, gap: { xs: 2, md: 2 }, textAlign: { md: 'center' } }}>
+                    {index < 2 && <Box aria-hidden sx={{ position: 'absolute', zIndex: 0, top: { xs: 48, md: 24 }, left: { xs: 24, md: 'calc(50% + 24px)' }, right: { xs: 'auto', md: 'calc(-50% + 24px)' }, bottom: { xs: '-16px', md: 'auto' }, borderLeft: { xs: 1, md: 0 }, borderTop: { xs: 0, md: 1 }, borderColor: 'divider' }} />}
+                    <Box sx={{ width: 48, height: 48, mx: { md: 'auto' }, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: item.step === '01' ? 'primary.main' : 'background.paper', color: item.step === '01' ? 'primary.contrastText' : 'text.secondary', border: 1, borderColor: item.step === '01' ? 'primary.main' : 'divider', fontWeight: 600, fontVariantNumeric: 'tabular-nums', position: 'relative', zIndex: 1 }}>
+                      {item.step}
                     </Box>
-                    <CardContent><Typography color="text.secondary">{item.body}</Typography></CardContent>
-                  </Card>
+                    <Box sx={{ pt: { xs: 0.25, md: 0 } }}>
+                      <Typography variant="h6">{item.title}</Typography>
+                      <Typography color="text.secondary" sx={{ mt: 0.5 }}>{item.body}</Typography>
+                    </Box>
+                  </Box>
                 ))}
               </Box>
             </Box>
 
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, minmax(0, 1fr))' }, gap: 2 }}>
-              {[
-                { icon: <TripIcon />, title: 'Shared Planning', text: 'Create trip spaces for itinerary notes, people, locations, and decisions.' },
-                { icon: <MoneyIcon />, title: 'Clear Money', text: 'Track shared expenses, payments, balances, and settlement suggestions.' },
-                { icon: <FolderIcon />, title: 'Docs & Media', text: 'Keep trip documents, photos, videos, and recaps organized by trip.' },
-                { icon: <ChatIcon />, title: 'Group Chat', text: 'Discuss plans, mention people, and run polls inside each trip.' },
-                { icon: <GroupsIcon />, title: 'Team Access', text: 'Invite participants and keep everyone working from the same trip view.' },
-                { icon: <PhotoIcon />, title: 'Trip Memories', text: 'Collect travel media and generate a simple trip recap.' },
-              ].map((feature) => (
-                <Card key={feature.title}>
-                  <CardContent sx={{ p: 2.5 }}>
-                    <Avatar sx={{ bgcolor: 'primary.main', mb: 2 }}>{feature.icon}</Avatar>
-                    <Typography variant="h6" component="h2">{feature.title}</Typography>
-                    <Typography color="text.secondary" sx={{ mt: 0.75 }}>
-                      {feature.text}
-                    </Typography>
-                  </CardContent>
-                </Card>
-              ))}
+            <Box component="section" aria-labelledby="features-title">
+              <Box sx={{ textAlign: { xs: 'left', md: 'center' }, maxWidth: 680, mx: { md: 'auto' } }}><Typography id="features-title" variant="h4">The practical parts stay connected</Typography><Typography color="text.secondary" sx={{ mt: 1 }}>Plan, coordinate, pay, and remember without piecing the trip together across separate tools.</Typography></Box>
+              <Card sx={{ mt: { xs: 3.5, md: 5 }, borderRadius: { xs: 2, md: 3 } }}>
+                <CardContent sx={{ p: { xs: 2.5, md: 4 }, '&:last-child': { pb: { xs: 2.5, md: 4 } } }}>
+                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' }, gap: { xs: 4, md: 6 } }}>
+                    {featureGroups.map((group) => <Box key={group.title}><Typography variant="h6" sx={{ pb: 1.5, borderBottom: 1, borderColor: 'divider' }}>{group.title}</Typography><Stack spacing={2.5} sx={{ mt: 2.5 }}>{group.items.map((feature) => <Stack key={feature.title} direction="row" spacing={1.75}><Avatar sx={{ bgcolor: (theme) => alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.16 : 0.08), color: 'primary.main', border: 1, borderColor: 'divider', width: 40, height: 40 }}>{feature.icon}</Avatar><Box><Typography sx={{ fontWeight: 600 }}>{feature.title}</Typography><Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{feature.text}</Typography></Box></Stack>)}</Stack></Box>)}
+                  </Box>
+                </CardContent>
+              </Card>
             </Box>
 
+            <Box component="section" sx={{ width: '100%', maxWidth: 720, mx: 'auto', alignSelf: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+              <Typography variant="h4">Ready to bring the group together?</Typography>
+              <Typography color="text.secondary" sx={{ mt: 1.5, maxWidth: 680 }}>Start one shared space for the plans, expenses, updates, and memories your next trip will create.</Typography>
+              <Button variant="contained" size="large" onClick={() => navigate('/login')} sx={{ mt: 3 }}>Start planning a trip</Button>
+            </Box>
           </Stack>
         </Container>
       </Box>
@@ -613,7 +666,7 @@ const Home: React.FC = () => {
             icon={<PhoneIcon />}
             action={
               <Button color="inherit" size="small" onClick={() => navigate('/profile')}>
-                Link Now
+                Link now
               </Button>
             }
             sx={{ mb: { xs: 2, md: 3 } }}
@@ -628,34 +681,26 @@ const Home: React.FC = () => {
           </Alert>
         )}
 
-        <Box
-          sx={{
-            mb: { xs: 2.5, md: 4 },
-            display: 'flex',
-            flexDirection: { xs: 'column', md: 'row' },
-            alignItems: { xs: 'flex-start', md: 'center' },
-            justifyContent: 'space-between',
-            gap: 2,
-          }}
-        >
-          <Box sx={{ flex: 1 }}>
-            <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
-              Dashboard
-            </Typography>
-            <Typography variant="h4" component="h1" sx={{ fontSize: { xs: '1.8rem', sm: '2.125rem' } }}>
-              Your Trips {trips.length > 0 ? `(${trips.length})` : ''}
-            </Typography>
-            <Typography color="text.secondary" sx={{ mt: 0.5 }}>
-              Plan together, track money clearly, and keep every trip memory in one place.
-            </Typography>
-          </Box>
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ width: { xs: '100%', md: 'auto' } }}>
-            <Button variant="outlined" startIcon={<ChatIcon />} onClick={() => setHomeAiOpen(true)} sx={{ minHeight: 44 }}>Plan with AI</Button>
-            {isEnabled('createTrip') && <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/create-trip')} sx={{ minHeight: 44 }}>
-              Create trip
-            </Button>}
-          </Stack>
-        </Box>
+        <Card sx={{ mb: { xs: 3, md: 4 }, borderRadius: { xs: 2, md: 3 }, overflow: 'hidden' }}>
+          <CardContent sx={{ p: { xs: 2.5, sm: 3, md: 4 }, '&:last-child': { pb: { xs: 2.5, sm: 3, md: 4 } }, bgcolor: (theme) => alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.08 : 0.035) }}>
+            <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, alignItems: { xs: 'flex-start', md: 'center' }, justifyContent: 'space-between', gap: { xs: 2.5, md: 4 } }}>
+              <Box sx={{ flex: 1 }}>
+                <Typography variant="overline" color="primary">Your travel workspace</Typography>
+                <Typography variant="h3" component="h1" sx={{ mt: 0.75, fontSize: { xs: '1.9rem', sm: '2.35rem' }, lineHeight: 1.15 }}>
+                  {user.displayName ? `Welcome back, ${user.displayName.split(' ')[0]}` : 'Welcome back'}
+                </Typography>
+                <Typography color="text.secondary" sx={{ mt: 1, maxWidth: 680 }}>
+                  Pick up the next plan, review a shared balance, or create a new trip for your group.
+                </Typography>
+                {trips.length > 0 && <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 2 }}><Chip size="small" label={`${currentTrips.length} active`} color="primary" variant="outlined" /><Chip size="small" label={`${archivedTrips.length + settledTrips.length} in history`} variant="outlined" /></Stack>}
+              </Box>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ width: { xs: '100%', md: 'auto' } }}>
+                <Button variant="outlined" startIcon={<ChatIcon />} onClick={() => setHomeAiOpen(true)} sx={{ minHeight: 44 }}>Plan with AI</Button>
+                {isEnabled('createTrip') && <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/create-trip')} sx={{ minHeight: 44 }}>Create trip</Button>}
+              </Stack>
+            </Box>
+          </CardContent>
+        </Card>
 
         <Dialog open={homeAiOpen} onClose={() => setHomeAiOpen(false)} fullWidth maxWidth="md" scroll="paper">
           <DialogTitle>AI trip planner</DialogTitle>
@@ -672,7 +717,7 @@ const Home: React.FC = () => {
           <Stack spacing={2.5}>
             <Card sx={{ maxWidth: 900, width: '100%', bgcolor: 'transparent', boxShadow: 'none', border: 0 }}>
               <CardContent sx={{ px: 0, py: { xs: 1, sm: 1.5 }, '&:last-child': { pb: { xs: 1, sm: 1.5 } } }}>
-                <Typography variant="h5" sx={{ fontSize: { xs: '1.35rem', sm: '1.65rem' }, fontWeight: 700 }}>
+                <Typography variant="h5" sx={{ fontSize: { xs: '1.35rem', sm: '1.65rem' }, fontWeight: 600 }}>
                   Overall, you {roundedOverallBalance > 0 ? 'will get' : roundedOverallBalance < 0 ? 'will pay' : 'are settled up'}{' '}
                   {Math.abs(roundedOverallBalance) > 0 && <Box component="span" sx={{ color: roundedOverallBalance > 0 ? 'success.main' : 'error.main' }}>₹{Math.abs(roundedOverallBalance).toLocaleString('en-IN')}</Box>}
                 </Typography>
@@ -691,11 +736,17 @@ const Home: React.FC = () => {
                 </Alert>
               ) : null;
             })()}
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))', xl: 'repeat(3, minmax(0, 1fr))' }, gap: { xs: 1.25, md: 2 }, width: '100%' }}>
-              {activeTrips.map((trip) => renderTripCard(trip))}
+            <Box component="section" aria-labelledby="active-trips-title">
+              <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mb: 1.5 }}>
+                <Typography id="active-trips-title" variant="h5">Active trips</Typography>
+                <Typography variant="body2" color="text.secondary">{activeTrips.length} trip{activeTrips.length === 1 ? '' : 's'}</Typography>
+              </Stack>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))', xl: 'repeat(3, minmax(0, 1fr))' }, gap: { xs: 1.25, md: 2 }, width: '100%' }}>
+                {activeTrips.map((trip) => renderTripCard(trip))}
+              </Box>
             </Box>
 
-            {archivedTrips.length > 0 && <Card><CardContent sx={{ p: { xs: 1.5, md: 2 } }}><Box role="button" tabIndex={0} onClick={() => setArchivedOpen((open) => !open)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setArchivedOpen((open) => !open); } }} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, cursor: 'pointer' }}><Box><Typography variant="h6">Archived Trips</Typography><Typography variant="body2" color="text.secondary">{archivedTrips.length} archived trip{archivedTrips.length === 1 ? '' : 's'} · read-only history</Typography></Box><IconButton size="small" sx={{ transform: archivedOpen ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 160ms ease' }}><ExpandMoreIcon /></IconButton></Box><Collapse in={archivedOpen} timeout="auto" unmountOnExit><Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))', xl: 'repeat(3, minmax(0, 1fr))' }, gap: { xs: 1.25, md: 2 }, mt: 2 }}>{archivedTrips.map((trip) => renderTripCard(trip))}</Box></Collapse></CardContent></Card>}
+            {archivedTrips.length > 0 && <Card><CardContent sx={{ p: { xs: 1.5, md: 2 } }}><Box role="button" tabIndex={0} onClick={() => setArchivedOpen((open) => !open)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setArchivedOpen((open) => !open); } }} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, cursor: 'pointer' }}><Box><Typography variant="h6">Archived trips</Typography><Typography variant="body2" color="text.secondary">{archivedTrips.length} archived trip{archivedTrips.length === 1 ? '' : 's'} · read-only history</Typography></Box><IconButton size="small" sx={{ transform: archivedOpen ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 160ms ease' }}><ExpandMoreIcon /></IconButton></Box><Collapse in={archivedOpen} timeout="auto" unmountOnExit><Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))', xl: 'repeat(3, minmax(0, 1fr))' }, gap: { xs: 1.25, md: 2 }, mt: 2 }}>{archivedTrips.map((trip) => renderTripCard(trip))}</Box></Collapse></CardContent></Card>}
 
             {settledTrips.length > 0 && (
               <Card>
@@ -713,7 +764,7 @@ const Home: React.FC = () => {
                     sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, cursor: 'pointer' }}
                   >
                     <Box>
-                      <Typography variant="h6">Older Settled Trips</Typography>
+                      <Typography variant="h6">Older settled trips</Typography>
                       <Typography variant="body2" color="text.secondary">
                         {settledTrips.length} settled trip{settledTrips.length === 1 ? '' : 's'} hidden from current trips
                       </Typography>
@@ -744,7 +795,7 @@ const Home: React.FC = () => {
                 <Avatar sx={{ mx: 'auto', mb: 2, bgcolor: 'primary.main', width: 64, height: 64 }}>
                 <TripIcon fontSize="large" />
                 </Avatar>
-                <Typography variant="h5" sx={{ fontWeight: 800 }}>Your trip workspace starts here</Typography>
+                <Typography variant="h5" sx={{ fontWeight: 600 }}>Your trip workspace starts here</Typography>
                 <Typography color="text.secondary" sx={{ mt: 1 }}>
                   PuraTrip keeps your group plans, money, memories, and updates together from the first idea to the journey home.
                 </Typography>
@@ -753,7 +804,7 @@ const Home: React.FC = () => {
                   {isEnabled('invites') && <Button variant="outlined" onClick={() => setFeedback('Ask the organiser to send you a PuraTrip invite link, then open it here.')}>Join with an invite link</Button>}
                 </Stack>
               </Box>
-              <Box sx={{ mt: { xs: 3.5, md: 4.5 }, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))' }, gap: 1.5 }}>
+              <Box sx={{ mt: { xs: 3.5, md: 4.5 }, display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' }, columnGap: 3, borderTop: 1, borderColor: 'divider' }}>
                 {[
                   { icon: <TripIcon />, title: 'Plan the trip', text: 'Organise itinerary items, activities, places, and important dates.' },
                   { icon: <MoneyIcon />, title: 'Split expenses', text: 'Record shared costs, see who owes whom, and keep settlements clear.' },
@@ -762,22 +813,20 @@ const Home: React.FC = () => {
                   { icon: <PhotoIcon />, title: 'Save memories', text: 'Upload and organise photos, videos, and trip documents.' },
                   { icon: <CheckCircleIcon />, title: 'Track what matters', text: 'Manage checklists, payments, reminders, and trip progress.' },
                 ].map((feature) => (
-                  <Card key={feature.title} variant="outlined" sx={{ height: '100%', bgcolor: 'background.default' }}>
-                    <CardContent sx={{ p: 2 }}>
-                      <Avatar sx={{ bgcolor: (theme) => alpha(theme.palette.primary.main, 0.12), color: 'primary.main', width: 40, height: 40, mb: 1.25 }}>
+                  <Stack key={feature.title} direction="row" spacing={1.5} sx={{ py: 2, borderBottom: 1, borderColor: 'divider' }}>
+                      <Avatar sx={{ bgcolor: (theme) => alpha(theme.palette.primary.main, 0.12), color: 'primary.main', width: 40, height: 40 }}>
                         {feature.icon}
                       </Avatar>
-                      <Typography sx={{ fontWeight: 800 }}>{feature.title}</Typography>
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{feature.text}</Typography>
-                    </CardContent>
-                  </Card>
+                      <Box><Typography sx={{ fontWeight: 600 }}>{feature.title}</Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{feature.text}</Typography></Box>
+                  </Stack>
                 ))}
               </Box>
             </CardContent>
           </Card>
         )}
       </Container>
-      {isEnabled('finances') && <Fab color="primary" variant="extended" aria-label="Add an expense" onClick={() => { setExpenseTripId(currentTrips[0]?.id || trips[0]?.id || ''); setExpensePickerOpen(true); }} sx={{ position: 'fixed', right: { xs: 16, sm: 28 }, bottom: 'calc(var(--app-fixed-bottom-raised) + 16px)', zIndex: (theme) => theme.zIndex.speedDial, boxShadow: 4, minHeight: 56, px: 2.5, borderRadius: 999, fontSize: '0.95rem', fontWeight: 700 }}><MoneyIcon sx={{ mr: 1 }} />Add expense</Fab>}
+      {isEnabled('finances') && <Fab color="primary" variant="extended" aria-label="Add an expense" onClick={() => { setExpenseTripId(currentTrips[0]?.id || trips[0]?.id || ''); setExpensePickerOpen(true); }} sx={{ position: 'fixed', right: { xs: 16, sm: 28 }, bottom: 'calc(var(--app-fixed-bottom-raised) + 16px)', zIndex: (theme) => theme.zIndex.speedDial, boxShadow: 2, minHeight: 56, px: 2.5, borderRadius: 999, fontSize: '0.95rem', fontWeight: 600 }}><MoneyIcon sx={{ mr: 1 }} />Add expense</Fab>}
       <ResponsiveFormDialog
         open={expensePickerOpen}
         onClose={() => setExpensePickerOpen(false)}
@@ -787,7 +836,7 @@ const Home: React.FC = () => {
       >
         <Stack spacing={2}>
           <Box>
-            <Typography sx={{ fontWeight: 800 }}>Record a shared trip cost</Typography>
+            <Typography sx={{ fontWeight: 600 }}>Record a shared trip cost</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
               Choose the trip first. On the next screen you’ll enter the amount, payer, category, and how the cost should be split.
             </Typography>

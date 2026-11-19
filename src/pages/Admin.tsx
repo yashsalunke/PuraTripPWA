@@ -96,7 +96,7 @@ const AnalyticsPeriodPanel: React.FC<{ analytics: AdminAnalytics }> = ({ analyti
   const maxCount = Math.max(1, ...buckets.map(([, count]) => count));
   return <Card><CardContent><Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} gap={1} onClick={() => setOpen((value) => !value)} sx={{ cursor: 'pointer' }} role="button" tabIndex={0}><Box><Typography variant="h5" component="h2">User interactions & onboarding</Typography><Typography color="text.secondary">Newest periods first · privacy-safe activity totals.</Typography></Box><FormControl size="small" sx={{ minWidth: 140 }} onClick={(event) => event.stopPropagation()}><InputLabel id="analytics-period-label">Period</InputLabel><Select labelId="analytics-period-label" label="Period" value={period} onChange={(event) => setPeriod(event.target.value as 'day' | 'week' | 'month')}><MenuItem value="day">By day</MenuItem><MenuItem value="week">By week</MenuItem><MenuItem value="month">By month</MenuItem></Select></FormControl></Stack><Collapse in={open} timeout="auto" unmountOnExit><Box sx={{ mt: 2, p: { xs: 1.5, md: 2 }, borderRadius: 2, bgcolor: 'action.hover' }}><Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>Interaction trend</Typography><Stack direction="row" spacing={{ xs: 0.5, sm: 1 }} alignItems="flex-end" sx={{ height: 190, overflowX: 'auto' }}>{buckets.map(([label, count]) => <Box key={label} sx={{ minWidth: { xs: 44, sm: 64 }, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', gap: 0.5 }}><Typography variant="caption" fontWeight={700}>{count}</Typography><Box sx={{ width: '60%', minHeight: 6, height: `${Math.max(4, (count / maxCount) * 130)}px`, borderRadius: '6px 6px 2px 2px', bgcolor: 'primary.main' }} /><Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap', transform: 'rotate(-35deg)', transformOrigin: 'top center', mt: 1 }}>{period === 'month' ? label : label.slice(5)}</Typography></Box>)}</Stack></Box><Divider sx={{ my: 2 }} /><Typography variant="h6">Onboarding-related events</Typography>{onboarding.length ? <Stack spacing={0.75} sx={{ mt: 1 }}>{onboarding.map(([name, count]) => <Stack key={name} direction="row" justifyContent="space-between" sx={{ borderBottom: 1, borderColor: 'divider', py: 0.5 }}><Typography>{name}</Typography><Typography fontWeight={700}>{count}</Typography></Stack>)}</Stack> : <Typography color="text.secondary" sx={{ mt: 1 }}>No onboarding events recorded yet.</Typography>}</Collapse></CardContent></Card>;
 };
-type UserSortKey = 'name' | 'email' | 'phone' | 'joined' | 'active' | 'loginCount' | 'onboarding' | 'notifications';
+type UserSortKey = 'name' | 'email' | 'phone' | 'joined' | 'active' | 'loginCount' | 'onboarding' | 'notifications' | 'consent';
 type MediaThumbnailQueueItem = {
   tripId: string;
   tripName: string;
@@ -188,6 +188,8 @@ const Admin: React.FC = () => {
   const [announcementBody, setAnnouncementBody] = useState('');
   const [announcementMediaUrls, setAnnouncementMediaUrls] = useState<string[]>([]);
   const [announcementMediaUploading, setAnnouncementMediaUploading] = useState(false);
+  const [notificationDefaultsBusy, setNotificationDefaultsBusy] = useState(false);
+  const [notificationDefaultsMessage, setNotificationDefaultsMessage] = useState('');
   const [announcementSending, setAnnouncementSending] = useState(false);
   const [announcementMessage, setAnnouncementMessage] = useState('');
   const [mediaThumbnailRebuildRunning, setMediaThumbnailRebuildRunning] = useState(false);
@@ -288,6 +290,7 @@ const Admin: React.FC = () => {
       if (key === 'active') return getDateTime((userRow.lastLoginAt || userRow.lastActiveAt) as DateLike);
       if (key === 'loginCount') return Number(userRow.loginCount || 0);
       if (key === 'onboarding') return userRow.phoneLinked && (userRow.name || userRow.displayName) ? 1 : 0;
+      if (key === 'consent') return userRow.privacyConsent === true && userRow.adultConfirmed === true ? 1 : 0;
       const preferences = userRow.notificationPreferences || userRow.notifications;
       return preferences && typeof preferences === 'object' ? Object.values(preferences as Record<string, unknown>).filter(Boolean).length : -1;
     };
@@ -518,7 +521,7 @@ const Admin: React.FC = () => {
 
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ xs: 'flex-start', md: 'center' }} justifyContent="space-between" sx={{ mb: 3 }}>
           <Box>
-            <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
+            <Typography variant="overline" color="primary" sx={{ fontWeight: 600 }}>
               Admin
             </Typography>
             <Typography variant="h4" component="h1" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -530,6 +533,7 @@ const Admin: React.FC = () => {
             </Typography>
           </Box>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ width: { xs: '100%', md: 'auto' } }}>
+            <Button variant="outlined" disabled={notificationDefaultsBusy} onClick={() => { if (!window.confirm('Enable push notifications and product announcement emails for all eligible users? Users can turn them off in Privacy choices.')) return; setNotificationDefaultsBusy(true); void httpsCallable(getFunctions(firebaseApp), 'enableDefaultNotificationsForAll')({}).then((result) => setNotificationDefaultsMessage(`${(result.data as { updated: number }).updated} eligible user(s) updated.`)).catch((error) => setNotificationDefaultsMessage((error as Error).message || 'Could not update notification defaults.')).finally(() => setNotificationDefaultsBusy(false)); }}>Enable email + push defaults</Button>
             <Button variant="contained" color="secondary" startIcon={<SendIcon />} onClick={() => setAnnouncementOpen(true)}>
               New announcement
             </Button>
@@ -546,6 +550,7 @@ const Admin: React.FC = () => {
             </Button>
           </Stack>
         </Stack>
+        {notificationDefaultsMessage && <Alert severity="info" sx={{ mb: 2 }}>{notificationDefaultsMessage}</Alert>}
         <FeatureFlagsPanel />
 
         {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
@@ -695,6 +700,7 @@ const Admin: React.FC = () => {
                           ['phone', 'Phone'],
                           ['joined', 'Joined'],
                           ['active', 'Last active'],
+                          ['consent', 'Privacy / email'],
                           ['notifications', 'Notifications'],
                         ] as Array<[UserSortKey, string]>).map(([key, label]) => (
                           <TableCell key={key} sortDirection={userSort.key === key ? userSort.direction : false} sx={{ display: { xs: 'none', md: 'table-cell' } }}>
@@ -715,6 +721,9 @@ const Admin: React.FC = () => {
                         const email = String(userRow.email || userRow.id || '—');
                         const phone = String(userRow.phoneNumber || userRow.mobileNumber || '—');
                         const preferences = userRow.notificationPreferences || userRow.notifications;
+                        const consent = userRow.consentPreferences as Record<string, unknown> | undefined;
+                        const privacyAccepted = userRow.privacyConsent === true && userRow.adultConfirmed === true && userRow.erasureRequested !== true;
+                        const emailEnabled = consent?.notifications === true && userRow.notificationsEnabled !== false;
                         const notificationLabel = preferences && typeof preferences === 'object'
                           ? `${Object.values(preferences as Record<string, unknown>).filter(Boolean).length} enabled`
                           : 'Default';
@@ -745,6 +754,7 @@ const Admin: React.FC = () => {
                             <TableCell>{phone}</TableCell>
                             <TableCell>{formatAdminDate(userRow.createdAt || userRow.createdAtMillis)}</TableCell>
                             <TableCell>{formatAdminDate(userRow.lastLoginAt || userRow.lastActiveAt)}</TableCell>
+                            <TableCell><Stack direction="row" spacing={0.5} flexWrap="wrap"><Chip size="small" color={privacyAccepted ? 'success' : 'default'} label={privacyAccepted ? 'Accepted' : 'Pending'} /><Chip size="small" color={emailEnabled ? 'success' : 'default'} label={emailEnabled ? 'Email on' : 'Email off'} /></Stack></TableCell>
                             <TableCell><Chip size="small" label={notificationLabel} variant="outlined" /></TableCell>
                           </TableRow>
                         );
@@ -876,7 +886,7 @@ const Admin: React.FC = () => {
                 <Typography variant="h6">Trips ({userTrips.length})</Typography>
                 <Card variant="outlined" sx={{ bgcolor: totalBalance < 0 ? 'error.50' : totalBalance > 0 ? 'success.50' : 'action.hover' }}>
                   <CardContent sx={{ '&:last-child': { pb: 2 } }}>
-                    <Typography variant="subtitle1" fontWeight={800}>Balance across all trips</Typography>
+                    <Typography variant="subtitle1" fontWeight={600}>Balance across all trips</Typography>
                     <Typography variant="h5" color={totalBalance < 0 ? 'error.main' : totalBalance > 0 ? 'success.main' : 'text.primary'}>
                       {totalBalance < 0 ? `Owes ${money(totalBalance)}` : totalBalance > 0 ? `Gets ${money(totalBalance)}` : 'Settled'}
                     </Typography>
@@ -891,7 +901,7 @@ const Admin: React.FC = () => {
                         <CardContent sx={{ '&:last-child': { pb: 2 } }}>
                           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }}>
                             <Box>
-                              <Typography variant="subtitle1" fontWeight={800}>{String(tripData.trip.name || tripData.id)}</Typography>
+                              <Typography variant="subtitle1" fontWeight={600}>{String(tripData.trip.name || tripData.id)}</Typography>
                               <Typography variant="caption" color="text.secondary">Trip ID: {tripData.id}</Typography>
                             </Box>
                             <Button size="small" variant="outlined" onClick={() => navigate(`/trip/${tripData.id}`)}>View trip</Button>
@@ -907,7 +917,7 @@ const Admin: React.FC = () => {
                             Created: {formatAdminDate(tripData.trip.createdAtMillis || tripData.trip.createdAt || tripData.trip.createdDate)}
                           </Typography>
                           <Divider sx={{ my: 1.5 }} />
-                          <Typography variant="subtitle2" fontWeight={800} color={balance < 0 ? 'error.main' : balance > 0 ? 'success.main' : 'text.secondary'}>
+                          <Typography variant="subtitle2" fontWeight={600} color={balance < 0 ? 'error.main' : balance > 0 ? 'success.main' : 'text.secondary'}>
                             {balance < 0 ? `User owes ${money(balance)}` : balance > 0 ? `User gets ${money(balance)}` : 'User is settled'}
                           </Typography>
                           {settlements.length > 0 ? (
@@ -917,7 +927,7 @@ const Admin: React.FC = () => {
                                 const otherUser = owes ? settlement.to : settlement.from;
                                 return <Stack key={`${settlement.from}-${settlement.to}-${settlement.amount}`} direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" gap={0.5}>
                                   <Typography variant="body2">{owes ? `Owes ${userLabel(otherUser)}` : `${userLabel(otherUser)} owes user`}</Typography>
-                                  <Typography variant="body2" fontWeight={800} color={owes ? 'error.main' : 'success.main'}>{money(settlement.amount)}</Typography>
+                                  <Typography variant="body2" fontWeight={600} color={owes ? 'error.main' : 'success.main'}>{money(settlement.amount)}</Typography>
                                 </Stack>;
                               })}
                             </Stack>

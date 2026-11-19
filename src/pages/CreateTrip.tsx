@@ -156,7 +156,7 @@ const CreateTrip: React.FC = () => {
                 <TripIcon />
               </Avatar>
               <Box>
-                <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>
+                <Typography variant="overline" color="primary" sx={{ fontWeight: 600 }}>
                   New Trip
                 </Typography>
                 <Typography variant="h4" component="h1">

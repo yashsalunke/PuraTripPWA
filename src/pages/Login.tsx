@@ -1,7 +1,8 @@
 // src/pages/Login.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import { Button, Typography, Box, Card, CardContent, Avatar, CircularProgress, Stack, TextField, Alert, Divider, Link, Checkbox, FormControlLabel } from '@mui/material';
-import { Google as GoogleIcon, TravelExplore as TravelIcon, ReceiptLong as ExpenseIcon, Groups as GroupsIcon, PhoneIphone as PhoneIcon } from '@mui/icons-material';
+import { Button, Typography, Box, Card, CardContent, Avatar, CircularProgress, Stack, TextField, Alert, Divider, Link, Checkbox, FormControlLabel, Collapse } from '@mui/material';
+import { Google as GoogleIcon, TravelExplore as TravelIcon, ReceiptLong as ExpenseIcon, Groups as GroupsIcon, PhoneIphone as PhoneIcon, ExpandMore as ExpandMoreIcon } from '@mui/icons-material';
+import { alpha } from '@mui/material/styles';
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged, RecaptchaVerifier, signInWithPhoneNumber, signOut, type ConfirmationResult, type User } from 'firebase/auth';
 import { doc, getDoc, increment, serverTimestamp, setDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
@@ -30,6 +31,7 @@ const Login: React.FC = () => {
   const [phoneMessage, setPhoneMessage] = useState('');
   const [phoneError, setPhoneError] = useState('');
   const [phoneTouched, setPhoneTouched] = useState(false);
+  const [phoneOpen, setPhoneOpen] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -182,126 +184,70 @@ const Login: React.FC = () => {
     }
   };
 
+  const proofItems = [
+    { icon: <TravelIcon fontSize="small" />, title: 'Shared itinerary', text: 'Coordinate travel, stays, and activities' },
+    { icon: <ExpenseIcon fontSize="small" />, title: 'Split expenses', text: 'Track shared costs and settle clearly' },
+    { icon: <GroupsIcon fontSize="small" />, title: 'Group memories', text: 'Keep photos, documents, and chat together' },
+  ];
+
   return (
-    <Box
-      sx={{
-        minHeight: '100vh',
-        bgcolor: 'background.default',
-        display: 'grid',
-        placeItems: 'center',
-        p: 2,
-      }}
-    >
-      <Card sx={{ width: '100%', maxWidth: 960 }}>
-        <CardContent sx={{ p: { xs: 3, md: 5 } }}>
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 0.9fr' }, gap: { xs: 4, md: 6 }, alignItems: 'center' }}>
-            <Box>
-              <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 3 }}>
-                <Avatar src="/ic_launcher.webp" sx={{ width: 56, height: 56 }} />
-                <Box>
-                  <Typography variant="h4" component="h1">
-                    <Link component="button" onClick={() => navigate('/')} underline="hover" color="inherit" sx={{ font: 'inherit', fontWeight: 'inherit' }}>PuraTrip</Link>
-                  </Typography>
-                  <Typography color="text.secondary">Trip planning for the whole group</Typography>
-                </Box>
-              </Stack>
-
-              <Typography variant="h5" sx={{ mb: 2 }}>
-                Sign in to manage your trips, expenses, media, and chat.
-              </Typography>
-              <Typography color="text.secondary" sx={{ mb: 3 }}>
-                One place for group plans, shared costs, photos, payments, and notifications.
-              </Typography>
-
-              <Stack spacing={1.5}>
-                {[
-                  { icon: <TravelIcon />, text: 'Plan trip details and invite people' },
-                  { icon: <ExpenseIcon />, text: 'Track expenses and settle payments' },
-                  { icon: <GroupsIcon />, text: 'Chat, mention members, and share media' },
-                ].map((item) => (
-                  <Stack key={item.text} direction="row" spacing={1.5} alignItems="center">
-                    <Avatar sx={{ width: 34, height: 34, bgcolor: 'primary.main' }}>{item.icon}</Avatar>
-                    <Typography>{item.text}</Typography>
-                  </Stack>
-                ))}
-              </Stack>
-            </Box>
-
-            <Box sx={{ bgcolor: 'background.default', border: 1, borderColor: 'divider', borderRadius: 2, p: { xs: 3, md: 4 } }}>
-              <Typography variant="h6" sx={{ mb: 1 }}>
-                Continue securely
-              </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-                Use your Google account to access your trips.
-              </Typography>
-              <Button
-                variant="contained"
-                size="large"
-                fullWidth
-                startIcon={isLoading ? <CircularProgress size={20} color="inherit" /> : <GoogleIcon />}
-                onClick={handleGoogleSignIn}
-                disabled={isLoading}
-              >
-                {isLoading ? 'Redirecting...' : 'Sign in with Google'}
-              </Button>
-              <FormControlLabel control={<Checkbox checked={adultConfirmed} onChange={(event) => setAdultConfirmed(event.target.checked)} />} label="I am 18 or older. PuraTrip is for adults only." />
-              {googleError && <Alert severity="error" sx={{ mt: 2 }}>{googleError}</Alert>}
-
-              <Divider sx={{ my: 3 }}>or</Divider>
-
-              <Stack spacing={1.5}>
-                <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <PhoneIcon color="primary" />
-                  Returning user?
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  If you already linked and verified your mobile number, you can log in with OTP.
-                  New users should sign in with Google first and link mobile number from Profile.
-                </Typography>
-
-                {phoneError && <Alert severity="error">{phoneError}</Alert>}
-                {phoneMessage && <Alert severity="success">{phoneMessage}</Alert>}
-
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-                  <TextField
-                    fullWidth
-                    label="Linked mobile number"
-                    value={phoneNumber}
-                    onChange={(event) => {
-                      setPhoneNumber(event.target.value);
-                      setPhoneTouched(true);
-                      setConfirmation(null);
-                      setOtp('');
-                      if (phoneError) setPhoneError('');
-                      if (phoneMessage) setPhoneMessage('');
-                    }}
-                    inputProps={{ inputMode: 'tel', autoComplete: 'tel' }}
-                    error={phoneTouched && Boolean(phoneNumber) && !looksLikePhoneNumber(phoneNumber)}
-                    helperText={phoneTouched && Boolean(phoneNumber) && !looksLikePhoneNumber(phoneNumber) ? 'Use a valid 10-digit Indian mobile number, e.g. +91 9876543210.' : 'Example: +919876543210'}
-                  />
-                  <Button variant="outlined" onClick={handleSendPhoneOtp} disabled={phoneLoading} sx={{ minWidth: 120, height: 56 }}>
-                    {phoneLoading && !confirmation ? <CircularProgress size={20} /> : 'Send OTP'}
-                  </Button>
+    <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', display: 'grid', placeItems: 'center', p: { xs: 1.5, sm: 2.5 } }}>
+      <Card sx={{ width: '100%', maxWidth: 1040, borderRadius: { xs: 2, md: 3 }, overflow: 'hidden' }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(420px, 1fr)' } }}>
+          <Box sx={{ p: { xs: 3, sm: 4, md: 6 }, bgcolor: (theme) => alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.06 : 0.025), borderRight: { md: 1 }, borderBottom: { xs: 1, md: 0 }, borderColor: 'divider' }}>
+            <Stack direction="row" spacing={1.5} alignItems="center">
+              <Avatar src="/ic_launcher.webp" alt="PuraTrip logo" variant="rounded" sx={{ width: 44, height: 44, border: 1, borderColor: 'divider' }} />
+              <Box><Typography variant="h6"><Link component="button" onClick={() => navigate('/')} underline="hover" color="inherit" sx={{ font: 'inherit', fontWeight: 'inherit' }}>PuraTrip</Link></Typography><Typography variant="body2" color="text.secondary">Group travel workspace</Typography></Box>
+            </Stack>
+            <Box sx={{ mt: { xs: 4, md: 8 }, maxWidth: 420 }}>
+              <Typography variant="h3" component="h1" sx={{ fontSize: { xs: '2rem', md: '2.5rem' }, lineHeight: 1.12 }}>Plan together from one place</Typography>
+              <Typography color="text.secondary" sx={{ mt: 2, lineHeight: 1.7 }}>Return to your group’s itinerary, shared expenses, updates, and memories.</Typography>
+              <Box sx={{ mt: 4, position: 'relative' }}>
+                <Box aria-hidden sx={{ position: 'absolute', left: 17, top: 18, bottom: 18, borderLeft: 1, borderColor: 'divider' }} />
+                <Stack spacing={2.5}>
+                  {proofItems.map((item) => <Stack key={item.title} direction="row" spacing={2} sx={{ position: 'relative' }}><Avatar sx={{ width: 36, height: 36, bgcolor: 'background.paper', color: 'primary.main', border: 1, borderColor: 'divider', zIndex: 1 }}>{item.icon}</Avatar><Box><Typography variant="body2" sx={{ fontWeight: 600 }}>{item.title}</Typography><Typography variant="body2" color="text.secondary">{item.text}</Typography></Box></Stack>)}
                 </Stack>
-
-                {confirmation && (
-                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-                    <TextField
-                      fullWidth
-                      label="OTP"
-                      value={otp}
-                      onChange={(event) => setOtp(event.target.value)}
-                      inputProps={{ inputMode: 'numeric' }}
-                    />
-                    <Button variant="contained" onClick={handleVerifyPhoneOtp} disabled={phoneLoading} sx={{ minWidth: 120, height: 56 }}>
-                      {phoneLoading ? <CircularProgress size={20} color="inherit" /> : 'Verify'}
-                    </Button>
-                  </Stack>
-                )}
-              </Stack>
+              </Box>
             </Box>
           </Box>
-        </CardContent>
+
+          <CardContent sx={{ p: { xs: 2.5, sm: 4, md: 5 }, '&:last-child': { pb: { xs: 2.5, sm: 4, md: 5 } }, alignSelf: 'center' }}>
+            <Box sx={{ maxWidth: 420, mx: 'auto' }}>
+              <Typography variant="h5">Sign in</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75, mb: 3 }}>Confirm eligibility, then choose Google or a linked mobile number.</Typography>
+
+              <Box component="section" aria-labelledby="eligibility-title" sx={{ p: 2, borderRadius: 2, border: 2, borderColor: 'primary.main', bgcolor: (theme) => alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.1 : 0.045) }}>
+                <Typography id="eligibility-title" sx={{ fontWeight: 600 }}>1. Confirm eligibility</Typography>
+                <Typography id="eligibility-help" variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>This confirmation is required for both Google and mobile login.</Typography>
+                <FormControlLabel sx={{ mt: 1.5, ml: 0, mr: 0, alignItems: 'flex-start' }} control={<Checkbox checked={adultConfirmed} onChange={(event) => { setAdultConfirmed(event.target.checked); setGoogleError(''); setPhoneError(''); }} inputProps={{ 'aria-describedby': 'eligibility-help' }} sx={{ p: 0.25, mr: 1 }} />} label={<Typography variant="body2" sx={{ pt: 0.75, fontWeight: 500 }}>I confirm I am 18 or older. PuraTrip is for adults only.</Typography>} />
+              </Box>
+
+              <Box component="section" aria-labelledby="signin-method-title" sx={{ mt: 3, p: 2, borderRadius: 2, border: 1, borderColor: 'divider', bgcolor: 'background.default' }}>
+                <Typography id="signin-method-title" sx={{ fontWeight: 600 }}>2. Choose how to sign in</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>Your age confirmation above applies to both options.</Typography>
+                <Button variant="contained" size="large" fullWidth startIcon={isLoading ? <CircularProgress size={20} color="inherit" /> : <GoogleIcon />} onClick={handleGoogleSignIn} disabled={!adultConfirmed || isLoading}>
+                  {isLoading ? 'Signing in...' : 'Continue with Google'}
+                </Button>
+                {googleError && <Alert severity="error" sx={{ mt: 2 }}>{googleError}</Alert>}
+
+                <Divider sx={{ my: 2.5 }}>Returning user</Divider>
+                <Button fullWidth variant="text" startIcon={<PhoneIcon />} endIcon={<ExpandMoreIcon sx={{ transform: phoneOpen ? 'rotate(180deg)' : 'none', transition: 'transform 160ms ease' }} />} onClick={() => setPhoneOpen((open) => !open)} disabled={!adultConfirmed} aria-expanded={phoneOpen} aria-controls="phone-login-panel" sx={{ justifyContent: 'space-between', px: 1.5 }}>
+                  Log in with mobile number
+                </Button>
+                <Collapse in={phoneOpen} timeout="auto">
+                  <Stack id="phone-login-panel" spacing={1.5} sx={{ pt: 2 }}>
+                    <Typography variant="body2" color="text.secondary">For accounts with a linked and verified mobile number. New users must use Google first.</Typography>
+                    {phoneError && <Alert severity="error">{phoneError}</Alert>}
+                    {phoneMessage && <Alert severity="success">{phoneMessage}</Alert>}
+                    <TextField fullWidth label="Linked mobile number" value={phoneNumber} onChange={(event) => { setPhoneNumber(event.target.value); setPhoneTouched(true); setConfirmation(null); setOtp(''); if (phoneError) setPhoneError(''); if (phoneMessage) setPhoneMessage(''); }} inputProps={{ inputMode: 'tel', autoComplete: 'tel' }} error={phoneTouched && Boolean(phoneNumber) && !looksLikePhoneNumber(phoneNumber)} helperText={phoneTouched && Boolean(phoneNumber) && !looksLikePhoneNumber(phoneNumber) ? 'Use a valid 10-digit Indian mobile number, e.g. +91 9876543210.' : 'Example: +919876543210'} />
+                    <Button variant="outlined" onClick={handleSendPhoneOtp} disabled={!adultConfirmed || phoneLoading} sx={{ minHeight: 44 }}>{phoneLoading && !confirmation ? <CircularProgress size={20} /> : 'Send OTP'}</Button>
+                    {confirmation && <><TextField fullWidth label="OTP" value={otp} onChange={(event) => setOtp(event.target.value)} inputProps={{ inputMode: 'numeric', autoComplete: 'one-time-code' }} /><Button variant="contained" onClick={handleVerifyPhoneOtp} disabled={phoneLoading} sx={{ minHeight: 44 }}>{phoneLoading ? <CircularProgress size={20} color="inherit" /> : 'Verify and sign in'}</Button></>}
+                  </Stack>
+                </Collapse>
+              </Box>
+            </Box>
+          </CardContent>
+        </Box>
       </Card>
       <div ref={recaptchaContainerRef} />
     </Box>

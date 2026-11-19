@@ -280,7 +280,7 @@ const ItineraryTab: React.FC<ItineraryTabProps> = ({ tripId, tripName, users, ai
     <Box sx={{ pb: { xs: 12, md: 0 } }}>
       <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={1.5} sx={{ mb: 2 }}>
         <Box>
-          <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>Day by day</Typography>
+          <Typography variant="overline" color="primary" sx={{ fontWeight: 600 }}>Day by day</Typography>
           <Typography variant="h5" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><ItineraryIcon color="primary" /> Trip Itinerary</Typography>
         </Box>
         <Button variant="contained" startIcon={<AddIcon />} onClick={openAdd} sx={{ display: { xs: 'none', md: 'inline-flex' } }}>Add activity</Button>
@@ -318,7 +318,7 @@ const ItineraryTab: React.FC<ItineraryTabProps> = ({ tripId, tripName, users, ai
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                       <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" gap={1}>
                         <Box>
-                          <Typography variant="subtitle1" sx={{ fontWeight: 800, wordBreak: 'break-word' }}>{item.title}</Typography>
+                          <Typography variant="subtitle1" sx={{ fontWeight: 600, wordBreak: 'break-word' }}>{item.title}</Typography>
                           <Typography variant="body2" color="text.secondary">{item.startTime}{item.endTime ? `–${item.endTime}` : ''}</Typography>
                         </Box>
                         <Chip size="small" label={item.status[0].toUpperCase() + item.status.slice(1)} color={statusColor[item.status]} />

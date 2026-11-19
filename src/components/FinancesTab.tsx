@@ -372,7 +372,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
     <>
     <Box sx={{ pb: { xs: 12, md: 0 } }}>
       <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="space-between" sx={{ mb: { xs: 2, md: 3 } }}>
-        <Typography variant="h5">Trip Finances</Typography>
+        <Typography variant="h5">Trip finances</Typography>
         <Button variant="outlined" size="small" startIcon={<DownloadIcon />} onClick={(event) => setExportMenuAnchor(event.currentTarget)} aria-haspopup="menu" aria-expanded={Boolean(exportMenuAnchor)} sx={{ flexShrink: 0 }}>Export</Button>
         <Menu anchorEl={exportMenuAnchor} open={Boolean(exportMenuAnchor)} onClose={() => setExportMenuAnchor(null)}>
           <MenuItem onClick={() => { exportCsv(); setExportMenuAnchor(null); }}><DownloadIcon fontSize="small" sx={{ mr: 1 }} />Export CSV</MenuItem>
@@ -382,11 +382,9 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
 
       <Card sx={{
         mb: 1.5,
-        color: theme.palette.mode === 'dark' ? '#F3F7FF' : '#FFFFFF',
-        background: theme.palette.mode === 'dark'
-          ? 'linear-gradient(135deg, #18263B 0%, #164A5B 100%)'
-          : 'linear-gradient(135deg, #102A43 0%, #176B87 100%)',
-        borderColor: theme.palette.mode === 'dark' ? 'rgba(151, 211, 230, 0.28)' : 'transparent',
+        bgcolor: 'background.paper',
+        borderLeft: 4,
+        borderLeftColor: 'secondary.main',
       }}>
         <CardContent sx={{ py: 1.5, px: { xs: 1.5, md: 2 }, '&:last-child': { pb: 1.5 } }}>
           <Stack direction="row" spacing={1} alignItems="flex-start" sx={{ mb: mySettlements.length ? 1.25 : 0 }}>
@@ -406,9 +404,9 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
 
                 return (
                   <Stack key={`${settlement.from}-${settlement.to}-${settlement.amount}`} direction="row" spacing={0.75} alignItems="center" justifyContent="space-between">
-                    <Typography variant="body1" sx={{ fontWeight: 800, lineHeight: 1.25 }}>{text}</Typography>
+                    <Typography variant="body1" sx={{ color: isPaying ? 'error.main' : 'success.main', fontWeight: 600, lineHeight: 1.25 }}>{text}</Typography>
                     {!readOnly && (isPaying ? (
-                      <Button variant="contained" color="secondary" size="small" onClick={() => setPendingSettlement(settlement)} sx={{ minWidth: 92, px: 1, fontWeight: 800, whiteSpace: 'nowrap' }}>Pay now</Button>
+                      <Button variant="contained" color="secondary" size="small" onClick={() => setPendingSettlement(settlement)} sx={{ minWidth: 92, px: 1, whiteSpace: 'nowrap' }}>Pay now</Button>
                     ) : (
                       <Stack direction="row" spacing={0.25}>
                         <Button variant="text" size="small" disabled={remindingKey === `${settlement.from}-${settlement.to}`} onClick={async () => {
@@ -427,7 +425,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
             </Stack>
           ) : (
             <Stack direction="row" spacing={0.75} alignItems="center">
-              <Typography variant="h6" sx={{ fontWeight: 800 }}>{settlementTitle}</Typography>
+              <Typography variant="h6">{settlementTitle}</Typography>
             </Stack>
           )}
         </CardContent>
@@ -436,7 +434,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
       <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ display: { xs: 'none', md: 'flex' }, mb: 3, width: '100%' }}>
         {onOpenAddExpense && !readOnly && (
           <Button variant="contained" size="large" startIcon={<AddIcon />} onClick={onOpenAddExpense} sx={{ display: { xs: 'none', md: 'inline-flex' } }}>
-            Add Expense
+            Add expense
           </Button>
         )}
       </Stack>
@@ -444,7 +442,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' }, alignItems: 'start', gap: { xs: 2.25, md: 3 } }}>
         <Stack spacing={{ xs: 2.25, md: 3 }} useFlexGap>
           <Box sx={{ ...sectionPanelSx, order: 2, borderLeft: 4, borderLeftColor: 'primary.main' }}>
-            {renderSectionHeader({ section: 'balances', title: 'Current Balances', summary: `${nonZeroBalances.length} non-zero balance${nonZeroBalances.length === 1 ? '' : 's'}`, icon: <AttachMoney /> })}
+            {renderSectionHeader({ section: 'balances', title: 'Current balances', summary: `${nonZeroBalances.length} non-zero balance${nonZeroBalances.length === 1 ? '' : 's'}`, icon: <AttachMoney /> })}
             <Collapse in={isSectionOpen('balances')} timeout="auto" unmountOnExit={false}>
               {nonZeroBalances.length === 0 ? (
                 <Typography color="text.secondary" sx={{ py: 2, textAlign: 'center' }}>Everyone has a zero balance.</Typography>
@@ -457,7 +455,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                           {balance >= 0 ? <PositiveIcon /> : <NegativeIcon />}
                         </Avatar>
                         <Box sx={{ minWidth: 0 }}>
-                          <Typography variant="body1" sx={{ fontWeight: 700, wordBreak: 'break-word' }}>
+                          <Typography variant="body1" sx={{ fontWeight: 600, wordBreak: 'break-word' }}>
                             {displayUserName(email)}
                           </Typography>
                           <Typography variant="h6" sx={{ color: balance >= 0 ? 'success.main' : 'error.main' }}>
@@ -473,7 +471,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
           </Box>
 
           <Box sx={{ ...sectionPanelSx, order: 1, borderLeft: 4, borderLeftColor: 'secondary.main' }}>
-            {renderSectionHeader({ section: 'settle', title: 'How to Settle Up', summary: suggestions.length ? `${suggestions.length} suggested payments for the group` : 'Everyone is settled', icon: <PaymentIcon />, iconColor: 'secondary.main' })}
+            {renderSectionHeader({ section: 'settle', title: 'How to settle up', summary: suggestions.length ? `${suggestions.length} suggested payments for the group` : 'Everyone is settled', icon: <PaymentIcon />, iconColor: 'secondary.main' })}
             <Collapse in={isSectionOpen('settle')} timeout="auto" unmountOnExit={false}>
               {suggestions.length === 0 ? (
                 <Grow in>
@@ -492,7 +490,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                       <Paper variant="outlined" sx={{ px: 1.25, py: 0.75, bgcolor: suggestion.from === currentUserEmail || suggestion.to === currentUserEmail ? 'action.selected' : 'background.paper', borderColor: suggestion.from === currentUserEmail || suggestion.to === currentUserEmail ? 'primary.main' : 'divider' }}>
                         <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
                           <Box sx={{ minWidth: 0 }}>
-                            <Typography variant="body2" sx={{ fontWeight: 750, wordBreak: 'break-word' }}>
+                            <Typography variant="body2" sx={{ fontWeight: 600, wordBreak: 'break-word' }}>
                               {displayUserName(suggestion.from)} pays {displayUserName(suggestion.to)} · {currency(suggestion.amount)}
                             </Typography>
                             {getPaymentDetails(suggestion.to) && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{getPaymentDetails(suggestion.to)}</Typography>}
@@ -517,7 +515,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
           </Box>
 
           <Box sx={{ ...sectionPanelSx, order: 3, borderLeft: 4, borderLeftColor: 'info.main' }}>
-            {renderSectionHeader({ section: 'payments', title: 'Payment History', summary: `${payments.length} payments recorded`, icon: <PaymentIcon />, iconColor: 'info.main' })}
+            {renderSectionHeader({ section: 'payments', title: 'Payment history', summary: `${payments.length} payments recorded`, icon: <PaymentIcon />, iconColor: 'info.main' })}
             <Collapse in={isSectionOpen('payments')} timeout="auto" unmountOnExit={false}>
               {payments.length === 0 ? (
                 <Grow in>
@@ -537,13 +535,13 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                         <CardContent sx={{ p: { xs: 1.25, sm: 1.5 }, '&:last-child': { pb: { xs: 1.25, sm: 1.5 } }, display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) auto', alignItems: 'start', gap: 1.25 }}>
                           <Avatar sx={{ bgcolor: 'info.main', width: 40, height: 40 }}><AttachMoney /></Avatar>
                           <Box sx={{ minWidth: 0 }}>
-                            <Typography variant="subtitle1" sx={{ fontWeight: 750, lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{displayUserName(payment.fromUser)} paid {displayUserName(payment.toUser)}</Typography>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 600, lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{displayUserName(payment.fromUser)} paid {displayUserName(payment.toUser)}</Typography>
                             <Typography variant="body2" color="text.secondary">
                               {payment.method || 'Payment'} · {payment.timestamp?.toDate ? payment.timestamp.toDate().toLocaleString() : 'Unknown'}
                             </Typography>
                           </Box>
                           <Stack direction="row" spacing={0.25} alignItems="flex-start">
-                            <Typography variant="subtitle1" color="primary" sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>{currency(payment.amount)}</Typography>
+                            <Typography variant="subtitle1" color="primary" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{currency(payment.amount)}</Typography>
                             {onPaymentMenuOpen && !readOnly && (payment.createdByUid === auth.currentUser?.uid || trip.createdBy === currentUserEmail) && <IconButton size="small" aria-label={`Actions for payment from ${displayUserName(payment.fromUser)}`} onClick={(e) => { e.stopPropagation(); onPaymentMenuOpen(e, payment); }}><MoreVertIcon /></IconButton>}
                           </Stack>
                         </CardContent>
@@ -627,13 +625,13 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                 <Stack spacing={2}>
                   {filteredExpenses.map((expense) => (
                     <Grow in key={expense.id}>
-                      <Card onClick={() => setSelectedExpense(expense)} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedExpense(expense); } }} sx={{ cursor: 'pointer', bgcolor: expense.paidBy === currentUserEmail || (expense.splitWith?.length ? expense.splitWith : trip.users).includes(currentUserEmail) ? 'action.hover' : 'background.paper', transition: 'transform 160ms ease, box-shadow 160ms ease', '&:hover': { transform: { sm: 'translateY(-2px)' } } }}>
+                      <Card onClick={() => setSelectedExpense(expense)} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedExpense(expense); } }} sx={{ cursor: 'pointer', bgcolor: expense.paidBy === currentUserEmail || (expense.splitWith?.length ? expense.splitWith : trip.users).includes(currentUserEmail) ? 'action.hover' : 'background.paper', transition: 'background-color 160ms ease, border-color 160ms ease', '&:hover': { bgcolor: 'action.selected', borderColor: 'primary.light' } }}>
                         <CardContent sx={{ p: { xs: 1.25, sm: 1.5 }, '&:last-child': { pb: { xs: 1.25, sm: 1.5 } }, display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) auto', alignItems: 'start', gap: 1.25 }}>
                           <Avatar sx={{ bgcolor: 'secondary.main', width: 40, height: 40 }}>{getCategoryIcon(expense.category || 'Other')}</Avatar>
                           <Box sx={{ minWidth: 0 }}>
-                            <Typography variant="subtitle1" sx={{ fontWeight: 750, lineHeight: 1.3, wordBreak: 'break-word', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{expense.description}</Typography>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 600, lineHeight: 1.3, wordBreak: 'break-word', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{expense.description}</Typography>
                             <Typography variant="body2" color="text.secondary">Paid by {displayUserName(expense.paidBy)} · {expense.timestamp?.toDate ? expense.timestamp.toDate().toLocaleString() : 'Unknown'}</Typography>
-                            <Typography variant="body2" sx={{ color: expense.paidBy === currentUserEmail ? 'success.main' : 'text.primary', fontWeight: 700 }}>
+                            <Typography variant="body2" sx={{ color: expense.paidBy === currentUserEmail ? 'success.main' : 'text.primary', fontWeight: 600 }}>
                               {expense.paidBy === currentUserEmail ? `You paid ${currency(expense.amount)}` : `Your share: ${currency(getMyShare(expense))}`}
                             </Typography>
                             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -641,7 +639,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                             </Typography>
                           </Box>
                           <Stack direction="row" spacing={0.25} alignItems="flex-start">
-                            <Typography variant="subtitle1" color="primary" sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>{currency(expense.amount)}</Typography>
+                            <Typography variant="subtitle1" color="primary" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{currency(expense.amount)}</Typography>
                             {!readOnly && (expense.createdByUid === auth.currentUser?.uid || trip.createdBy === currentUserEmail) && <IconButton onClick={(e) => { e.stopPropagation(); onExpenseMenuOpen(e, expense); }} size="small" aria-label={`Actions for ${expense.description}`}><MoreVertIcon /></IconButton>}
                           </Stack>
                         </CardContent>
@@ -718,12 +716,12 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
             <Typography><strong>Split method:</strong> {selectedExpense.splitMode === 'percentage' ? 'Percentage' : selectedExpense.splitMode === 'amount' ? 'Custom amount' : 'Equal'}</Typography>
             <Typography><strong>Participants:</strong> {(selectedExpense.splitWith?.length ? selectedExpense.splitWith : trip.users).map((email) => getUserName(email)).join(', ')}</Typography>
             <Box>
-              <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 0.5 }}>Per-person share</Typography>
+              <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>Per-person share</Typography>
               <Stack spacing={0.5}>
                 {calculateExpenseShares(selectedExpense, trip).map(({ email, amount, percentage }) => (
                   <Stack key={email} direction="row" justifyContent="space-between" gap={2}>
                     <Typography variant="body2" color="text.secondary">{displayUserName(email)}{percentage !== undefined ? ` (${percentage}%)` : ''}</Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{currency(amount)}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{currency(amount)}</Typography>
                   </Stack>
                 ))}
               </Stack>

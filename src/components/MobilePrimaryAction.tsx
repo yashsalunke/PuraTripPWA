@@ -30,7 +30,7 @@ const MobilePrimaryAction = ({
       zIndex: 1050,
       minHeight: 48,
       px: 2.25,
-      fontWeight: 800,
+      fontWeight: 600,
       boxShadow: 7,
     }}
   >

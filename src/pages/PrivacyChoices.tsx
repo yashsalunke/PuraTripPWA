@@ -46,12 +46,12 @@ export function PrivacyControls() {
   });
   return <Stack spacing={2}>
     <Typography variant="h5" component="h2">Your privacy choices</Typography>
-    <Typography variant="body2">Optional collection is off until you choose it. {PRIVACY_OPERATOR} handles privacy and grievance requests at <Link href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</Link>.</Typography>
+    <Typography variant="body2">Notifications and product announcements are on by default after consent; turn them off here whenever you choose. Analytics and advertising remain off until enabled. {PRIVACY_OPERATOR} handles privacy and grievance requests at <Link href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</Link>.</Typography>
     {!user ? <><Typography>Essential account storage supports sign-in and security. Analytics, advertising and notifications stay off for signed-out visitors.</Typography><Button onClick={() => navigate('/login')}>Sign in to manage your data</Button></> : <>
       {allowed && <>
         <FormControlLabel control={<Checkbox checked={selection.analytics} onChange={(event) => setSelection((value) => ({ ...value, analytics: event.target.checked }))} />} label="Product analytics (optional; events may be linked to my account)" />
-        <FormControlLabel control={<Checkbox checked={selection.notifications} onChange={(event) => setSelection((value) => ({ ...value, notifications: event.target.checked }))} />} label="Trip push and email notifications (optional)" />
-        <FormControlLabel control={<Checkbox checked={selection.marketing} onChange={(event) => setSelection((value) => ({ ...value, marketing: event.target.checked }))} />} label="Product announcements and promotional updates (optional; requires notifications)" />
+        <FormControlLabel control={<Checkbox checked={selection.notifications} onChange={(event) => setSelection((value) => ({ ...value, notifications: event.target.checked }))} />} label="Trip push and email notifications (on by default)" />
+        <FormControlLabel control={<Checkbox checked={selection.marketing} onChange={(event) => setSelection((value) => ({ ...value, marketing: event.target.checked }))} />} label="Product announcements and promotional updates (on by default)" />
         {import.meta.env.VITE_ADSENSE_CONSENT_READY === 'true' && <FormControlLabel control={<Checkbox checked={selection.advertising} onChange={(event) => setSelection((value) => ({ ...value, advertising: event.target.checked }))} />} label="Google advertising (optional)" />}
         <Button variant="contained" disabled={busy} onClick={() => void save()}>Save privacy choices</Button>
         <Button color="error" disabled={busy} onClick={() => { if (window.confirm('Withdraw account and trip consent? Trip access will stop. You can still export data, submit requests or delete your account.')) void save(true); }}>Withdraw account and trip consent</Button>

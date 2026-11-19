@@ -94,7 +94,7 @@ const Header: React.FC<HeaderProps> = ({ tripIdFilter }) => {
         </Box>
 
         <Stack direction="row" spacing={1} alignItems="center">
-          {previewMode && <Typography variant="caption" color="warning.main" sx={{ fontWeight: 800, display: { xs: 'none', sm: 'block' } }}>Read-only preview</Typography>}
+          {previewMode && <Typography variant="caption" color="warning.main" sx={{ fontWeight: 600, display: { xs: 'none', sm: 'block' } }}>Read-only preview</Typography>}
           {currentUser && isEnabled('search') && (
             <Tooltip title="Search all my trips">
               <IconButton aria-label="Search all my trips" color="inherit" onClick={() => setSearchOpen(true)} size="small" sx={{ width: { xs: 38, md: 40 }, height: { xs: 38, md: 40 } }}>

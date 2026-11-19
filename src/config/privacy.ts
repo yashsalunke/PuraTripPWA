@@ -1,7 +1,7 @@
 export const PRIVACY_NOTICE_VERSION = '2026-10-26';
 export const PRIVACY_OPERATOR = 'YS Digi Solutions';
 export const PRIVACY_EMAIL = 'puratripapp@gmail.com';
-export const DEFAULT_PRIVACY_PREFERENCES = { analytics: false, notifications: false, marketing: false, advertising: false };
+export const DEFAULT_PRIVACY_PREFERENCES = { analytics: false, notifications: true, marketing: true, advertising: false };
 export type PrivacyPreferences = typeof DEFAULT_PRIVACY_PREFERENCES;
 export const hasPrivacyAccess = (profile: Record<string, unknown> | null) => profile?.adultConfirmed === true
   && profile?.privacyConsent === true && profile?.privacyNoticeVersion === PRIVACY_NOTICE_VERSION && !profile?.erasureRequested;
