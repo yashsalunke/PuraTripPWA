@@ -90,7 +90,6 @@ const TripDetails: React.FC = () => {
   const previewMode = isAdminPreviewMode();
   const { profile: ownProfile } = usePrivacy();
   const perspectiveEmail = getAdminPreviewEmail() || auth.currentUser?.email || ownProfile?.email || '';
-  const [tabValue, setTabValue] = useState(0);
   const [addExpenseOpen, setAddExpenseOpen] = useState(false);
   const [addPaymentOpen, setAddPaymentOpen] = useState(false);
   const [expenseDesc, setExpenseDesc] = useState('');
@@ -150,6 +149,10 @@ const TripDetails: React.FC = () => {
   const validateEmail = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const formatRupeeAmount = (amount: number): string => `₹${Math.round(amount).toLocaleString('en-IN')}`;
   const sectionFlags: Record<string, FeatureFlagKey> = { finances: 'finances', media: 'media', docs: 'documents', people: 'people', itinerary: 'itinerary', locations: 'locations', planner: 'planner', chat: 'chat', timeline: 'timeline', checklist: 'checklist', decisions: 'decisions', emergency: 'emergency' };
+  const requestedSection = TRIP_SECTIONS.find((section) => section.slug === searchParams.get('section'));
+  const requestedFlag = requestedSection && sectionFlags[requestedSection.slug];
+  const defaultTab = isEnabled('finances') ? 1 : 0;
+  const tabValue = requestedFlag && !isEnabled(requestedFlag) ? 0 : (requestedSection?.value ?? defaultTab);
   const canAccessTrip = (candidate: Trip) => {
     const email = (getAdminPreviewEmail() || auth.currentUser?.email || '').toLowerCase();
     return Boolean(email && ([...(candidate.users || []), candidate.createdBy].some((member) => String(member || '').toLowerCase() === email)));
@@ -164,23 +167,16 @@ const TripDetails: React.FC = () => {
   const setTripSection = (nextValue: number, replace = false) => {
     const section = TRIP_SECTIONS.find((item) => item.value === nextValue) || TRIP_SECTIONS[0];
     const flag = sectionFlags[section.slug];
-    if (flag && !isEnabled(flag)) { navigate(`/trip/${tripId}`, { replace }); return; }
+    if (flag && !isEnabled(flag)) { navigate(`/trip/${tripId}?section=dashboard`, { replace }); return; }
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('section', section.slug);
     nextParams.delete('document');
-    setTabValue(section.value);
     if (section.slug === 'chat' && tripId) {
       localStorage.setItem(`puratrip:chat-seen:${tripId}`, String(Date.now()));
       setChatUnreadCount(0);
     }
     setSearchParams(nextParams, { replace });
   };
-
-  useEffect(() => {
-    const section = TRIP_SECTIONS.find((item) => item.value === tabValue);
-    const flag = section ? sectionFlags[section.slug] : undefined;
-    if (flag && !isEnabled(flag)) setTripSection(0, true);
-  }, [tabValue, isEnabled]);
 
   useEffect(() => {
     if (!tripId) return undefined;
@@ -202,18 +198,6 @@ const TripDetails: React.FC = () => {
     });
     return () => { unsubscribeMessages(); unsubscribeChecklist(); unsubscribeDecisions(); };
   }, [tripId]);
-
-  useEffect(() => {
-    const sectionParam = searchParams.get('section');
-    const section = TRIP_SECTIONS.find((item) => item.slug === sectionParam);
-    if (section && section.value !== tabValue) {
-      setTabValue(section.value);
-      return;
-    }
-    if (!section) {
-      setTripSection(0, true);
-    }
-  }, [searchParams]);
 
   useEffect(() => {
     if (searchParams.get('addExpense') === '1' && trip) {
@@ -1356,17 +1340,6 @@ const TripDetails: React.FC = () => {
           category: expenseCategory,
           createdByUid: user.uid,
         });
-        setExpenses((current) => [{
-          id: expenseRef.id,
-          description: expenseDesc,
-          amount,
-          paidBy: expensePaidBy,
-          splitWith: persistedSplitWith,
-          splitMode: expenseSplitMode,
-          splitValues: persistedSplitValues,
-          timestamp,
-          category: expenseCategory,
-        }, ...current]);
 
         // Notify other users about new expense
         await notifyTrip(
@@ -1485,7 +1458,7 @@ const TripDetails: React.FC = () => {
     const amount = Math.round(parseFloat(paymentAmount));
     const recipients = getUniqueTripUsers([paymentFromUser, paymentToUser]);
     const wasEditingPayment = Boolean(editingPayment);
-    setFinanceProgressLabel(wasEditingPayment ? 'Saving payment...' : 'Adding payment...');
+    setFinanceProgressLabel(wasEditingPayment ? 'Saving payment...' : 'Recording payment...');
     setAddPaymentOpen(false);
 
     try {

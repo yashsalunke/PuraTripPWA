@@ -5,7 +5,7 @@ import { useFeatureFlags, type FeatureFlagKey } from '../../contexts/FeatureFlag
 
 export const TRIP_SECTIONS = [
   { label: 'Dashboard', slug: 'dashboard', icon: <Dashboard />, value: 0 },
-  { label: 'Finances', slug: 'finances', icon: <AttachMoney />, value: 1 },
+  { label: 'Expenses & payments', slug: 'finances', icon: <AttachMoney />, value: 1 },
   { label: 'Media', slug: 'media', icon: <PermMedia />, value: 2 },
   { label: 'Docs', slug: 'docs', icon: <Description />, value: 3 },
   { label: 'People', slug: 'people', icon: <People />, value: 4 },
@@ -21,7 +21,7 @@ export const TRIP_SECTIONS = [
 
 const GROUPS = [
   { label: 'Dashboard', icon: <Dashboard />, value: 0, children: [0] },
-  { label: 'Finances', icon: <AttachMoney />, value: 1, children: [1] },
+  { label: 'Expenses & payments', icon: <AttachMoney />, value: 1, children: [1] },
   { label: 'Plan', icon: <EventNote />, value: 5, children: [5, 7, 10, 12] },
   { label: 'Files', icon: <PermMedia />, value: 2, children: [2, 3] },
   { label: 'Updates', icon: <Chat />, value: 8, children: [8, 9] },
@@ -49,7 +49,7 @@ const TripSectionNavigation = ({ value, onChange, attention = {} }: Props) => {
       : sections.filter((section) => [2, 3, 4, 6, 13].includes(section.value));
 
   return <>
-    <Paper variant="outlined" component="nav" aria-label="Trip sections" sx={{ display: { xs: 'none', md: 'block' }, width: 220, flexShrink: 0, alignSelf: 'flex-start', position: 'sticky', top: 'calc(var(--app-header-offset) + 24px)', borderRadius: 2.5, p: 1.25 }}>
+    <Paper variant="outlined" component="nav" aria-label="Trip sections" sx={{ display: { xs: 'none', md: 'block' }, width: 220, flexShrink: 0, alignSelf: 'flex-start', position: 'sticky', top: 'calc(var(--app-header-offset) + 24px)', maxHeight: 'calc(100dvh - var(--app-header-offset) - 48px)', overflowY: 'auto', overscrollBehavior: 'contain', borderRadius: 2.5, p: 1.25 }}>
       <Typography variant="overline" color="text.secondary" sx={{ display: 'block', px: 1.25, py: 0.5, fontWeight: 700 }}>Trip sections</Typography>
       <Box sx={{ display: 'grid', gap: 0.5 }}>
         {groups.map((group) => {
@@ -57,7 +57,7 @@ const TripSectionNavigation = ({ value, onChange, attention = {} }: Props) => {
           const badge = group.value === 1 ? attention.finances : group.value === 8 ? attention.chat : undefined;
           return <Box key={group.value}>
             <Button fullWidth startIcon={<Badge badgeContent={badge || undefined} color="error">{group.icon}</Badge>} onClick={() => onChange((group.children as readonly number[]).includes(value) ? value : group.children[0])} sx={{ minHeight: 44, justifyContent: 'flex-start', px: 1.25, borderRadius: 1.5, color: selected ? 'primary.contrastText' : 'text.primary', bgcolor: selected ? 'primary.main' : 'transparent', '&:hover': { bgcolor: selected ? 'primary.dark' : 'action.hover' }, '& .MuiButton-startIcon': { mr: 1.25 } }}>{group.label}</Button>
-            {selected && group.children.length > 1 && <Box sx={{ display: 'grid', gap: 0.25, mt: 0.5, mb: 0.75, ml: 2.25, pl: 1.5, borderLeft: 1, borderColor: 'divider' }}>
+            {group.children.length > 1 && <Box sx={{ display: 'grid', gap: 0.25, mt: 0.5, mb: 0.75, ml: 2.25, pl: 1.5, borderLeft: 1, borderColor: 'divider' }}>
               {sections.filter((section) => group.children.includes(section.value)).map((section) => <Button key={section.value} size="small" onClick={() => onChange(section.value)} sx={{ minHeight: 40, justifyContent: 'flex-start', px: 1, color: section.value === value ? 'primary.main' : 'text.secondary', fontWeight: section.value === value ? 700 : 500 }}>{section.label}</Button>)}
             </Box>}
           </Box>;

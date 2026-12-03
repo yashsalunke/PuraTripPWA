@@ -118,6 +118,15 @@ interface FinancesTabProps {
 const currency = (amount: number) => `₹${Math.round(amount).toLocaleString('en-IN')}`;
 type FinanceSection = 'balances' | 'settle' | 'payments' | 'expenses';
 
+const financeActionSx = {
+  minHeight: 64,
+  px: 2,
+  py: 1,
+  justifyContent: 'flex-start',
+  textAlign: 'left',
+  textTransform: 'none',
+};
+
 const FinancesTab: React.FC<FinancesTabProps> = ({
   trip,
   expenses,
@@ -138,9 +147,9 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
   const isCompactScreen = useMediaQuery(theme.breakpoints.down('md'));
   const [openSections, setOpenSections] = useState<Record<FinanceSection, boolean>>({
     balances: false,
-    settle: true,
+    settle: false,
     payments: false,
-    expenses: false,
+    expenses: true,
   });
   const [desktopOpenSections, setDesktopOpenSections] = useState<Record<FinanceSection, boolean>>({
     balances: true,
@@ -286,21 +295,6 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
     setSections((prev) => ({ ...prev, [section]: !prev[section] }));
   };
 
-  const addPaymentButton = onOpenAddPayment && !readOnly ? (
-    <Button
-      variant="outlined"
-      size="small"
-      startIcon={<PaymentIcon />}
-      onClick={(event) => {
-        event.stopPropagation();
-        onOpenAddPayment();
-      }}
-      sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}
-    >
-      Add Payment
-    </Button>
-  ) : null;
-
   const renderSectionHeader = ({
     section,
     title,
@@ -371,8 +365,8 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
   return (
     <>
     <Box sx={{ pb: { xs: 12, md: 0 } }}>
-      <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="space-between" sx={{ mb: { xs: 2, md: 3 } }}>
-        <Typography variant="h5">Trip finances</Typography>
+      <Stack direction="row" spacing={1.5} alignItems="flex-start" justifyContent="space-between" sx={{ mb: 2 }}>
+        <Typography variant="h5">Expenses & payments</Typography>
         <Button variant="outlined" size="small" startIcon={<DownloadIcon />} onClick={(event) => setExportMenuAnchor(event.currentTarget)} aria-haspopup="menu" aria-expanded={Boolean(exportMenuAnchor)} sx={{ flexShrink: 0 }}>Export</Button>
         <Menu anchorEl={exportMenuAnchor} open={Boolean(exportMenuAnchor)} onClose={() => setExportMenuAnchor(null)}>
           <MenuItem onClick={() => { exportCsv(); setExportMenuAnchor(null); }}><DownloadIcon fontSize="small" sx={{ mr: 1 }} />Export CSV</MenuItem>
@@ -380,8 +374,39 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
         </Menu>
       </Stack>
 
+      {!readOnly && (onOpenAddExpense || onOpenAddPayment) && (
+        <Paper variant="outlined" sx={{ mb: 2, p: { xs: 1.5, sm: 2 }, borderRadius: 2.5, borderColor: 'primary.main', bgcolor: 'action.hover' }}>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+            {onOpenAddExpense && (
+              <Button
+                fullWidth variant="contained" startIcon={<ReceiptLong />} onClick={onOpenAddExpense}
+                aria-labelledby="finance-add-expense-label" aria-describedby="finance-add-expense-description"
+                sx={financeActionSx}
+              >
+                <Stack component="span">
+                  <Typography component="span" id="finance-add-expense-label" sx={{ fontWeight: 600 }}>Add expense</Typography>
+                  <Typography component="span" id="finance-add-expense-description" variant="body2">Log a trip cost, like a meal or taxi</Typography>
+                </Stack>
+              </Button>
+            )}
+            {onOpenAddPayment && (
+              <Button
+                fullWidth variant="outlined" startIcon={<PaymentIcon />} onClick={onOpenAddPayment}
+                aria-labelledby="finance-record-payment-label" aria-describedby="finance-record-payment-description"
+                sx={{ ...financeActionSx, bgcolor: 'background.paper' }}
+              >
+                <Stack component="span">
+                  <Typography component="span" id="finance-record-payment-label" sx={{ fontWeight: 600 }}>Record payment</Typography>
+                  <Typography component="span" id="finance-record-payment-description" variant="body2" color="text.secondary">Log money already paid to another traveller</Typography>
+                </Stack>
+              </Button>
+            )}
+          </Stack>
+        </Paper>
+      )}
+
       <Card sx={{
-        mb: 1.5,
+        mb: 3,
         bgcolor: 'background.paper',
         borderLeft: 4,
         borderLeftColor: 'secondary.main',
@@ -390,8 +415,8 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
           <Stack direction="row" spacing={1} alignItems="flex-start" sx={{ mb: mySettlements.length ? 1.25 : 0 }}>
             <InfoIcon sx={{ mt: 0.25, opacity: 0.85 }} />
             <Box>
-              <Typography variant="caption" sx={{ opacity: 0.85 }}>Your trip money summary</Typography>
-              <Typography variant="body2" sx={{ mt: 0.25, opacity: 0.9 }}>This shows what you need to pay or receive after shared expenses and payments.</Typography>
+              <Typography variant="caption" sx={{ opacity: 0.85 }}>Your balance after all recorded activity</Typography>
+              <Typography variant="body2" sx={{ mt: 0.25, opacity: 0.9 }}>Expenses create balances. Recorded payments reduce them.</Typography>
             </Box>
           </Stack>
           {mySettlements.length > 0 ? (
@@ -406,7 +431,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                   <Stack key={`${settlement.from}-${settlement.to}-${settlement.amount}`} direction="row" spacing={0.75} alignItems="center" justifyContent="space-between">
                     <Typography variant="body1" sx={{ color: isPaying ? 'error.main' : 'success.main', fontWeight: 600, lineHeight: 1.25 }}>{text}</Typography>
                     {!readOnly && (isPaying ? (
-                      <Button variant="contained" color="secondary" size="small" onClick={() => setPendingSettlement(settlement)} sx={{ minWidth: 92, px: 1, whiteSpace: 'nowrap' }}>Pay now</Button>
+                      <Button variant="contained" color="secondary" size="small" onClick={() => setPendingSettlement(settlement)} sx={{ minWidth: 120, px: 1, whiteSpace: 'nowrap' }}>Record payment</Button>
                     ) : (
                       <Stack direction="row" spacing={0.25}>
                         <Button variant="text" size="small" disabled={remindingKey === `${settlement.from}-${settlement.to}`} onClick={async () => {
@@ -416,7 +441,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                             await httpsCallable(functions, 'sendPaymentReminder')({ tripId: trip.id, debtor: settlement.from, amount: settlement.amount });
                           } finally { setRemindingKey(''); }
                         }}>{remindingKey === `${settlement.from}-${settlement.to}` ? 'Sending…' : 'Remind'}</Button>
-                        <Button variant="outlined" size="small" onClick={() => setPendingSettlement(settlement)} sx={{ whiteSpace: 'nowrap' }}>Mark paid</Button>
+                        <Button variant="outlined" size="small" onClick={() => setPendingSettlement(settlement)} sx={{ whiteSpace: 'nowrap' }}>Record payment</Button>
                       </Stack>
                     ))}
                   </Stack>
@@ -431,16 +456,8 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
         </CardContent>
       </Card>
 
-      <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ display: { xs: 'none', md: 'flex' }, mb: 3, width: '100%' }}>
-        {onOpenAddExpense && !readOnly && (
-          <Button variant="contained" size="large" startIcon={<AddIcon />} onClick={onOpenAddExpense} sx={{ display: { xs: 'none', md: 'inline-flex' } }}>
-            Add expense
-          </Button>
-        )}
-      </Stack>
-
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' }, alignItems: 'start', gap: { xs: 2.25, md: 3 } }}>
-        <Stack spacing={{ xs: 2.25, md: 3 }} useFlexGap>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1.45fr) minmax(320px, 0.85fr)' }, alignItems: 'start', gap: { xs: 2.25, md: 3 } }}>
+        <Stack spacing={{ xs: 2.25, md: 3 }} useFlexGap sx={{ order: 2 }}>
           <Box sx={{ ...sectionPanelSx, order: 2, borderLeft: 4, borderLeftColor: 'primary.main' }}>
             {renderSectionHeader({ section: 'balances', title: 'Current balances', summary: `${nonZeroBalances.length} non-zero balance${nonZeroBalances.length === 1 ? '' : 's'}`, icon: <AttachMoney /> })}
             <Collapse in={isSectionOpen('balances')} timeout="auto" unmountOnExit={false}>
@@ -484,7 +501,6 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                 </Grow>
               ) : (
                 <Stack spacing={0.75}>
-                  {addPaymentButton}
                   {suggestions.map((suggestion, index) => (
                     <Grow in style={{ transformOrigin: '0 0 0' }} timeout={300 + index * 100} key={`${suggestion.from}-${suggestion.to}-${suggestion.amount}`}>
                       <Paper variant="outlined" sx={{ px: 1.25, py: 0.75, bgcolor: suggestion.from === currentUserEmail || suggestion.to === currentUserEmail ? 'action.selected' : 'background.paper', borderColor: suggestion.from === currentUserEmail || suggestion.to === currentUserEmail ? 'primary.main' : 'divider' }}>
@@ -503,7 +519,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                                 await httpsCallable(functions, 'sendPaymentReminder')({ tripId: trip.id, debtor: suggestion.from, amount: suggestion.amount });
                               } finally { setRemindingKey(''); }
                             }}>{remindingKey === `${suggestion.from}-${suggestion.to}` ? 'Sending…' : 'Remind'}</Button>}
-                            {!readOnly && <Button variant="outlined" size="small" onClick={() => setPendingSettlement(suggestion)} sx={{ whiteSpace: 'nowrap' }}>Mark paid</Button>}
+                            {!readOnly && <Button variant="outlined" size="small" onClick={() => setPendingSettlement(suggestion)} sx={{ whiteSpace: 'nowrap' }}>Record payment</Button>}
                           </Stack>
                         </Stack>
                       </Paper>
@@ -521,14 +537,13 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                 <Grow in>
                   <Paper elevation={0} sx={{ p: { xs: 3, md: 4 }, textAlign: 'center', borderRadius: 2, bgcolor: 'background.paper', border: 1, borderColor: 'divider' }}>
                     <AttachMoney sx={{ fontSize: 48, color: 'text.secondary', mb: 2 }} />
-                    <Typography variant="h6" color="text.secondary">
-                      No payments recorded yet.
-                    </Typography>
+                    <Typography variant="h6" color="text.secondary">No payments recorded yet</Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Payments appear here after money is sent between travellers.</Typography>
+                    {onOpenAddPayment && !readOnly && <Button variant="outlined" startIcon={<PaymentIcon />} onClick={onOpenAddPayment} sx={{ mt: 2 }}>Record a payment</Button>}
                   </Paper>
                 </Grow>
               ) : (
                 <Stack spacing={2}>
-                  {addPaymentButton}
                   {payments.map((payment) => (
                     <Grow in key={payment.id}>
                       <Card onClick={() => setSelectedPayment(payment)} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedPayment(payment); } }} sx={{ cursor: 'pointer', bgcolor: payment.fromUser === currentUserEmail || payment.toUser === currentUserEmail ? 'action.hover' : 'background.paper' }}>
@@ -554,7 +569,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
           </Box>
         </Stack>
 
-        <Box sx={{ ...sectionPanelSx, borderLeft: 4, borderLeftColor: 'warning.main' }}>
+        <Box sx={{ ...sectionPanelSx, order: 1, borderLeft: 4, borderLeftColor: 'warning.main' }}>
             {renderSectionHeader({ section: 'expenses', title: 'Expenses', summary: `${filteredExpenses.length} shown · ${currency(filteredExpenseTotal)}`, icon: <ReceiptLong />, iconColor: 'warning.main' })}
             <Collapse in={isSectionOpen('expenses')} timeout="auto" unmountOnExit={false}>
             {expenses.length === 0 ? (
@@ -698,7 +713,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
       </Box>
     </Drawer>
     <MobilePrimaryAction
-      label="Add Expense"
+      label="Add expense"
       icon={<AddIcon sx={{ mr: 1 }} />}
       onClick={() => onOpenAddExpense?.()}
       hidden={actionsHidden || mobileFiltersOpen || Boolean(selectedExpense || selectedPayment || pendingSettlement)}
@@ -748,7 +763,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
       <DialogActions><Button onClick={() => setSelectedPayment(null)}>Close</Button></DialogActions>
     </Dialog>
     <Dialog open={Boolean(pendingSettlement)} onClose={() => setPendingSettlement(null)} fullWidth maxWidth="xs">
-      <DialogTitle>Confirm settlement</DialogTitle>
+      <DialogTitle>Record this payment?</DialogTitle>
       <DialogContent dividers>
         {pendingSettlement && (
           <Stack spacing={1}>
@@ -756,7 +771,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
             <Typography><strong>To:</strong> {displayUserName(pendingSettlement.to)}</Typography>
             <Typography><strong>Amount:</strong> {currency(pendingSettlement.amount)}</Typography>
             {getPaymentDetails(pendingSettlement.to) && <Typography variant="body2" color="text.secondary">{getPaymentDetails(pendingSettlement.to)}</Typography>}
-            <Typography variant="body2" color="text.secondary">Choose a payment method next, then record it so everyone’s balance updates.</Typography>
+            <Typography variant="body2" color="text.secondary">PuraTrip does not send money. After the payment is made outside the app, continue to record it and update everyone’s balance.</Typography>
           </Stack>
         )}
       </DialogContent>

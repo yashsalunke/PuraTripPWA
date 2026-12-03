@@ -117,18 +117,19 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
     <ResponsiveFormDialog
       open={open}
       onClose={onClose}
-      title={editingExpense ? 'Edit Expense' : 'Add Expense'}
+      title={editingExpense ? 'Edit expense' : 'Add an expense'}
       submitting={submitting}
       actions={(
         <>
           <Button color="inherit" onClick={onClose} disabled={submitting}>Cancel</Button>
-          <Button variant="contained" onClick={onAddExpense} disabled={submitting || !isFormValid}>{submitting ? 'Saving…' : editingExpense ? 'Save' : 'Add'}</Button>
+          <Button variant="contained" onClick={onAddExpense} disabled={submitting || !isFormValid}>{submitting ? 'Saving…' : editingExpense ? 'Save expense' : 'Add expense'}</Button>
         </>
       )}
     >
       <Stack spacing={2.25}>
+        {!editingExpense && <Alert severity="info">Use this when someone paid for a trip cost. PuraTrip will split the expense and update everyone’s balance.</Alert>}
         <Box component="section">
-          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 1 }}>Details</Typography>
+          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 1 }}>Expense details</Typography>
           <Stack spacing={1.25}>
             <TextField
               autoFocus
@@ -162,7 +163,7 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
         <Divider />
 
         <Box component="section">
-          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 1 }}>Payer</Typography>
+          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 1 }}>Who paid?</Typography>
           <FormControl fullWidth error={Boolean(expensePaidByError)}>
             <InputLabel>Paid by</InputLabel>
             <Select value={expensePaidBy} label="Paid by" onChange={(event) => setExpensePaidBy(event.target.value)}>
@@ -175,10 +176,10 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
         <Divider />
 
         <Box component="section">
-          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 1 }}>Split</Typography>
+          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 1 }}>Who shares this expense?</Typography>
           <FormControl fullWidth>
-            <InputLabel id="expense-split-mode-label">Split amounts</InputLabel>
-            <Select labelId="expense-split-mode-label" label="Split amounts" value={expenseSplitMode} onChange={(event) => handleSplitModeChange(event.target.value as 'equal' | 'percentage' | 'amount')}>
+            <InputLabel id="expense-split-mode-label">How should it be split?</InputLabel>
+            <Select labelId="expense-split-mode-label" label="How should it be split?" value={expenseSplitMode} onChange={(event) => handleSplitModeChange(event.target.value as 'equal' | 'percentage' | 'amount')}>
               <MuiMenuItem value="equal">Equally</MuiMenuItem>
               <MuiMenuItem value="percentage">By percentage</MuiMenuItem>
               <MuiMenuItem value="amount">By custom amount</MuiMenuItem>

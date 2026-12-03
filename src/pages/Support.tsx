@@ -86,7 +86,7 @@ const requestChecklist = [
 const howTo = [
   ['How do I create or join a trip?', 'From Home, choose Create a trip to start a workspace. To join an existing trip, open the invite link shared by a trip member and sign in.'],
   ['How do I add an expense?', 'Open a trip, choose Finances, then Add expense. Enter what was paid, who paid, and who shared it. Finances will show your personal balance and suggested payments.'],
-  ['How do I record a payment?', 'Open Finances and choose Add payment. Select the person paid, enter the amount and method, then save it so the group balance stays current.'],
+  ['How do I record a payment?', 'Open Expenses & payments and choose Record payment. Use this only after money has moved between two people; use Add expense for a trip cost.'],
   ['Where are trip tools on mobile?', 'Inside a trip, Dashboard and Finances are always available at the bottom. Plan and More open grouped tools; choose a child item to navigate.'],
   ['How do I change my name or phone number?', 'Open the account menu, choose Account, then update your profile. Verify a mobile number for OTP login. Turn on phone discovery separately if people who know your number should be able to find and add you.'],
   ['Why am I being asked to confirm my age again?', 'PuraTrip is for people aged 18 and over. New and existing users must complete the current age and privacy-notice checks before opening trips. Your declared birth date is checked but not saved. If you are under 18 with an existing account, contact privacy support for help accessing or deleting your data.'],

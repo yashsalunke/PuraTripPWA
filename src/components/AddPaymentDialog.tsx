@@ -70,35 +70,31 @@ const AddPaymentDialog: React.FC<AddPaymentDialogProps> = ({
     <ResponsiveFormDialog
       open={open}
       onClose={onClose}
-      title={editingPayment ? 'Edit Payment' : settlementPrefill ? 'Record Settlement' : 'Add Payment'}
+      title={editingPayment ? 'Edit payment' : settlementPrefill ? 'Record settlement payment' : 'Record a payment'}
       submitting={submitting}
       actions={(
         <>
           <Button color="inherit" onClick={onClose} disabled={submitting}>Cancel</Button>
-          <Button variant="contained" onClick={onAddPayment} disabled={submitting || !isFormValid}>{submitting ? 'Saving…' : editingPayment ? 'Save' : settlementPrefill ? 'Record Payment' : 'Add'}</Button>
+          <Button variant="contained" onClick={onAddPayment} disabled={submitting || !isFormValid}>{submitting ? 'Saving…' : editingPayment ? 'Save payment' : 'Record payment'}</Button>
         </>
       )}
     >
       <Stack spacing={2}>
-        {settlementPrefill && !editingPayment && (
-          <Alert severity="info">
-            Settlement details are prefilled. Confirm the people and amount, then choose how it was paid.
-          </Alert>
-        )}
+        {!editingPayment && <Alert severity="info">{settlementPrefill ? 'The suggested settlement is filled in. Record it only after the money has been paid.' : 'Use this only when money moved from one person to another. If someone paid for a trip cost, add an expense instead.'}</Alert>}
 
         <Box component="section">
-          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 1 }}>People</Typography>
+          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 1 }}>Who paid whom?</Typography>
           <Stack spacing={1.5}>
             <FormControl fullWidth error={Boolean(paymentFromError)}>
-              <InputLabel>From</InputLabel>
-              <Select value={paymentFromUser} label="From" onChange={(event) => handleSenderChange(event.target.value)}>
+              <InputLabel>Paid by</InputLabel>
+              <Select value={paymentFromUser} label="Paid by" onChange={(event) => handleSenderChange(event.target.value)}>
                 {trip.users.map((email) => <MuiMenuItem key={email} value={email}>{getUserName(email)}</MuiMenuItem>)}
               </Select>
               {paymentFromError && <FormHelperText>{paymentFromError}</FormHelperText>}
             </FormControl>
             <FormControl fullWidth error={Boolean(paymentToError || sameUser)}>
-              <InputLabel>To</InputLabel>
-              <Select value={paymentToUser} label="To" onChange={(event) => setPaymentToUser(event.target.value)}>
+              <InputLabel>Paid to</InputLabel>
+              <Select value={paymentToUser} label="Paid to" onChange={(event) => setPaymentToUser(event.target.value)}>
                 {recipientOptions.map((email) => <MuiMenuItem key={email} value={email}>{getUserName(email)}</MuiMenuItem>)}
               </Select>
               {(paymentToError || sameUser) && <FormHelperText>{paymentToError || 'Sender and receiver cannot be the same person'}</FormHelperText>}
@@ -107,7 +103,7 @@ const AddPaymentDialog: React.FC<AddPaymentDialogProps> = ({
         </Box>
 
         <Box component="section">
-          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 1 }}>Payment</Typography>
+          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 1 }}>Payment details</Typography>
           <Stack spacing={1.5}>
             <TextField
               label="Amount"

@@ -52,7 +52,7 @@ export const CURRENT_RELEASE = {
     { title: 'Clearer Finance Summaries', items: [
       'Home dashboard balances now reflect the complete expense and payment history for each trip.',
       'Finance summaries show the correct person-specific amount you owe or should receive.',
-      'Use Pay now when you owe someone, or Remind and Mark paid when someone owes you.',
+      'Use Record payment after money has moved, or Remind when someone still owes you.',
       'Finance summary cards are easier to read in dark mode.',
     ] },
     { title: 'Simpler Mobile Trip Navigation', items: [

@@ -25,6 +25,167 @@
     <meta name="twitter:image" content="https://puratrip.web.app/social-preview.png" />
     <link rel="canonical" href="https://puratrip.web.app/" />
     <title>PuraTrip | Plan Trips and Share Expenses</title>
+    <style>
+      #seo-fallback {
+        box-sizing: border-box;
+        display: grid;
+        min-height: 100vh;
+        min-height: 100dvh;
+        place-items: center;
+        padding: clamp(1rem, 4vw, 3rem);
+        background: #f6f8fc;
+        color: #172033;
+        font-family: Inter, Roboto, Helvetica, Arial, sans-serif;
+      }
+
+      #seo-fallback *,
+      #seo-fallback *::before,
+      #seo-fallback *::after {
+        box-sizing: border-box;
+      }
+
+      #seo-fallback .seo-fallback__content {
+        width: min(100%, 46rem);
+        padding: clamp(1.5rem, 5vw, 3.5rem);
+        border: 1px solid #dce3ef;
+        border-radius: 1.5rem;
+        background: #fff;
+        box-shadow: 0 0.75rem 2rem rgba(23, 32, 51, 0.08);
+      }
+
+      #seo-fallback .seo-fallback__brand {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: clamp(2rem, 6vw, 3.5rem);
+        color: #2457d6;
+        font-size: 1.125rem;
+        font-weight: 600;
+      }
+
+      #seo-fallback .seo-fallback__brand img {
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: 0.75rem;
+      }
+
+      #seo-fallback h1,
+      #seo-fallback h2,
+      #seo-fallback p {
+        margin-top: 0;
+      }
+
+      #seo-fallback h1 {
+        max-width: 15ch;
+        margin-bottom: 1rem;
+        font-size: clamp(2rem, 7vw, 3.5rem);
+        font-weight: 600;
+        letter-spacing: -0.035em;
+        line-height: 1.08;
+      }
+
+      #seo-fallback h2 {
+        margin: 2rem 0 0.625rem;
+        font-size: clamp(1.25rem, 3vw, 1.5rem);
+        font-weight: 600;
+        line-height: 1.3;
+      }
+
+      #seo-fallback p {
+        max-width: 62ch;
+        margin-bottom: 0;
+        color: #536078;
+        font-size: clamp(1rem, 2.5vw, 1.125rem);
+        line-height: 1.7;
+      }
+
+      #seo-fallback nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        margin-top: 2.25rem;
+      }
+
+      #seo-fallback nav a {
+        display: inline-flex;
+        min-height: 2.75rem;
+        align-items: center;
+        justify-content: center;
+        padding: 0.625rem 1rem;
+        border: 1px solid #cbd5e5;
+        border-radius: 0.75rem;
+        color: #2457d6;
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      #seo-fallback nav a:hover {
+        border-color: #2457d6;
+        background: #eef3ff;
+      }
+
+      #seo-fallback nav a:focus-visible {
+        outline: 3px solid rgba(36, 87, 214, 0.35);
+        outline-offset: 3px;
+      }
+
+      @media (max-width: 37.5rem) {
+        #seo-fallback {
+          place-items: start center;
+          padding: 0;
+          background: #fff;
+        }
+
+        #seo-fallback .seo-fallback__content {
+          min-height: 100vh;
+          min-height: 100dvh;
+          border: 0;
+          border-radius: 0;
+          box-shadow: none;
+        }
+
+        #seo-fallback nav {
+          display: grid;
+        }
+      }
+
+      @media (prefers-color-scheme: dark) {
+        #seo-fallback {
+          background: #0e1420;
+          color: #f4f7fc;
+        }
+
+        #seo-fallback .seo-fallback__content {
+          border-color: #2a3548;
+          background: #151d2b;
+          box-shadow: none;
+        }
+
+        #seo-fallback .seo-fallback__brand,
+        #seo-fallback nav a {
+          color: #7ba7ff;
+        }
+
+        #seo-fallback p {
+          color: #b7c1d3;
+        }
+
+        #seo-fallback nav a {
+          border-color: #3a4860;
+        }
+
+        #seo-fallback nav a:hover {
+          border-color: #7ba7ff;
+          background: #1d2b43;
+        }
+      }
+
+      @media (prefers-color-scheme: dark) and (max-width: 37.5rem) {
+        #seo-fallback {
+          background: #151d2b;
+        }
+      }
+    </style>
     <script>
       if (location.hostname === 'pura-trip-firebase.firebaseapp.com' && !location.pathname.startsWith('/__/')) {
         location.replace('https://puratrip.web.app' + location.pathname + location.search + location.hash);
@@ -34,15 +195,21 @@
   <body>
     <div id="root">
       <main id="seo-fallback">
-        <h1>Plan group trips and share expenses with PuraTrip</h1>
-        <p>PuraTrip keeps travel plans, shared costs, documents, photos, and group conversations together in one workspace.</p>
-        <h2>Everything your trip group needs</h2>
-        <p>Create an itinerary, track who paid, settle balances, coordinate responsibilities, and keep trip memories available to everyone.</p>
-        <nav aria-label="PuraTrip information">
-          <a href="/support">Support</a>
-          <a href="/privacy-policy">Privacy Policy</a>
-          <a href="/terms-of-service">Terms of Service</a>
-        </nav>
+        <div class="seo-fallback__content">
+          <div class="seo-fallback__brand">
+            <img src="/ic_launcher.webp" alt="" width="40" height="40" />
+            <span>PuraTrip</span>
+          </div>
+          <h1>Plan group trips and share expenses with PuraTrip</h1>
+          <p>PuraTrip keeps travel plans, shared costs, documents, photos, and group conversations together in one workspace.</p>
+          <h2>Everything your trip group needs</h2>
+          <p>Create an itinerary, track who paid, settle balances, coordinate responsibilities, and keep trip memories available to everyone.</p>
+          <nav aria-label="PuraTrip information">
+            <a href="/support">Support</a>
+            <a href="/privacy-policy">Privacy Policy</a>
+            <a href="/terms-of-service">Terms of Service</a>
+          </nav>
+        </div>
       </main>
     </div>
     <script type="module" src="/src/main.tsx"></script>
