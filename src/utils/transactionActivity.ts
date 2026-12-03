@@ -7,6 +7,7 @@ export interface ExpenseSnapshot {
   description: string;
   amount: number;
   paidBy: string;
+  payerAmounts?: Record<string, number>;
   splitWith: string[];
   category: string;
   splitMode?: 'equal' | 'percentage' | 'amount';
@@ -55,6 +56,7 @@ const expenseSnapshot = (data: DocumentData, tripUsers: string[]): ExpenseSnapsh
   description: data.description || '',
   amount: data.amount,
   paidBy: data.paidBy || '',
+  ...(data.payerAmounts && { payerAmounts: data.payerAmounts }),
   splitWith: data.splitWith?.length ? [...data.splitWith] : [...tripUsers],
   category: data.category || 'Other',
   splitMode: data.splitMode || 'equal',

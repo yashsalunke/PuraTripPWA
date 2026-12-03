@@ -23,7 +23,8 @@ const loadUtility = (filename, modules = {}) => {
   return module.exports;
 };
 
-const { describeTransactionActivity } = loadUtility('transactionActivityDisplay.ts');
+const tripUtils = loadUtility('tripUtils.ts', { '../../functions/expenseMath.mjs': require('../functions/expenseMath.mjs') });
+const { describeTransactionActivity } = loadUtility('transactionActivityDisplay.ts', { './tripUtils': tripUtils });
 const clone = (value) => structuredClone(value);
 const tripId = 'trip-1';
 const transactionId = 'transaction-1';
@@ -51,6 +52,19 @@ const payment = {
   amount: 600,
   method: 'Cash',
 };
+
+test('changing contributions keeps the old breakdown in Timeline and clears it when returning to one payer', async () => {
+  const payerAmounts = { [members[0]]: 800, [members[1]]: 400 };
+  const firestore = createFirestore('expense', { ...expense, payerAmounts });
+  await firestore.change({ ...expense, payerAmounts: {} });
+
+  assert.deepEqual(firestore.current().payerAmounts, {});
+  const [activity] = firestore.history();
+  assert.deepEqual(activity.before.payerAmounts, payerAmounts);
+  assert.deepEqual(describeTransactionActivity(activity, getUserName).changes, [
+    'Paid by: Alice (₹800), Bob (₹400) → Alice (₹1,200)',
+  ]);
+});
 
 const assertNoUndefined = (value) => {
   assert.notEqual(value, undefined, 'Firestore payload must not contain undefined');

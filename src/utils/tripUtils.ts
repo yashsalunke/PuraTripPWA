@@ -1,17 +1,16 @@
-// Pure finance calculations are shared by Home, Finances, dashboard summaries,
-// and admin preview without reads, writes, or UI side effects.
-interface Expense {
-  id: string;
-  description: string;
-  amount: number;
-  paidBy: string;
+import { allocateEqualContributions, calculateBalances, getExpenseContributions } from '../../functions/expenseMath.mjs';
+import type { ExpenseFunding } from '../../functions/expenseMath.mjs';
+
+export { calculateBalances, calculateExpenseShares, getExpenseContributions } from '../../functions/expenseMath.mjs';
+export type { ExpenseFunding };
+
+interface Expense extends ExpenseFunding {
   splitWith?: string[];
   splitMode?: 'equal' | 'percentage' | 'amount';
   splitValues?: Record<string, number>;
 }
 
 interface Payment {
-  id: string;
   fromUser: string;
   toUser: string;
   amount: number;
@@ -21,84 +20,39 @@ interface Trip {
   users: string[];
 }
 
-// Calculates each member's net balance from complete expenses/payments; consumers use it for badges and settlement views.
-export const calculateBalances = (expenses: Expense[], payments: Payment[], trip: Trip): Record<string, number> => {
-  const balances: Record<string, number> = {};
+export interface ExpensePayerSelection {
+  payers: string[];
+  mode: 'equal' | 'amount';
+  amounts: Record<string, string>;
+}
 
-  const ensureUser = (email: string) => {
-    if (email && !Object.prototype.hasOwnProperty.call(balances, email)) balances[email] = 0;
+export function getExpensePayerSelection(expense: ExpenseFunding): ExpensePayerSelection {
+  const contributions = getExpenseContributions(expense);
+  return {
+    payers: contributions.map(({ email }) => email),
+    mode: contributions.length > 1 ? 'amount' : 'equal',
+    amounts: Object.fromEntries(contributions.map(({ email, amount }) => [email, String(amount)])),
   };
+}
 
-  // Initialize balances
-  (trip.users || []).forEach(ensureUser);
+export function resolveExpensePayers(amount: number, { payers, mode, amounts }: ExpensePayerSelection) {
+  if (mode === 'equal' || payers.length < 2) return allocateEqualContributions(amount, payers);
+  const contributions = payers.map((email) => ({ email, amount: Number(amounts[email]) }));
+  return contributions.every((entry) => Number.isSafeInteger(entry.amount) && entry.amount > 0)
+    && contributions.reduce((sum, entry) => sum + entry.amount, 0) === amount
+    ? contributions : [];
+}
 
-  // Add expenses
-  expenses.forEach(expense => {
-    ensureUser(expense.paidBy);
-    balances[expense.paidBy] += expense.amount;
-    const splitUsers = (expense.splitWith && expense.splitWith.length > 0 ? expense.splitWith : (trip.users || []))
-      .filter((email, index, users) => email && users.indexOf(email) === index);
-    splitUsers.forEach(ensureUser);
-    if (splitUsers.length === 0) return;
-    if (expense.splitMode === 'percentage' && expense.splitValues) {
-      splitUsers.forEach(email => { balances[email] -= expense.amount * (Number(expense.splitValues?.[email] || 0) / 100); });
-    } else if (expense.splitMode === 'amount' && expense.splitValues) {
-      splitUsers.forEach(email => { balances[email] -= Number(expense.splitValues?.[email] || 0); });
-    } else {
-      const splitAmount = expense.amount / splitUsers.length;
-      splitUsers.forEach(email => { balances[email] -= splitAmount; });
-    }
-  });
-
-  // Adjust for payments
-  payments.forEach(payment => {
-    ensureUser(payment.fromUser);
-    ensureUser(payment.toUser);
-    balances[payment.toUser] -= payment.amount;
-    balances[payment.fromUser] += payment.amount;
-  });
-
-  return balances;
-};
-
-/** Build display-ready whole-rupee shares while keeping equal/percentage totals exact. */
-// Allocates one expense across participants; it is pure and drives personal shares and exports.
-export const calculateExpenseShares = (expense: Expense, trip: Trip): Array<{ email: string; amount: number; percentage?: number }> => {
-  const participants = (expense.splitWith?.length ? expense.splitWith : trip.users)
-    .filter((email, index, users) => email && users.indexOf(email) === index);
-  if (participants.length === 0) return [];
-
-  if (expense.splitMode === 'amount' && expense.splitValues) {
-    return participants.map((email) => ({ email, amount: Math.round(Number(expense.splitValues?.[email] || 0)) }));
-  }
-
-  const total = Math.round(Number(expense.amount) || 0);
-  const exactShares = participants.map((email) => expense.splitMode === 'percentage' && expense.splitValues
-    ? total * Number(expense.splitValues[email] || 0) / 100
-    : total / participants.length);
-  const roundedShares = exactShares.map((share) => Math.floor(Math.max(0, share)));
-  let remainder = total - roundedShares.reduce((sum, share) => sum + share, 0);
-  const priority = exactShares
-    .map((share, index) => ({ index, fraction: share - Math.floor(share) }))
-    .sort((first, second) => second.fraction - first.fraction || first.index - second.index);
-
-  for (let index = 0; remainder > 0 && priority.length > 0; index += 1, remainder -= 1) {
-    roundedShares[priority[index % priority.length].index] += 1;
-  }
-  for (let index = priority.length - 1; remainder < 0 && priority.length > 0; index = index > 0 ? index - 1 : priority.length - 1) {
-    const shareIndex = priority[index].index;
-    if (roundedShares[shareIndex] > 0) {
-      roundedShares[shareIndex] -= 1;
-      remainder += 1;
-    }
-  }
-
-  return participants.map((email, index) => ({
-    email,
-    amount: roundedShares[index],
-    ...(expense.splitMode === 'percentage' ? { percentage: Number(expense.splitValues?.[email] || 0) } : {}),
-  }));
-};
+export function formatExpensePayers(
+  expense: ExpenseFunding,
+  getUserName: (email: string) => string,
+  formatAmount?: (amount: number) => string,
+) {
+  const contributions = getExpenseContributions(expense);
+  return contributions.map(({ email, amount }) => formatAmount && contributions.length > 1
+    ? `${getUserName(email)} (${formatAmount(amount)})`
+    : getUserName(email)).join(', ');
+}
 
 // Converts balances into payment suggestions; the result drives finance actions without writing data.
 export const calculateSettlementSuggestions = (expenses: Expense[], payments: Payment[], trip: Trip): Array<{ from: string; to: string; amount: number }> => {

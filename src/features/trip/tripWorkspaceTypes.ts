@@ -39,6 +39,7 @@ export interface TripExpense {
   description: string;
   amount: number;
   paidBy: string;
+  payerAmounts?: Record<string, number>;
   splitWith?: string[];
   splitMode?: 'equal' | 'percentage' | 'amount';
   splitValues?: Record<string, number>;

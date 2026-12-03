@@ -55,7 +55,7 @@ import { httpsCallable } from 'firebase/functions';
 import { functions } from '../firebase/config';
 import type { Timestamp } from 'firebase/firestore';
 import { buildFinanceCsv, buildFinancePdf, downloadFinanceFile } from '../utils/financeExport';
-import { calculateExpenseShares } from '../utils/tripUtils';
+import { calculateExpenseShares, formatExpensePayers, getExpenseContributions } from '../utils/tripUtils';
 import { getAdminPreviewEmail } from '../utils/adminPreview';
 import MobilePrimaryAction from './MobilePrimaryAction';
 
@@ -64,6 +64,7 @@ interface Expense {
   description: string;
   amount: number;
   paidBy: string;
+  payerAmounts?: Record<string, number>;
   splitWith?: string[];
   splitMode?: 'equal' | 'percentage' | 'amount';
   splitValues?: Record<string, number>;
@@ -197,12 +198,13 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
   const sortedUsers = [...trip.users].sort((first, second) => getUserName(first).localeCompare(getUserName(second)));
   const filteredExpenses = expenses.filter((expense) => {
     const includedPeople = expense.splitWith?.length ? expense.splitWith : trip.users;
+    const payers = getExpenseContributions(expense);
     const expenseDate = expense.timestamp?.toDate ? expense.timestamp.toDate() : null;
     const fromDate = expenseDateFrom ? new Date(`${expenseDateFrom}T00:00:00`) : null;
     const toDate = expenseDateTo ? new Date(`${expenseDateTo}T23:59:59.999`) : null;
-    return (!onlyMine || includedPeople.includes(currentUserEmail) || expense.paidBy === currentUserEmail)
+    return (!onlyMine || includedPeople.includes(currentUserEmail) || payers.some(({ email }) => email === currentUserEmail))
       && (!categoryFilter || (expense.category || 'Other') === categoryFilter)
-      && (!spenderFilter || expense.paidBy === spenderFilter)
+      && (!spenderFilter || payers.some(({ email }) => email === spenderFilter))
       && (!includedPersonFilter || includedPeople.includes(includedPersonFilter))
       && (!expenseSearch || expense.description.toLowerCase().includes(expenseSearch.trim().toLowerCase()))
       && (!fromDate || Boolean(expenseDate && expenseDate >= fromDate))
@@ -638,16 +640,18 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                   <Typography color="text.secondary" sx={{ py: 2, textAlign: 'center' }}>No expenses match these filters.</Typography>
                 ) : (
                 <Stack spacing={2}>
-                  {filteredExpenses.map((expense) => (
+                  {filteredExpenses.map((expense) => {
+                    const myContribution = getExpenseContributions(expense).find(({ email }) => email === currentUserEmail)?.amount || 0;
+                    return (
                     <Grow in key={expense.id}>
-                      <Card onClick={() => setSelectedExpense(expense)} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedExpense(expense); } }} sx={{ cursor: 'pointer', bgcolor: expense.paidBy === currentUserEmail || (expense.splitWith?.length ? expense.splitWith : trip.users).includes(currentUserEmail) ? 'action.hover' : 'background.paper', transition: 'background-color 160ms ease, border-color 160ms ease', '&:hover': { bgcolor: 'action.selected', borderColor: 'primary.light' } }}>
+                      <Card onClick={() => setSelectedExpense(expense)} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedExpense(expense); } }} sx={{ cursor: 'pointer', bgcolor: myContribution > 0 || (expense.splitWith?.length ? expense.splitWith : trip.users).includes(currentUserEmail) ? 'action.hover' : 'background.paper', transition: 'background-color 160ms ease, border-color 160ms ease', '&:hover': { bgcolor: 'action.selected', borderColor: 'primary.light' } }}>
                         <CardContent sx={{ p: { xs: 1.25, sm: 1.5 }, '&:last-child': { pb: { xs: 1.25, sm: 1.5 } }, display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) auto', alignItems: 'start', gap: 1.25 }}>
                           <Avatar sx={{ bgcolor: 'secondary.main', width: 40, height: 40 }}>{getCategoryIcon(expense.category || 'Other')}</Avatar>
                           <Box sx={{ minWidth: 0 }}>
                             <Typography variant="subtitle1" sx={{ fontWeight: 600, lineHeight: 1.3, wordBreak: 'break-word', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{expense.description}</Typography>
-                            <Typography variant="body2" color="text.secondary">Paid by {displayUserName(expense.paidBy)} · {expense.timestamp?.toDate ? expense.timestamp.toDate().toLocaleString() : 'Unknown'}</Typography>
-                            <Typography variant="body2" sx={{ color: expense.paidBy === currentUserEmail ? 'success.main' : 'text.primary', fontWeight: 600 }}>
-                              {expense.paidBy === currentUserEmail ? `You paid ${currency(expense.amount)}` : `Your share: ${currency(getMyShare(expense))}`}
+                            <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>Paid by {formatExpensePayers(expense, displayUserName)} · {expense.timestamp?.toDate ? expense.timestamp.toDate().toLocaleString() : 'Unknown'}</Typography>
+                            <Typography variant="body2" sx={{ color: myContribution > 0 ? 'success.main' : 'text.primary', fontWeight: 600 }}>
+                              {myContribution > 0 ? `You paid ${currency(myContribution)}` : `Your share: ${currency(getMyShare(expense))}`}
                             </Typography>
                             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                               Split with {(expense.splitWith && expense.splitWith.length > 0 ? expense.splitWith : trip.users).map(displayUserName).join(', ')}
@@ -660,7 +664,8 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                         </CardContent>
                       </Card>
                     </Grow>
-                  ))}
+                    );
+                  })}
                 </Stack>
                 )}
 
@@ -727,7 +732,17 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
           <Stack spacing={1.25}>
             <Typography variant="h5" color="primary">{currency(selectedExpense.amount)}</Typography>
             <Typography><strong>Category:</strong> {selectedExpense.category || 'Other'}</Typography>
-            <Typography><strong>Paid by:</strong> {getUserName(selectedExpense.paidBy)}</Typography>
+            <Box>
+              <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>Paid by</Typography>
+              <Stack spacing={0.5}>
+                {getExpenseContributions(selectedExpense).map(({ email, amount }) => (
+                  <Stack key={email} direction="row" justifyContent="space-between" gap={2}>
+                    <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{displayUserName(email)}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{currency(amount)}</Typography>
+                  </Stack>
+                ))}
+              </Stack>
+            </Box>
             <Typography><strong>Split method:</strong> {selectedExpense.splitMode === 'percentage' ? 'Percentage' : selectedExpense.splitMode === 'amount' ? 'Custom amount' : 'Equal'}</Typography>
             <Typography><strong>Participants:</strong> {(selectedExpense.splitWith?.length ? selectedExpense.splitWith : trip.users).map((email) => getUserName(email)).join(', ')}</Typography>
             <Box>

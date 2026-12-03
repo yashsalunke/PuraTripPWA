@@ -1,4 +1,5 @@
 import type { TransactionActivity } from './transactionActivity';
+import { formatExpensePayers, getExpenseContributions } from './tripUtils';
 
 // Formats transaction amounts for activity labels without changing stored values.
 const formatAmount = (amount: number) => `₹${Math.round(amount).toLocaleString('en-IN')}`;
@@ -24,12 +25,19 @@ export const describeTransactionActivity = (
   if (activity.transactionType === 'expense') {
     const { before, after } = activity;
     const expense = after || before;
-    const subtitle = `${expense.description} · ${formatAmount(expense.amount)} · Paid by ${getUserName(expense.paidBy)}`;
+    const subtitle = `${expense.description} · ${formatAmount(expense.amount)} · Paid by ${formatExpensePayers(expense, getUserName, formatAmount)}`;
 
     if (activity.action === 'updated' && after) {
       addChange('Description', before.description, after.description);
       addChange('Amount', formatAmount(before.amount), formatAmount(after.amount));
-      addUserChange('Paid by', before.paidBy, after.paidBy);
+      if (getExpenseContributions(before).length > 1 || getExpenseContributions(after).length > 1) {
+        const breakdown = (snapshot: typeof before) => getExpenseContributions(snapshot)
+          .sort((a, b) => a.email.localeCompare(b.email))
+          .map(({ email, amount }) => `${getUserName(email)} (${formatAmount(amount)})`).join(', ');
+        addChange('Paid by', breakdown(before), breakdown(after));
+      } else {
+        addUserChange('Paid by', before.paidBy, after.paidBy);
+      }
       addChange('Category', before.category || 'Other', after.category || 'Other');
       const beforeMembers = [...before.splitWith].sort();
       const afterMembers = [...after.splitWith].sort();

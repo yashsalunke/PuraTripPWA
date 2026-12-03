@@ -4,7 +4,7 @@ import { Avatar, Box, Button, Card, CardContent, Container, Stack, Typography } 
 import { ArrowBack as BackIcon, BarChart as ChartIcon } from '@mui/icons-material';
 import { collection, doc, getDoc, getDocs, orderBy, query } from 'firebase/firestore';
 import { db } from '../firebase/config';
-import { calculateBalances, calculateSettlementSuggestions } from '../utils/tripUtils';
+import { calculateBalances, calculateExpenseShares, calculateSettlementSuggestions, getExpenseContributions, type ExpenseFunding } from '../utils/tripUtils';
 import PageLoadingSkeleton from '../components/PageLoadingSkeleton';
 import { getMemberProfiles } from '../utils/memberProfiles';
 
@@ -14,11 +14,9 @@ interface Trip {
   users: string[];
 }
 
-interface Expense {
+interface Expense extends ExpenseFunding {
   id: string;
   description: string;
-  amount: number;
-  paidBy: string;
   splitWith?: string[];
   category?: string;
 }
@@ -80,23 +78,19 @@ const TripAnalytics: React.FC = () => {
   const analytics = useMemo(() => {
     if (!trip) return null;
 
-    const contribution = trip.users.reduce<Record<string, number>>((acc, email) => {
-      acc[email] = expenses.filter((expense) => expense.paidBy === email).reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
-      return acc;
-    }, {});
-    const expensesByPerson = trip.users.reduce<Record<string, Expense[]>>((acc, email) => {
-      acc[email] = expenses.filter((expense) => expense.paidBy === email);
-      return acc;
-    }, {});
+    const contribution: Record<string, number> = {};
+    const expensesByPerson: Record<string, Array<{ expense: Expense; paidAmount: number }>> = {};
     const sharePerPerson = trip.users.reduce<Record<string, number>>((acc, email) => {
       acc[email] = 0;
       return acc;
     }, {});
     expenses.forEach((expense) => {
-      const includedPeople = expense.splitWith?.length ? expense.splitWith : trip.users;
-      const share = Number(expense.amount || 0) / includedPeople.length;
-      includedPeople.forEach((email) => {
-        if (email in sharePerPerson) sharePerPerson[email] += share;
+      getExpenseContributions(expense).forEach(({ email, amount }) => {
+        contribution[email] = (contribution[email] || 0) + amount;
+        (expensesByPerson[email] ??= []).push({ expense, paidAmount: amount });
+      });
+      calculateExpenseShares(expense, trip).forEach(({ email, amount }) => {
+        if (Object.hasOwn(sharePerPerson, email)) sharePerPerson[email] += amount;
       });
     });
     const balances = calculateBalances(expenses, payments, trip);
@@ -217,12 +211,12 @@ const TripAnalytics: React.FC = () => {
                         <Typography variant="body2" color="text.secondary">No expenses paid.</Typography>
                       ) : (
                         <Stack spacing={0.75}>
-                          {personExpenses.map((expense) => (
+                          {personExpenses.map(({ expense, paidAmount }) => (
                             <Stack key={expense.id} direction="row" justifyContent="space-between" spacing={1} alignItems="baseline">
                               <Typography variant="body2" sx={{ minWidth: 0, wordBreak: 'break-word' }}>
                                 {expense.description} <Box component="span" sx={{ color: 'text.secondary' }}>({expense.category || 'Other'})</Box>
                               </Typography>
-                              <Typography variant="body2" sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{currency(expense.amount)}</Typography>
+                              <Typography variant="body2" sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{currency(paidAmount)}</Typography>
                             </Stack>
                           ))}
                         </Stack>

@@ -26,7 +26,7 @@ import { UploadManager } from '../services/UploadManager';
 import { sanitizeHtml } from '../utils/sanitizeHtml';
 
 // Utils
-import { calculateBalances, calculateSettlementSuggestions } from '../utils/tripUtils';
+import { calculateBalances, calculateSettlementSuggestions, getExpenseContributions, getExpensePayerSelection, resolveExpensePayers, type ExpensePayerSelection } from '../utils/tripUtils';
 import { createNotification, type NotificationType } from '../utils/notificationManager';
 import { formatUserNameEmail } from '../utils/userDisplay';
 import { findUserByPhoneNumber, looksLikePhoneNumber } from '../utils/profile';
@@ -55,6 +55,7 @@ const EmergencyPackTab = lazy(() => import('../components/EmergencyPackTab'));
 
 // 48 is divisible by the 2, 3, and 4-column gallery layouts, so each page begins on a new row.
 const MEDIA_PAGE_SIZE = 48;
+const EMPTY_EXPENSE_PAYERS: ExpensePayerSelection = { payers: [], mode: 'equal', amounts: {} };
 
 const TripDetails: React.FC = () => {
   const { isEnabled } = useFeatureFlags();
@@ -98,7 +99,7 @@ const TripDetails: React.FC = () => {
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [deleteExpenseId, setDeleteExpenseId] = useState<string | null>(null);
   const [expenseCategory, setExpenseCategory] = useState('Food');
-  const [expensePaidBy, setExpensePaidBy] = useState('');
+  const [expensePayers, setExpensePayers] = useState(EMPTY_EXPENSE_PAYERS);
   const [selectedPhotos, setSelectedPhotos] = useState<Set<string>>(new Set());
   const [selectionMode, setSelectionMode] = useState(false);
   const [expenseSplitWith, setExpenseSplitWith] = useState<string[]>([]);
@@ -215,15 +216,7 @@ const TripDetails: React.FC = () => {
       const expense = expenses.find((item) => item.id === expenseId);
       if (expense) {
         setTripSection(TRIP_SECTIONS.find((section) => section.slug === 'finances')?.value || 1, true);
-        setEditingExpense(expense);
-        setExpenseDesc(expense.description);
-        setExpenseAmount(expense.amount.toString());
-        setExpenseCategory(expense.category || 'Food');
-        setExpensePaidBy(expense.paidBy);
-        setExpenseSplitWith(expense.splitWith || participantIds);
-        setExpenseSplitMode(expense.splitMode || 'equal');
-        setExpenseSplitValues(expense.splitValues || {});
-        setAddExpenseOpen(true);
+        handleEditExpense(expense);
       }
     }
     if (paymentId && payments.length) {
@@ -1099,7 +1092,8 @@ const TripDetails: React.FC = () => {
     if (!tripId || !trip || perspectiveEmail !== trip.createdBy) return;
     const dummy = dummyUsers.find((user) => user.id === id);
     if (!dummy) return;
-    if (expenses.some((expense) => expense.paidBy === id || expense.splitWith?.includes(id)) || payments.some((payment) => payment.fromUser === id || payment.toUser === id)) {
+    if (expenses.some((expense) => getExpenseContributions(expense).some(({ email }) => email === id) || expense.splitWith?.includes(id))
+      || payments.some((payment) => payment.fromUser === id || payment.toUser === id)) {
       toast.error('This dummy user has financial records. Merge it into a real user instead.');
       return;
     }
@@ -1181,14 +1175,14 @@ const TripDetails: React.FC = () => {
       hasErrors = true;
     } else {
       const amount = parseFloat(expenseAmount);
-      if (isNaN(amount) || amount <= 0 || !Number.isInteger(amount)) {
+      if (!Number.isSafeInteger(amount) || amount <= 0) {
         setExpenseAmountError('Enter a positive whole-rupee amount');
         hasErrors = true;
       }
     }
     
-    if (!expensePaidBy) {
-      setExpensePaidByError('Please select who paid for this expense');
+    if (!resolveExpensePayers(Number(expenseAmount), expensePayers).length) {
+      setExpensePaidByError('Select who paid and make sure their contributions add up to the expense amount');
       hasErrors = true;
     }
     
@@ -1198,7 +1192,7 @@ const TripDetails: React.FC = () => {
     }
 
     if (expenseSplitMode !== 'equal') {
-      const values = (expenseSplitMode === 'amount' ? trip?.users || [] : expenseSplitWith)
+      const values = participantIds
         .map((email) => Number(expenseSplitValues[email] || 0));
       const total = values.reduce((sum, value) => sum + value, 0);
       const target = expenseSplitMode === 'percentage' ? 100 : Math.round(parseFloat(expenseAmount || '0'));
@@ -1261,29 +1255,35 @@ const TripDetails: React.FC = () => {
 
   const handleAddExpense = async () => {
     // Lock before validation so rapid clicks cannot enter while React is rendering the disabled state.
-    if (financeSubmitInProgressRef.current) return;
+    const user = auth.currentUser;
+    if (!tripId || !trip || !user || trip.isActive === false || previewMode || !isEnabled('finances') || financeSubmitInProgressRef.current) return;
     financeSubmitInProgressRef.current = true;
 
     if (!validateExpenseForm()) {
       financeSubmitInProgressRef.current = false;
       return;
     }
-    if (!tripId || !trip) return;
-    
-    const user = auth.currentUser;
-    if (!user) {
-      financeSubmitInProgressRef.current = false;
-      return;
-    }
-
-    const amount = Math.round(parseFloat(expenseAmount));
+    const amount = Number(expenseAmount);
+    const contributions = resolveExpensePayers(amount, expensePayers);
     const persistedSplitWith = expenseSplitMode === 'amount' || expenseSplitMode === 'percentage'
-      ? (trip.users || []).filter((email) => Number(expenseSplitValues[email] || 0) > 0)
+      ? participantIds.filter((email) => Number(expenseSplitValues[email] || 0) > 0)
       : expenseSplitWith;
     const persistedSplitValues = expenseSplitMode === 'equal'
       ? {}
       : Object.fromEntries(persistedSplitWith.map((email) => [email, Number(expenseSplitValues[email] || 0)]));
-    const recipients = getUniqueTripUsers([expensePaidBy, ...persistedSplitWith]);
+    const expenseFields = {
+      description: expenseDesc,
+      amount,
+      paidBy: contributions[0].email,
+      payerAmounts: contributions.length > 1
+        ? Object.fromEntries(contributions.map(({ email, amount }) => [email, amount]))
+        : {},
+      splitWith: persistedSplitWith,
+      splitMode: expenseSplitMode,
+      splitValues: persistedSplitValues,
+      category: expenseCategory,
+    };
+    const recipients = getUniqueTripUsers([...contributions.map(({ email }) => email), ...persistedSplitWith]);
     const wasEditingExpense = Boolean(editingExpense);
     setFinanceProgressLabel(wasEditingExpense ? 'Saving expense...' : 'Adding expense...');
     setAddExpenseOpen(false);
@@ -1296,26 +1296,12 @@ const TripDetails: React.FC = () => {
           transactionId: editingExpense.id,
           actor: user.email || '',
           actorUid: user.uid,
-          after: {
-            description: expenseDesc,
-            amount,
-            paidBy: expensePaidBy,
-            splitWith: persistedSplitWith,
-            splitMode: expenseSplitMode,
-            splitValues: persistedSplitValues,
-            category: expenseCategory,
-          },
-        }, trip.users);
+          after: expenseFields,
+        }, participantIds);
 
         setExpenses((current) => current.map((expense) => expense.id === editingExpense.id ? {
           ...expense,
-          description: expenseDesc,
-          amount,
-          paidBy: expensePaidBy,
-          splitWith: persistedSplitWith,
-          splitMode: expenseSplitMode,
-          splitValues: persistedSplitValues,
-          category: expenseCategory,
+          ...expenseFields,
         } : expense));
 
         // Notify other users about expense update
@@ -1330,14 +1316,8 @@ const TripDetails: React.FC = () => {
         // Add new
         const timestamp = Timestamp.now();
         const expenseRef = await addDoc(collection(db, 'trips', tripId, 'expenses'), {
-          description: expenseDesc,
-          amount,
-          paidBy: expensePaidBy,
-          splitWith: persistedSplitWith,
-          splitMode: expenseSplitMode,
-          splitValues: persistedSplitValues,
+          ...expenseFields,
           timestamp,
-          category: expenseCategory,
           createdByUid: user.uid,
         });
 
@@ -1346,7 +1326,7 @@ const TripDetails: React.FC = () => {
           recipients,
           'expense_added',
           'New Expense Added',
-          `${getUserLabel(expensePaidBy)} added expense: ${expenseDesc} (${formatRupeeAmount(amount)})`,
+          `${getUserLabel(user.email || perspectiveEmail)} added expense: ${expenseDesc} (${formatRupeeAmount(amount)})`,
           { relatedExpenseId: expenseRef.id }
         );
       }
@@ -1357,7 +1337,7 @@ const TripDetails: React.FC = () => {
       setExpenseDesc('');
       setExpenseAmount('');
       setExpenseCategory('Food');
-      setExpensePaidBy('');
+      setExpensePayers(EMPTY_EXPENSE_PAYERS);
       setExpenseSplitWith([]);
       setExpenseSplitMode('equal');
       setExpenseSplitValues({});
@@ -1375,19 +1355,22 @@ const TripDetails: React.FC = () => {
 
 
   const handleEditExpense = (expense: Expense) => {
+    if (trip?.isActive === false || previewMode || !isEnabled('finances')) return;
     setEditingExpense(expense);
     setExpenseDesc(expense.description);
     setExpenseAmount(expense.amount.toString());
     setExpenseCategory(expense.category || 'Food');
-    setExpensePaidBy(expense.paidBy);
-    setExpenseSplitWith(expense.splitWith || participantIds);
+    setExpensePayers(getExpensePayerSelection(expense));
+    setExpenseSplitWith(expense.splitWith?.length ? expense.splitWith : participantIds);
     setExpenseSplitMode(expense.splitMode || 'equal');
     setExpenseSplitValues(expense.splitValues || {});
     setAddExpenseOpen(true);
   };
 
   const openAddExpenseDialog = () => {
-    setExpensePaidBy(perspectiveEmail);
+    if (trip?.isActive === false || previewMode || !isEnabled('finances')) return;
+    const currentParticipant = participantIds.find((id) => id.toLowerCase() === perspectiveEmail.toLowerCase());
+    setExpensePayers({ ...EMPTY_EXPENSE_PAYERS, payers: currentParticipant ? [currentParticipant] : [] });
     setExpenseSplitWith(participantIds);
     setExpenseSplitMode('equal');
     setExpenseSplitValues({});
@@ -1755,7 +1738,7 @@ const TripDetails: React.FC = () => {
 
       <AddExpenseDialog
         open={addExpenseOpen}
-        onClose={() => { setAddExpenseOpen(false); setEditingExpense(null); setExpenseDesc(''); setExpenseAmount(''); setExpenseCategory('Food'); setExpensePaidBy(''); setExpenseSplitWith([]); setExpenseSplitMode('equal'); setExpenseSplitValues({}); setExpenseDescError(''); setExpenseAmountError(''); setExpensePaidByError(''); setExpenseSplitWithError(''); }}
+        onClose={() => { setAddExpenseOpen(false); setEditingExpense(null); setExpenseDesc(''); setExpenseAmount(''); setExpenseCategory('Food'); setExpensePayers(EMPTY_EXPENSE_PAYERS); setExpenseSplitWith([]); setExpenseSplitMode('equal'); setExpenseSplitValues({}); setExpenseDescError(''); setExpenseAmountError(''); setExpensePaidByError(''); setExpenseSplitWithError(''); }}
         editingExpense={editingExpense}
         expenseDesc={expenseDesc}
         setExpenseDesc={setExpenseDesc}
@@ -1763,8 +1746,8 @@ const TripDetails: React.FC = () => {
         setExpenseAmount={setExpenseAmount}
         expenseCategory={expenseCategory}
         setExpenseCategory={setExpenseCategory}
-        expensePaidBy={expensePaidBy}
-        setExpensePaidBy={setExpensePaidBy}
+        expensePayers={expensePayers}
+        setExpensePayers={setExpensePayers}
         expenseSplitWith={expenseSplitWith}
         setExpenseSplitWith={setExpenseSplitWith}
         expenseSplitMode={expenseSplitMode}

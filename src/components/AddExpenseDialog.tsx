@@ -1,6 +1,7 @@
 import React from 'react';
 import { Alert, Box, Button, Checkbox, Divider, FormControl, FormControlLabel, FormGroup, FormHelperText, InputLabel, MenuItem as MuiMenuItem, Select, Stack, TextField, Typography } from '@mui/material';
 import ResponsiveFormDialog from './ResponsiveFormDialog';
+import { calculateExpenseShares, resolveExpensePayers, type ExpensePayerSelection } from '../utils/tripUtils';
 
 interface Trip {
   users: string[];
@@ -27,8 +28,8 @@ interface AddExpenseDialogProps {
   setExpenseAmount: (value: string) => void;
   expenseCategory: string;
   setExpenseCategory: (value: string) => void;
-  expensePaidBy: string;
-  setExpensePaidBy: (value: string) => void;
+  expensePayers: ExpensePayerSelection;
+  setExpensePayers: (value: ExpensePayerSelection) => void;
   expenseSplitWith: string[];
   setExpenseSplitWith: (value: string[]) => void;
   trip: Trip;
@@ -55,8 +56,8 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
   setExpenseAmount,
   expenseCategory,
   setExpenseCategory,
-  expensePaidBy,
-  setExpensePaidBy,
+  expensePayers,
+  setExpensePayers,
   expenseSplitWith,
   setExpenseSplitWith,
   trip: rawTrip,
@@ -77,10 +78,15 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
   const splitTotal = splitParticipants.reduce((sum, email) => sum + Number(expenseSplitValues[email] || 0), 0);
   const rawExpenseTotal = Number(expenseAmount || 0);
   const expenseTotal = Math.round(rawExpenseTotal);
-  const expenseAmountInvalid = Boolean(expenseAmount && (!Number.isInteger(rawExpenseTotal) || rawExpenseTotal <= 0));
+  const expenseAmountInvalid = Boolean(expenseAmount && (!Number.isSafeInteger(rawExpenseTotal) || rawExpenseTotal <= 0));
   const splitTarget = expenseSplitMode === 'percentage' ? 100 : expenseTotal;
   const formatShare = (value: number) => `₹${Math.round(value).toLocaleString('en-IN')}`;
-  const equalShare = expenseSplitWith.length > 0 ? expenseTotal / expenseSplitWith.length : 0;
+  const equalShares = Object.fromEntries(calculateExpenseShares(
+    { paidBy: '', amount: expenseTotal, splitWith: expenseSplitWith }, trip,
+  ).map(({ email, amount }) => [email, amount]));
+  const payerOptions = [...new Set([...trip.users, ...expensePayers.payers])];
+  const contributions = resolveExpensePayers(rawExpenseTotal, expensePayers);
+  const enteredContributionTotal = expensePayers.payers.reduce((sum, email) => sum + (Number(expensePayers.amounts[email]) || 0), 0);
   const splitValuesValid = expenseSplitMode === 'equal'
     ? expenseSplitWith.length > 0
     : splitParticipants.length > 0
@@ -92,9 +98,9 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
   const isFormValid = Boolean(
     expenseDesc.trim()
     && Number.isFinite(rawExpenseTotal)
-    && Number.isInteger(rawExpenseTotal)
+    && Number.isSafeInteger(rawExpenseTotal)
     && expenseTotal > 0
-    && expensePaidBy
+    && contributions.length > 0
     && splitValuesValid
   );
   const splitIsComplete = Math.abs(splitTotal - splitTarget) <= 0.01;
@@ -127,7 +133,7 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
       )}
     >
       <Stack spacing={2.25}>
-        {!editingExpense && <Alert severity="info">Use this when someone paid for a trip cost. PuraTrip will split the expense and update everyone’s balance.</Alert>}
+        {!editingExpense && <Alert severity="info">Choose who paid the bill, then choose who shares the cost.</Alert>}
         <Box component="section">
           <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 1 }}>Expense details</Typography>
           <Stack spacing={1.25}>
@@ -164,13 +170,77 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
 
         <Box component="section">
           <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 1 }}>Who paid?</Typography>
-          <FormControl fullWidth error={Boolean(expensePaidByError)}>
-            <InputLabel>Paid by</InputLabel>
-            <Select value={expensePaidBy} label="Paid by" onChange={(event) => setExpensePaidBy(event.target.value)}>
-              {trip.users.map((email) => <MuiMenuItem key={email} value={email}>{getUserName(email)}</MuiMenuItem>)}
-            </Select>
-            {expensePaidByError && <FormHelperText>{expensePaidByError}</FormHelperText>}
-          </FormControl>
+          <Stack spacing={1.5}>
+            <FormControl fullWidth error={Boolean(expensePaidByError)}>
+              <InputLabel id="expense-payers-label">Paid by</InputLabel>
+              <Select
+                multiple labelId="expense-payers-label" label="Paid by" value={expensePayers.payers}
+                aria-describedby="expense-payers-help"
+                renderValue={(selected) => selected.map(getUserName).join(', ')}
+                onChange={({ target: { value } }) => setExpensePayers({
+                  ...expensePayers,
+                  payers: typeof value === 'string' ? value.split(',') : value,
+                })}
+              >
+                {payerOptions.map((email) => (
+                  <MuiMenuItem key={email} value={email} sx={{ minHeight: 44 }}>
+                    <Checkbox tabIndex={-1} checked={expensePayers.payers.includes(email)} slotProps={{ input: { 'aria-hidden': true } }} />
+                    {getUserName(email)}
+                  </MuiMenuItem>
+                ))}
+              </Select>
+              <FormHelperText id="expense-payers-help">{expensePaidByError || 'Select everyone who paid part of the bill'}</FormHelperText>
+            </FormControl>
+            {expensePayers.payers.length > 1 && (
+              <>
+                <FormControl fullWidth>
+                  <InputLabel id="expense-payer-mode-label">How much did each person pay?</InputLabel>
+                  <Select
+                    labelId="expense-payer-mode-label" label="How much did each person pay?" value={expensePayers.mode}
+                    onChange={(event) => setExpensePayers({
+                      ...expensePayers,
+                      mode: event.target.value as ExpensePayerSelection['mode'],
+                    })}
+                  >
+                    <MuiMenuItem value="equal">Equal amounts</MuiMenuItem>
+                    <MuiMenuItem value="amount">Different amounts</MuiMenuItem>
+                  </Select>
+                </FormControl>
+                {expensePayers.mode === 'equal' ? (
+                  contributions.length > 0 ? (
+                    <Stack spacing={0.5}>
+                      {contributions.map(({ email, amount }) => (
+                        <Stack key={email} direction="row" justifyContent="space-between" gap={2}>
+                          <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{getUserName(email)}</Typography>
+                          <Typography variant="body2">{formatShare(amount)}</Typography>
+                        </Stack>
+                      ))}
+                    </Stack>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">Enter a total of at least {formatShare(expensePayers.payers.length)} for these payers</Typography>
+                  )
+                ) : (
+                  <>
+                    {expensePayers.payers.map((email) => (
+                      <TextField
+                        key={email} fullWidth label={`Amount paid by ${getUserName(email)}`} size="small" type="number"
+                        value={expensePayers.amounts[email] ?? ''}
+                        inputProps={{ min: 1, step: 1, inputMode: 'numeric' }}
+                        InputProps={{ startAdornment: <Typography sx={{ mr: 1 }}>₹</Typography> }}
+                        onChange={(event) => setExpensePayers({
+                          ...expensePayers,
+                          amounts: { ...expensePayers.amounts, [email]: event.target.value },
+                        })}
+                      />
+                    ))}
+                    <Typography variant="body2" color="text.secondary" aria-live="polite">
+                      {formatShare(enteredContributionTotal)} of {formatShare(expenseTotal)} entered. Each payer must have a positive whole-rupee amount.
+                    </Typography>
+                  </>
+                )}
+              </>
+            )}
+          </Stack>
         </Box>
 
         <Divider />
@@ -200,14 +270,14 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
                   <FormControlLabel
                     key={email}
                     control={<Checkbox checked={expenseSplitWith.includes(email)} onChange={() => handleSplitWithToggle(email)} sx={{ flexShrink: 0, p: 0.75 }} />}
-                    label={<Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 1 }}><span>{getUserName(email)}</span>{expenseTotal > 0 && expenseSplitWith.includes(email) && <Typography variant="body2" color="text.secondary">{formatShare(equalShare)}</Typography>}</Box>}
+                    label={<Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 1 }}><span>{getUserName(email)}</span>{expenseTotal > 0 && expenseSplitWith.includes(email) && <Typography variant="body2" color="text.secondary">{formatShare(equalShares[email] || 0)}</Typography>}</Box>}
                     sx={{ mx: 0, my: 0.25, width: '100%', minHeight: 44, borderRadius: 1, '& .MuiFormControlLabel-label': { minWidth: 0, flex: 1, lineHeight: 1.35, overflowWrap: 'anywhere' }, '&:hover': { bgcolor: 'action.hover' } }}
                   />
                 ))}
               </FormGroup>
               {expenseSplitWithError && <FormHelperText>{expenseSplitWithError}</FormHelperText>}
               <Alert severity={expenseSplitWith.length > 0 ? 'info' : 'warning'} sx={{ mt: 1 }}>
-                {expenseSplitWith.length > 0 ? `${expenseSplitWith.length} people · ${formatShare(equalShare)} each` : 'Select at least one person.'}
+                {expenseSplitWith.length > 0 ? `Shared between ${expenseSplitWith.length} ${expenseSplitWith.length === 1 ? 'person' : 'people'}` : 'Select at least one person.'}
               </Alert>
             </FormControl>
           )}

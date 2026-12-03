@@ -13,6 +13,7 @@ import {
 } from '@mui/icons-material';
 import type { TimestampLike, TripActivity } from '../utils/transactionActivity';
 import { describeTransactionActivity } from '../utils/transactionActivityDisplay';
+import { formatExpensePayers, type ExpenseFunding } from '../utils/tripUtils';
 
 interface TimelineItem {
   id: string;
@@ -33,7 +34,7 @@ interface TimelineChild {
 }
 
 interface TripTimelineTabProps {
-  expenses: Array<{ id: string; description: string; amount: number; paidBy: string; timestamp?: TimestampLike }>;
+  expenses: Array<ExpenseFunding & { id: string; description: string; timestamp?: TimestampLike }>;
   payments: Array<{ id: string; fromUser: string; toUser: string; amount: number; timestamp?: TimestampLike }>;
   activities: TripActivity[];
   photos: Array<{ id: string; name?: string; uploadedBy: string; uploadedAt?: TimestampLike; type?: string }>;
@@ -142,7 +143,7 @@ const TripTimelineTab: React.FC<TripTimelineTabProps> = ({ expenses, payments, a
     ...expenses.map((expense) => ({
       id: `expense-${expense.id}`,
       title: expense.description,
-      subtitle: `${getUserName(expense.paidBy)} paid ₹${Math.round(expense.amount).toLocaleString('en-IN')}`,
+      subtitle: `₹${Math.round(expense.amount).toLocaleString('en-IN')} · Paid by ${formatExpensePayers(expense, getUserName, (amount) => `₹${Math.round(amount).toLocaleString('en-IN')}`)}`,
       date: expense.timestamp,
       icon: <ExpenseIcon />,
       color: 'primary.main' as const,

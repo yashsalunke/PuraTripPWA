@@ -27,6 +27,7 @@ import { auth, db } from '../firebase/config';
 import { getAdminPreviewEmail } from '../utils/adminPreview';
 import { useFeatureFlags, type FeatureFlagKey } from '../contexts/FeatureFlagContext';
 import ItineraryAiChat from './ItineraryAiChat';
+import { getExpenseContributions, type ExpenseFunding } from '../utils/tripUtils';
 
 type DashboardSection = 'finances' | 'media' | 'docs' | 'people' | 'locations' | 'planner' | 'chat' | 'checklist' | 'itinerary' | 'decisions' | 'emergency' | 'timeline';
 
@@ -46,7 +47,7 @@ interface EmergencySummary { id: string; category?: string }
 
 interface TripRecapTabProps {
   trip: { id: string; name: string; users: string[]; totalAmount?: number; isActive?: boolean; planner?: string };
-  expenses: Array<{ amount: number; category?: string; paidBy: string; description?: string; timestamp?: { toDate?: () => Date } }>;
+  expenses: Array<ExpenseFunding & { category?: string; description?: string; timestamp?: { toDate?: () => Date } }>;
   payments: Array<{ amount: number; fromUser?: string; toUser?: string }>;
   photos: Array<{ id: string }>;
   documents: Array<{ id: string; type?: string; deletedAt?: unknown }>;
@@ -110,7 +111,9 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
     return acc;
   }, {})).sort((a, b) => b[1] - a[1])[0];
   const topContributor = Object.entries(expenses.reduce<Record<string, number>>((acc, expense) => {
-    acc[expense.paidBy] = (acc[expense.paidBy] || 0) + Number(expense.amount || 0);
+    getExpenseContributions(expense).forEach(({ email, amount }) => {
+      acc[email] = (acc[email] || 0) + amount;
+    });
     return acc;
   }, {})).sort((a, b) => b[1] - a[1])[0];
 
@@ -155,14 +158,19 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
     if (assistantQuestion === 'incomplete-tasks') return <Typography>{checklist.length - completedTasks} checklist item{checklist.length - completedTasks === 1 ? '' : 's'} remain incomplete.</Typography>;
     if (assistantQuestion === 'members') return <Typography>{trip.users.length} people are part of this trip.</Typography>;
     if (assistantQuestion === 'documents') return <Typography>{activeDocuments.length} active document{activeDocuments.length === 1 ? '' : 's'} are available.</Typography>;
-    if (assistantQuestion === 'my-expenses') { const mine = expenses.filter((item) => isCurrentUser(item.paidBy)); return <Typography>You paid for <strong>{mine.length}</strong> expense{mine.length === 1 ? '' : 's'}, totalling <strong>{currency(mine.reduce((sum, item) => sum + Number(item.amount || 0), 0))}</strong>.</Typography>; }
+    if (assistantQuestion === 'my-expenses') {
+      const mine = expenses.flatMap(getExpenseContributions).filter(({ email }) => isCurrentUser(email));
+      return <Typography>You paid for <strong>{mine.length}</strong> expense{mine.length === 1 ? '' : 's'}, totalling <strong>{currency(mine.reduce((sum, item) => sum + item.amount, 0))}</strong>.</Typography>;
+    }
     if (assistantQuestion === 'payments') return <Typography>{payments.length} payment{payments.length === 1 ? '' : 's'} recorded, totalling <strong>{currency(payments.reduce((sum, item) => sum + Number(item.amount || 0), 0))}</strong>.</Typography>;
     if (assistantQuestion === 'recent') return <Typography>{activities.length ? `${activities.length} recent transaction update${activities.length === 1 ? '' : 's'} are recorded in the timeline.` : 'No recent transaction updates are available.'}</Typography>;
     if (assistantQuestion === 'paid-where') {
       const byPerson = Object.entries(expenses.reduce<Record<string, Record<string, number>>>((all, expense) => {
-        const person = all[expense.paidBy] || (all[expense.paidBy] = {});
         const category = expense.category || 'Other';
-        person[category] = (person[category] || 0) + Number(expense.amount || 0);
+        getExpenseContributions(expense).forEach(({ email, amount }) => {
+          const person = all[email] ??= {};
+          person[category] = (person[category] || 0) + amount;
+        });
         return all;
       }, {}));
       return byPerson.length ? <Stack divider={<Divider flexItem />} spacing={1}>{byPerson.map(([email, categories]) => <Box key={email}><Typography sx={{ fontWeight: 600 }}>{assistantDisplayName(email)}</Typography><Typography variant="body2" color="text.secondary">{Object.entries(categories).sort((a, b) => b[1] - a[1]).map(([category, amount]) => `${category}: ${currency(amount)}`).join('  •  ')}</Typography></Box>)}</Stack> : <Typography>No expense details have been recorded yet.</Typography>;

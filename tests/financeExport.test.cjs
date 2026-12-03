@@ -4,15 +4,20 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
+const { createRequire } = require('node:module');
 
-const absolutePath = path.join(__dirname, '..', 'src', 'utils', 'financeExport.ts');
-const { outputText } = ts.transpileModule(fs.readFileSync(absolutePath, 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-});
-const moduleUnderTest = { exports: {} };
-new vm.Script(`(function (exports, require, module) {\n${outputText}\n})`)
-  .runInThisContext()(moduleUnderTest.exports, require, moduleUnderTest);
-const { buildFinanceCsv, buildFinancePdf } = moduleUnderTest.exports;
+const loadUtility = (filename, imports = {}) => {
+  const absolutePath = path.join(__dirname, '..', 'src', 'utils', filename);
+  const { outputText } = ts.transpileModule(fs.readFileSync(absolutePath, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  const moduleUnderTest = { exports: {} };
+  const resolve = createRequire(absolutePath);
+  new vm.Script(`(function (exports, require, module) {\n${outputText}\n})`)
+    .runInThisContext()(moduleUnderTest.exports, (name) => imports[name] ?? resolve(name), moduleUnderTest);
+  return moduleUnderTest.exports;
+};
+const { buildFinanceCsv, buildFinancePdf } = loadUtility('financeExport.ts', { './tripUtils': loadUtility('tripUtils.ts') });
 
 const data = {
   tripName: 'Goa, 2026',
@@ -40,4 +45,11 @@ test('finance PDF is a downloadable PDF document containing every section', asyn
   const header = Buffer.from(pdf).subarray(0, 5).toString('ascii');
   assert.equal(header, '%PDF-');
   assert.ok(pdf.byteLength > 500);
+});
+
+test('CSV lists each payer and their contribution on the same expense row', () => {
+  const expenses = [{ ...data.expenses[0], payerAmounts: { 'a@example.com': 800, 'b@example.com': 450 } }];
+  const csv = buildFinanceCsv({ ...data, expenses });
+  assert.match(csv, /"Alice \(INR 800\), Bob \(INR 450\)"/);
+  assert.equal(csv.match(/"Expense"/g).length, 1);
 });

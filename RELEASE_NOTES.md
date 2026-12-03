@@ -1,6 +1,24 @@
 # PuraTrip Release Notes
 
-## Latest improvements — November 19, 2026
+## Latest improvements — December 3, 2026
+
+### Find expenses and payments faster
+
+- Trips open to **Expenses & payments**, with the expense list expanded on mobile.
+- Use **Add expense** for trip costs like meals or taxis. Use **Record payment** for money already paid to another traveller.
+
+### Record a bill paid by several people
+
+- In **Add expense**, select everyone who contributed under **Who paid?**
+- Choose **Equal amounts** or enter each person’s contribution under **Different amounts**.
+- Choose who shares the cost separately. Expense details show what each person paid, and balances update accordingly.
+
+### Fixes
+
+- New expenses appear once, with balances reflecting the correct amount.
+- On desktop, scroll the trip menu independently to reach every section.
+
+## November 19, 2026
 
 ### Refreshed Home and Sign-in
 

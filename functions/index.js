@@ -13,6 +13,7 @@ const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const privacy = require('./privacy');
+const { calculateBalances } = require('./expenseMath.mjs');
 admin.initializeApp();
 
 const requestBuckets = new Map();
@@ -673,28 +674,7 @@ async function sendNotificationToUsers(userEmails, title, body, data = {}) {
 }
 
 function calculateTripBalances(expenses, payments, members) {
-  const balances = Object.fromEntries(uniqueEmails(members).map((email) => [email, 0]));
-  expenses.forEach((expense) => {
-    const amount = Number(expense.amount) || 0;
-    const splitUsers = Array.isArray(expense.splitWith) && expense.splitWith.length
-      ? [...new Set(expense.splitWith.filter(Boolean))]
-      : uniqueEmails(members);
-    if (!amount || !splitUsers.length) return;
-    if (balances[expense.paidBy] === undefined) balances[expense.paidBy] = 0;
-    balances[expense.paidBy] += amount;
-    splitUsers.forEach((email) => {
-      if (balances[email] === undefined) balances[email] = 0;
-      balances[email] -= amount / splitUsers.length;
-    });
-  });
-  payments.forEach((payment) => {
-    const amount = Number(payment.amount) || 0;
-    if (balances[payment.fromUser] === undefined) balances[payment.fromUser] = 0;
-    if (balances[payment.toUser] === undefined) balances[payment.toUser] = 0;
-    balances[payment.fromUser] += amount;
-    balances[payment.toUser] -= amount;
-  });
-  return balances;
+  return calculateBalances(expenses, payments, { users: uniqueEmails(members) });
 }
 
 function formatInr(amount) {
@@ -1468,6 +1448,11 @@ exports.mergeDummyTripUser = functions.https.onCall(async (data, context) => {
       let changed = false;
       if (collectionName === 'expenses') {
         if (value.paidBy === dummyId) { next.paidBy = targetEmail; changed = true; }
+        if (value.payerAmounts && Object.hasOwn(value.payerAmounts, dummyId)) {
+          next.payerAmounts = { ...value.payerAmounts, [targetEmail]: Number(value.payerAmounts[targetEmail] || 0) + Number(value.payerAmounts[dummyId] || 0) };
+          delete next.payerAmounts[dummyId];
+          changed = true;
+        }
         if (Array.isArray(value.splitWith) && value.splitWith.includes(dummyId)) {
           next.splitWith = Array.from(new Set(value.splitWith.map((item) => item === dummyId ? targetEmail : item)));
           changed = true;
