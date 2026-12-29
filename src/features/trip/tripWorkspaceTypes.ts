@@ -1,3 +1,4 @@
+import type { Expense as ExpenseAllocation } from '../../../functions/expenseMath.mjs';
 import type { Timestamp } from 'firebase/firestore';
 
 export interface TripUser {
@@ -34,15 +35,9 @@ export interface DummyTripUser {
   mergedAt?: Timestamp;
 }
 
-export interface TripExpense {
+export interface TripExpense extends ExpenseAllocation {
   id: string;
   description: string;
-  amount: number;
-  paidBy: string;
-  payerAmounts?: Record<string, number>;
-  splitWith?: string[];
-  splitMode?: 'equal' | 'percentage' | 'amount';
-  splitValues?: Record<string, number>;
   timestamp: Timestamp;
   category?: string;
   createdByUid?: string;

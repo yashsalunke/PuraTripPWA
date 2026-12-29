@@ -1,3 +1,4 @@
+import type { Expense as ExpenseAllocation } from '../../functions/expenseMath.mjs';
 // Finance UI presents the signed-in user's net position first; group settlement
 // detail remains available below for progressive disclosure.
 import React, { useState } from 'react';
@@ -55,19 +56,13 @@ import { httpsCallable } from 'firebase/functions';
 import { functions } from '../firebase/config';
 import type { Timestamp } from 'firebase/firestore';
 import { buildFinanceCsv, buildFinancePdf, downloadFinanceFile } from '../utils/financeExport';
-import { calculateExpenseShares, formatExpensePayers, getExpenseContributions } from '../utils/tripUtils';
+import { calculateExpenseShares, formatExpensePayers, getExpenseContributions, getExpensePayerSelection, getExpenseSplitSelection, paymentLabel, shareLabel } from '../utils/tripUtils';
 import { getAdminPreviewEmail } from '../utils/adminPreview';
 import MobilePrimaryAction from './MobilePrimaryAction';
 
-interface Expense {
+interface Expense extends ExpenseAllocation {
   id: string;
   description: string;
-  amount: number;
-  paidBy: string;
-  payerAmounts?: Record<string, number>;
-  splitWith?: string[];
-  splitMode?: 'equal' | 'percentage' | 'amount';
-  splitValues?: Record<string, number>;
   timestamp: Timestamp;
   category?: string;
   createdByUid?: string;
@@ -159,6 +154,8 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
     expenses: true,
   });
   const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
+  const selectedPayers = selectedExpense && getExpensePayerSelection(selectedExpense);
+  const selectedSplit = selectedExpense && getExpenseSplitSelection(selectedExpense);
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
   const [categoryFilter, setCategoryFilter] = useState('');
   const [spenderFilter, setSpenderFilter] = useState('');
@@ -737,20 +734,22 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
               <Stack spacing={0.5}>
                 {getExpenseContributions(selectedExpense).map(({ email, amount }) => (
                   <Stack key={email} direction="row" justifyContent="space-between" gap={2}>
-                    <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{displayUserName(email)}</Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{displayUserName(email)}
+                      {selectedPayers && <Box component="span" display="block">{paymentLabel(selectedPayers, email, currency)}</Box>}
+                    </Typography>
                     <Typography variant="body2" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{currency(amount)}</Typography>
                   </Stack>
                 ))}
               </Stack>
             </Box>
-            <Typography><strong>Split method:</strong> {selectedExpense.splitMode === 'percentage' ? 'Percentage' : selectedExpense.splitMode === 'amount' ? 'Custom amount' : 'Equal'}</Typography>
+            <Typography><strong>Split method:</strong> {selectedSplit?.mode === 'shares' ? 'By shares' : selectedExpense.splitMode === 'percentage' ? 'Percentage' : selectedExpense.splitMode === 'amount' ? 'Custom amount' : 'Equal'}</Typography>
             <Typography><strong>Participants:</strong> {(selectedExpense.splitWith?.length ? selectedExpense.splitWith : trip.users).map((email) => getUserName(email)).join(', ')}</Typography>
             <Box>
               <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>Per-person share</Typography>
               <Stack spacing={0.5}>
                 {calculateExpenseShares(selectedExpense, trip).map(({ email, amount, percentage }) => (
                   <Stack key={email} direction="row" justifyContent="space-between" gap={2}>
-                    <Typography variant="body2" color="text.secondary">{displayUserName(email)}{percentage !== undefined ? ` (${percentage}%)` : ''}</Typography>
+                    <Typography variant="body2" color="text.secondary">{displayUserName(email)}{selectedSplit?.mode === 'shares' ? ' (' + shareLabel(selectedSplit.values[email]) + ')' : percentage !== undefined ? ` (${percentage}%)` : ''}</Typography>
                     <Typography variant="body2" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{currency(amount)}</Typography>
                   </Stack>
                 ))}

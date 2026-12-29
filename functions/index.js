@@ -1448,9 +1448,18 @@ exports.mergeDummyTripUser = functions.https.onCall(async (data, context) => {
       let changed = false;
       if (collectionName === 'expenses') {
         if (value.paidBy === dummyId) { next.paidBy = targetEmail; changed = true; }
-        if (value.payerAmounts && Object.hasOwn(value.payerAmounts, dummyId)) {
-          next.payerAmounts = { ...value.payerAmounts, [targetEmail]: Number(value.payerAmounts[targetEmail] || 0) + Number(value.payerAmounts[dummyId] || 0) };
-          delete next.payerAmounts[dummyId];
+        for (const key of ['payerAmounts', 'payerShares', 'splitShares']) {
+          const amounts = value[key];
+          if (!amounts || !Object.hasOwn(amounts, dummyId)) continue;
+          next[key] = { ...amounts, [targetEmail]: Number(amounts[targetEmail] || 0) + Number(amounts[dummyId] || 0) };
+          delete next[key][dummyId];
+          changed = true;
+        }
+        if (value.payerPayments && (Object.hasOwn(value.payerPayments, dummyId)
+          || (value.payerAmounts?.[dummyId] && value.payerPayments[targetEmail]))) {
+          const parts = [targetEmail, dummyId].flatMap(id => value.payerPayments[id] || (value.payerAmounts?.[id] ? [value.payerAmounts[id]] : []));
+          next.payerPayments = { ...value.payerPayments, [targetEmail]: parts };
+          delete next.payerPayments[dummyId];
           changed = true;
         }
         if (Array.isArray(value.splitWith) && value.splitWith.includes(dummyId)) {

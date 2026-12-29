@@ -53,3 +53,14 @@ test('CSV lists each payer and their contribution on the same expense row', () =
   assert.match(csv, /"Alice \(INR 800\), Bob \(INR 450\)"/);
   assert.equal(csv.match(/"Expense"/g).length, 1);
 });
+
+test('exports show repeated payments and weighted costs on one expense', async () => {
+  const [a, b] = data.expenses[0].splitWith;
+  const expenses = [{ ...data.expenses[0], payerPayments: { [a]: [1000, 250] },
+    splitMode: 'amount', splitValues: { [a]: 1000, [b]: 250 }, splitShares: { [a]: 4, [b]: 1 } }];
+  const csv = buildFinanceCsv({ ...data, expenses });
+  assert.match(csv, /INR 1,000 \+ INR 250 = INR 1,250/);
+  assert.match(csv, /4 shares = INR 1,000/);
+  assert.match(csv, /1 share = INR 250/);
+  assert.ok((await buildFinancePdf({ ...data, expenses })).byteLength > 0);
+});

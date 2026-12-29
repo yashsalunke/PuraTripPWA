@@ -26,7 +26,7 @@ import { UploadManager } from '../services/UploadManager';
 import { sanitizeHtml } from '../utils/sanitizeHtml';
 
 // Utils
-import { calculateBalances, calculateSettlementSuggestions, getExpenseContributions, getExpensePayerSelection, resolveExpensePayers, type ExpensePayerSelection } from '../utils/tripUtils';
+import { calculateBalances, calculateSettlementSuggestions, getExpenseContributions, getExpensePayerSelection, getExpenseSplitSelection, resolveExpenseAllocation, type SplitMode, type ExpensePayerSelection } from '../utils/tripUtils';
 import { createNotification, type NotificationType } from '../utils/notificationManager';
 import { formatUserNameEmail } from '../utils/userDisplay';
 import { findUserByPhoneNumber, looksLikePhoneNumber } from '../utils/profile';
@@ -103,7 +103,7 @@ const TripDetails: React.FC = () => {
   const [selectedPhotos, setSelectedPhotos] = useState<Set<string>>(new Set());
   const [selectionMode, setSelectionMode] = useState(false);
   const [expenseSplitWith, setExpenseSplitWith] = useState<string[]>([]);
-  const [expenseSplitMode, setExpenseSplitMode] = useState<'equal' | 'percentage' | 'amount'>('equal');
+  const [expenseSplitMode, setExpenseSplitMode] = useState<SplitMode>('equal');
   const [expenseSplitValues, setExpenseSplitValues] = useState<Record<string, number>>({});
   const [expenseMenuAnchor, setExpenseMenuAnchor] = useState<null | HTMLElement>(null);
   const [expenseMenuExpense, setExpenseMenuExpense] = useState<Expense | null>(null);
@@ -147,6 +147,10 @@ const TripDetails: React.FC = () => {
   const getUserLabel = (email: string) => formatUserNameEmail(email, getUserName);
   const participantIds = useMemo(() => [...trip?.users || [], ...dummyUsers.filter((user) => !user.mergedInto).map((user) => user.id)], [trip?.users, dummyUsers]);
   const financeTrip = useMemo(() => ({ ...(trip || {}), users: participantIds } as Trip), [trip, participantIds]);
+  const settlements = useMemo(
+    () => calculateSettlementSuggestions(expenses, payments, financeTrip),
+    [expenses, payments, financeTrip],
+  );
   const validateEmail = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const formatRupeeAmount = (amount: number): string => `₹${Math.round(amount).toLocaleString('en-IN')}`;
   const sectionFlags: Record<string, FeatureFlagKey> = { finances: 'finances', media: 'media', docs: 'documents', people: 'people', itinerary: 'itinerary', locations: 'locations', planner: 'planner', chat: 'chat', timeline: 'timeline', checklist: 'checklist', decisions: 'decisions', emergency: 'emergency' };
@@ -1157,7 +1161,7 @@ const TripDetails: React.FC = () => {
   };
 
   // Validation functions
-  const validateExpenseForm = (): boolean => {
+  const validateExpenseForm = (allocation: ReturnType<typeof resolveExpenseAllocation>): boolean => {
     let hasErrors = false;
     
     setExpenseDescError('');
@@ -1181,32 +1185,12 @@ const TripDetails: React.FC = () => {
       }
     }
     
-    if (!resolveExpensePayers(Number(expenseAmount), expensePayers).length) {
-      setExpensePaidByError('Select who paid and make sure their contributions add up to the expense amount');
-      hasErrors = true;
-    }
-    
-    if (expenseSplitMode === 'equal' && expenseSplitWith.length === 0) {
-      setExpenseSplitWithError('Please select at least one person to split with');
+    if (!allocation) {
+      if (!expensePayers.payers.length) setExpensePaidByError('Select at least one payer.');
+      else setExpenseSplitWithError('Check the payments and the split for this expense.');
       hasErrors = true;
     }
 
-    if (expenseSplitMode !== 'equal') {
-      const values = participantIds
-        .map((email) => Number(expenseSplitValues[email] || 0));
-      const total = values.reduce((sum, value) => sum + value, 0);
-      const target = expenseSplitMode === 'percentage' ? 100 : Math.round(parseFloat(expenseAmount || '0'));
-      const hasParticipant = (expenseSplitMode === 'amount' || expenseSplitMode === 'percentage') && values.some((value) => value > 0);
-      if (values.some((value) => value < 0 || (expenseSplitMode === 'amount' && !Number.isInteger(value)))
-        || ((expenseSplitMode === 'amount' || expenseSplitMode === 'percentage') && !hasParticipant)
-        || Math.abs(total - target) > 0.01) {
-        setExpenseSplitWithError(expenseSplitMode === 'percentage'
-          ? 'Percentages for selected people must total exactly 100%.'
-          : 'Custom amounts for selected people must total the expense amount.');
-        hasErrors = true;
-      }
-    }
-    
     return !hasErrors;
   };
 
@@ -1259,31 +1243,15 @@ const TripDetails: React.FC = () => {
     if (!tripId || !trip || !user || trip.isActive === false || previewMode || !isEnabled('finances') || financeSubmitInProgressRef.current) return;
     financeSubmitInProgressRef.current = true;
 
-    if (!validateExpenseForm()) {
+    const amount = Number(expenseAmount);
+    const allocation = resolveExpenseAllocation(amount, expensePayers, expenseSplitMode,
+      expenseSplitMode === 'equal' ? expenseSplitWith : [...new Set([...participantIds, ...expenseSplitWith])], expenseSplitValues);
+    if (!validateExpenseForm(allocation) || !allocation) {
       financeSubmitInProgressRef.current = false;
       return;
     }
-    const amount = Number(expenseAmount);
-    const contributions = resolveExpensePayers(amount, expensePayers);
-    const persistedSplitWith = expenseSplitMode === 'amount' || expenseSplitMode === 'percentage'
-      ? participantIds.filter((email) => Number(expenseSplitValues[email] || 0) > 0)
-      : expenseSplitWith;
-    const persistedSplitValues = expenseSplitMode === 'equal'
-      ? {}
-      : Object.fromEntries(persistedSplitWith.map((email) => [email, Number(expenseSplitValues[email] || 0)]));
-    const expenseFields = {
-      description: expenseDesc,
-      amount,
-      paidBy: contributions[0].email,
-      payerAmounts: contributions.length > 1
-        ? Object.fromEntries(contributions.map(({ email, amount }) => [email, amount]))
-        : {},
-      splitWith: persistedSplitWith,
-      splitMode: expenseSplitMode,
-      splitValues: persistedSplitValues,
-      category: expenseCategory,
-    };
-    const recipients = getUniqueTripUsers([...contributions.map(({ email }) => email), ...persistedSplitWith]);
+    const expenseFields = { description: expenseDesc, amount, ...allocation, category: expenseCategory };
+    const recipients = getUniqueTripUsers([...expensePayers.payers, ...allocation.splitWith]);
     const wasEditingExpense = Boolean(editingExpense);
     setFinanceProgressLabel(wasEditingExpense ? 'Saving expense...' : 'Adding expense...');
     setAddExpenseOpen(false);
@@ -1362,8 +1330,9 @@ const TripDetails: React.FC = () => {
     setExpenseCategory(expense.category || 'Food');
     setExpensePayers(getExpensePayerSelection(expense));
     setExpenseSplitWith(expense.splitWith?.length ? expense.splitWith : participantIds);
-    setExpenseSplitMode(expense.splitMode || 'equal');
-    setExpenseSplitValues(expense.splitValues || {});
+    const split = getExpenseSplitSelection(expense);
+    setExpenseSplitMode(split.mode);
+    setExpenseSplitValues(split.values);
     setAddExpenseOpen(true);
   };
 
@@ -1513,7 +1482,7 @@ const TripDetails: React.FC = () => {
 
   const isArchived = trip.isActive === false;
   const currentUserEmailForBadge = perspectiveEmail.toLowerCase();
-  const personalSettlementCount = calculateSettlementSuggestions(expenses, payments, financeTrip)
+  const personalSettlementCount = settlements
     .filter((settlement) => settlement.from?.toLowerCase() === currentUserEmailForBadge || settlement.to?.toLowerCase() === currentUserEmailForBadge)
     .length;
 
@@ -1576,7 +1545,7 @@ const TripDetails: React.FC = () => {
             users={tripUsers}
             getUserName={getUserName}
             calculateBalances={() => calculateBalances(expenses, payments, financeTrip)}
-            calculateSettlementSuggestions={() => calculateSettlementSuggestions(expenses, payments, financeTrip)}
+            calculateSettlementSuggestions={() => settlements}
             onExpenseMenuOpen={(e, expense) => { setExpenseMenuAnchor(e.currentTarget); setExpenseMenuExpense(expense); }}
             onPaymentMenuOpen={(e, payment) => { handlePaymentMenuOpen(e, payment); }}
             onSettlementClick={(from, to, amount) => {
@@ -1708,7 +1677,7 @@ const TripDetails: React.FC = () => {
             photos={photos}
             documents={documents}
             getUserName={getUserName}
-            settlements={calculateSettlementSuggestions(expenses, payments, financeTrip)}
+            settlements={settlements}
             activities={transactionActivities}
             onNavigate={(section) => {
               const target = TRIP_SECTIONS.find((item) => item.slug === section);

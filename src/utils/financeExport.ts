@@ -1,8 +1,9 @@
+import type { Expense as ExpenseAllocation } from '../../functions/expenseMath.mjs';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import { formatExpensePayers, type ExpenseFunding } from './tripUtils';
+import { formatExpensePayers, formatSplitShares } from './tripUtils';
 
 type TimestampLike = { toDate?: () => Date } | Date | string | number | null | undefined;
-interface FinanceExpense extends ExpenseFunding { description: string; splitWith?: string[]; category?: string; timestamp?: TimestampLike; }
+interface FinanceExpense extends ExpenseAllocation { description: string; category?: string; timestamp?: TimestampLike; }
 interface FinancePayment { fromUser: string; toUser: string; amount: number; method?: string; timestamp?: TimestampLike; }
 interface FinanceSettlement { from: string; to: string; amount: number }
 export interface FinanceExportData { tripName: string; expenses: FinanceExpense[]; payments: FinancePayment[]; settlements: FinanceSettlement[]; getUserName: (email: string) => string; }
@@ -27,7 +28,7 @@ export const buildFinanceCsv = ({ tripName, expenses, payments, settlements, get
   const rows: Array<Array<string | number>> = [
     ['PuraTrip Finance Report', tripName],
     ['Type', 'Description', 'From / Paid by', 'To / Split with', 'Category / Method', 'Amount (INR)', 'Date'],
-    ...expenses.map((expense) => ['Expense', expense.description, formatExpensePayers(expense, getUserName, inr), (expense.splitWith || []).map(getUserName).join(', '), expense.category || 'Other', Math.round(expense.amount), dateText(expense.timestamp)]),
+    ...expenses.map((expense) => ['Expense', expense.description, formatExpensePayers(expense, getUserName, inr), formatSplitShares(expense, getUserName, inr) || (expense.splitWith || []).map(getUserName).join(', '), expense.category || 'Other', Math.round(expense.amount), dateText(expense.timestamp)]),
     ...payments.map((payment) => ['Payment', '', getUserName(payment.fromUser), getUserName(payment.toUser), payment.method || '', Math.round(payment.amount), dateText(payment.timestamp)]),
     ...settlements.map((settlement) => ['Suggested settlement', '', getUserName(settlement.from), getUserName(settlement.to), '', Math.round(settlement.amount), '']),
   ];
@@ -54,7 +55,14 @@ export const buildFinancePdf = async ({ tripName, expenses, payments, settlement
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const boldFont = await pdf.embedFont(StandardFonts.HelveticaBold);
   const sections = [
-    { title: 'Expenses', lines: expenses.map((expense) => `${dateText(expense.timestamp)} | ${expense.description} | ${inr(expense.amount)} | Paid by ${formatExpensePayers(expense, getUserName, inr)} | ${expense.category || 'Other'}`) },
+    { title: 'Expenses', lines: expenses.map((expense) => {
+      const split = formatSplitShares(expense, getUserName, inr);
+      return [
+        dateText(expense.timestamp), expense.description, inr(expense.amount),
+        'Paid by ' + formatExpensePayers(expense, getUserName, inr),
+        ...(split ? ['Split with ' + split] : []), expense.category || 'Other',
+      ].join(' | ');
+    }) },
     { title: 'Payments', lines: payments.map((payment) => `${dateText(payment.timestamp)} | ${getUserName(payment.fromUser)} paid ${getUserName(payment.toUser)} | INR ${amountText(payment.amount)} | ${payment.method || 'Not specified'}`) },
     { title: 'Suggested settlements', lines: settlements.map((settlement) => `${getUserName(settlement.from)} pays ${getUserName(settlement.to)} | INR ${amountText(settlement.amount)}`) },
   ];

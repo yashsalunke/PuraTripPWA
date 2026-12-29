@@ -1,5 +1,5 @@
 import type { TransactionActivity } from './transactionActivity';
-import { formatExpensePayers, getExpenseContributions } from './tripUtils';
+import { formatExpensePayers, formatSplitShares, getExpenseContributions, getExpensePayerSelection, paymentLabel } from './tripUtils';
 
 // Formats transaction amounts for activity labels without changing stored values.
 const formatAmount = (amount: number) => `₹${Math.round(amount).toLocaleString('en-IN')}`;
@@ -30,14 +30,22 @@ export const describeTransactionActivity = (
     if (activity.action === 'updated' && after) {
       addChange('Description', before.description, after.description);
       addChange('Amount', formatAmount(before.amount), formatAmount(after.amount));
-      if (getExpenseContributions(before).length > 1 || getExpenseContributions(after).length > 1) {
-        const breakdown = (snapshot: typeof before) => getExpenseContributions(snapshot)
-          .sort((a, b) => a.email.localeCompare(b.email))
-          .map(({ email, amount }) => `${getUserName(email)} (${formatAmount(amount)})`).join(', ');
+      const breakdown = (snapshot: typeof before) => {
+        const selection = getExpensePayerSelection(snapshot);
+        return getExpenseContributions(snapshot).sort((a, b) => a.email.localeCompare(b.email))
+          .map(({ email, amount }) => {
+            const label = paymentLabel(selection, email, formatAmount);
+            return `${getUserName(email)} (${label ? label + ' = ' : ''}${formatAmount(amount)})`;
+          }).join(', ');
+      };
+      const hasBreakdown = (snapshot: typeof before) => getExpensePayerSelection(snapshot).mode !== 'equal';
+      if (hasBreakdown(before) || hasBreakdown(after)) {
         addChange('Paid by', breakdown(before), breakdown(after));
       } else {
         addUserChange('Paid by', before.paidBy, after.paidBy);
       }
+      const split = (snapshot: typeof before) => formatSplitShares(snapshot, getUserName, formatAmount);
+      if (split(before) || split(after)) addChange('Shares', split(before) || 'No shares', split(after) || 'No shares');
       addChange('Category', before.category || 'Other', after.category || 'Other');
       const beforeMembers = [...before.splitWith].sort();
       const afterMembers = [...after.splitWith].sort();

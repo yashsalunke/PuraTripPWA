@@ -321,3 +321,16 @@ test('missing actor rejects before allocating or writing transaction history', a
   assert.deepEqual(firestore.current(), expense);
   assert.deepEqual(firestore.history(), []);
 });
+
+test('payment and share details survive audit snapshots even when totals stay unchanged', async () => {
+  const [a, b] = members;
+  const firestore = createFirestore('expense', { ...expense, payerPayments: { [a]: [400, 800] },
+    splitMode: 'amount', splitShares: { [a]: 2, [b]: 1 }, splitValues: { [a]: 800, [b]: 400 } });
+  await firestore.change({ ...expense, payerPayments: {}, splitShares: {} });
+  const record = firestore.history()[0];
+  assert.deepEqual(record.before.payerPayments[a], [400, 800]);
+  assert.equal(record.before.splitShares[b], 1);
+  const lines = describeTransactionActivity(record, getUserName).changes.join(' ');
+  assert.match(lines, /400 \+ ₹800/);
+  assert.match(lines, /2 shares/);
+});

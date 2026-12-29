@@ -1,27 +1,16 @@
 import React from 'react';
 import { Alert, Box, Button, Checkbox, Divider, FormControl, FormControlLabel, FormGroup, FormHelperText, InputLabel, MenuItem as MuiMenuItem, Select, Stack, TextField, Typography } from '@mui/material';
 import ResponsiveFormDialog from './ResponsiveFormDialog';
-import { calculateExpenseShares, resolveExpensePayers, type ExpensePayerSelection } from '../utils/tripUtils';
+import { allocateByShares, calculateExpenseShares, paymentEntries, resolveExpenseAllocation, resolveExpensePayers, type ExpensePayerSelection, type SplitMode } from '../utils/tripUtils';
 
 interface Trip {
   users: string[];
 }
 
-interface Expense {
-  id: string;
-  description: string;
-  amount: number;
-  paidBy: string;
-  splitWith?: string[];
-  splitMode?: 'equal' | 'percentage' | 'amount';
-  splitValues?: Record<string, number>;
-  category?: string;
-}
-
 interface AddExpenseDialogProps {
   open: boolean;
   onClose: () => void;
-  editingExpense: Expense | null;
+  editingExpense: { id: string } | null;
   expenseDesc: string;
   setExpenseDesc: (value: string) => void;
   expenseAmount: string;
@@ -38,8 +27,8 @@ interface AddExpenseDialogProps {
   expenseAmountError: string;
   expensePaidByError: string;
   expenseSplitWithError: string;
-  expenseSplitMode: 'equal' | 'percentage' | 'amount';
-  setExpenseSplitMode: (value: 'equal' | 'percentage' | 'amount') => void;
+  expenseSplitMode: SplitMode;
+  setExpenseSplitMode: (value: SplitMode) => void;
   expenseSplitValues: Record<string, number>;
   setExpenseSplitValues: (value: Record<string, number>) => void;
   onAddExpense: () => void;
@@ -73,42 +62,46 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
   onAddExpense,
   submitting = false,
 }) => {
-  const trip = { ...rawTrip, users: [...rawTrip.users].sort((first, second) => getUserName(first).localeCompare(getUserName(second))) };
+  const trip = { ...rawTrip, users: [...new Set([...rawTrip.users, ...expenseSplitWith])]
+    .sort((first, second) => getUserName(first).localeCompare(getUserName(second))) };
   const splitParticipants = expenseSplitMode === 'equal' ? expenseSplitWith : trip.users;
   const splitTotal = splitParticipants.reduce((sum, email) => sum + Number(expenseSplitValues[email] || 0), 0);
   const rawExpenseTotal = Number(expenseAmount || 0);
   const expenseTotal = Math.round(rawExpenseTotal);
   const expenseAmountInvalid = Boolean(expenseAmount && (!Number.isSafeInteger(rawExpenseTotal) || rawExpenseTotal <= 0));
-  const splitTarget = expenseSplitMode === 'percentage' ? 100 : expenseTotal;
   const formatShare = (value: number) => `₹${Math.round(value).toLocaleString('en-IN')}`;
   const equalShares = Object.fromEntries(calculateExpenseShares(
     { paidBy: '', amount: expenseTotal, splitWith: expenseSplitWith }, trip,
   ).map(({ email, amount }) => [email, amount]));
   const payerOptions = [...new Set([...trip.users, ...expensePayers.payers])];
   const contributions = resolveExpensePayers(rawExpenseTotal, expensePayers);
-  const enteredContributionTotal = expensePayers.payers.reduce((sum, email) => sum + (Number(expensePayers.amounts[email]) || 0), 0);
-  const splitValuesValid = expenseSplitMode === 'equal'
-    ? expenseSplitWith.length > 0
-    : splitParticipants.length > 0
-      && splitParticipants.every((email) => {
-        const value = Number(expenseSplitValues[email] ?? 0);
-        return Number.isFinite(value) && value >= 0 && (expenseSplitMode === 'percentage' || Number.isInteger(value));
-      })
-      && Math.abs(splitTotal - splitTarget) <= 0.01;
-  const isFormValid = Boolean(
-    expenseDesc.trim()
-    && Number.isFinite(rawExpenseTotal)
-    && Number.isSafeInteger(rawExpenseTotal)
-    && expenseTotal > 0
-    && contributions.length > 0
-    && splitValuesValid
-  );
-  const splitIsComplete = Math.abs(splitTotal - splitTarget) <= 0.01;
+  const paidAmounts = new Map(contributions.map(row => [row.email, row.amount]));
+  const enteredContributionTotal = expensePayers.payers.flatMap(id => paymentEntries(expensePayers, id))
+    .reduce((sum, part) => sum + (Number(part) || 0), 0);
+  const allocation = resolveExpenseAllocation(rawExpenseTotal, expensePayers, expenseSplitMode, splitParticipants, expenseSplitValues);
+  const isFormValid = Boolean(expenseDesc.trim() && allocation);
+  const byShares = expenseSplitMode === 'shares';
+  const byPercentage = expenseSplitMode === 'percentage';
+  const shareAmounts = byShares ? Object.fromEntries(allocateByShares(rawExpenseTotal,
+    splitParticipants.filter(id => expenseSplitValues[id] > 0), expenseSplitValues).map(row => [row.email, row.amount])) : {};
+  const splitIsComplete = byShares
+    ? splitTotal > 0 && splitParticipants.every(id => Number.isSafeInteger(expenseSplitValues[id] ?? 0) && (expenseSplitValues[id] ?? 0) >= 0)
+    : splitParticipants.every(id => {
+      const n = expenseSplitValues[id] ?? 0;
+      return n >= 0 && (byPercentage || Number.isSafeInteger(n));
+    }) && (byPercentage ? Math.abs(splitTotal - 100) <= 0.01 : splitTotal === expenseTotal);
 
-  const handleSplitModeChange = (mode: 'equal' | 'percentage' | 'amount') => {
+  const handleSplitModeChange = (mode: SplitMode) => {
+    if (mode === expenseSplitMode) return;
     setExpenseSplitMode(mode);
-    if (mode !== 'equal') setExpenseSplitWith(trip.users);
+    setExpenseSplitValues(mode === 'shares' ? Object.fromEntries(expenseSplitWith.map(id => [id, 1])) : {});
   };
+
+  const setPayments = (email: string, parts: string[]) => setExpensePayers({
+    ...expensePayers,
+    amounts: { ...expensePayers.amounts, [email]: parts[0] },
+    extraPayments: { ...expensePayers.extraPayments, [email]: parts.slice(1) },
+  });
 
   const handleSplitWithToggle = (email: string) => {
     if (expenseSplitWith.includes(email)) {
@@ -191,23 +184,24 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
               </Select>
               <FormHelperText id="expense-payers-help">{expensePaidByError || 'Select everyone who paid part of the bill'}</FormHelperText>
             </FormControl>
-            {expensePayers.payers.length > 1 && (
+            {expensePayers.payers.length > 0 && (
               <>
                 <FormControl fullWidth>
-                  <InputLabel id="expense-payer-mode-label">How much did each person pay?</InputLabel>
+                  <InputLabel id="expense-payer-mode-label">How was it paid?</InputLabel>
                   <Select
-                    labelId="expense-payer-mode-label" label="How much did each person pay?" value={expensePayers.mode}
+                    labelId="expense-payer-mode-label" label="How was it paid?" value={expensePayers.mode}
                     onChange={(event) => setExpensePayers({
                       ...expensePayers,
                       mode: event.target.value as ExpensePayerSelection['mode'],
                     })}
                   >
-                    <MuiMenuItem value="equal">Equal amounts</MuiMenuItem>
-                    <MuiMenuItem value="amount">Different amounts</MuiMenuItem>
+                    <MuiMenuItem value="equal">{expensePayers.payers.length === 1 ? 'Full amount' : 'Equal amounts'}</MuiMenuItem>
+                    <MuiMenuItem value="amount">By custom amount</MuiMenuItem>
+                    <MuiMenuItem value="shares">By shares</MuiMenuItem>
                   </Select>
                 </FormControl>
                 {expensePayers.mode === 'equal' ? (
-                  contributions.length > 0 ? (
+                  expensePayers.payers.length === 1 ? null : contributions.length > 0 ? (
                     <Stack spacing={0.5}>
                       {contributions.map(({ email, amount }) => (
                         <Stack key={email} direction="row" justifyContent="space-between" gap={2}>
@@ -219,23 +213,55 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
                   ) : (
                     <Typography variant="body2" color="text.secondary">Enter a total of at least {formatShare(expensePayers.payers.length)} for these payers</Typography>
                   )
+                ) : expensePayers.mode === 'shares' ? (
+                  <>
+                    <Typography variant="body2">Enter whole shares. Someone with 2 shares paid twice as much as someone with 1.</Typography>
+                    {expensePayers.payers.map(email => {
+                      const paid = paidAmounts.get(email);
+                      return (
+                        <Stack key={email} direction="row" alignItems="center" gap={1}>
+                          <TextField fullWidth size="small" type="number" label={`Shares paid by ${getUserName(email)}`}
+                            inputProps={{ min: 1, step: 1, inputMode: 'numeric' }}
+                            value={expensePayers.shares?.[email] ?? 1}
+                            onChange={event => setExpensePayers({
+                              ...expensePayers, shares: { ...expensePayers.shares, [email]: event.target.value },
+                            })} />
+                          <Typography variant="body2" sx={{ minWidth: 72, textAlign: 'right' }}>{paid ? formatShare(paid) : '—'}</Typography>
+                        </Stack>
+                      );
+                    })}
+                    {!contributions.length && <Alert severity="warning">Use whole shares and allocate at least ₹1 to each payer.</Alert>}
+                  </>
                 ) : (
                   <>
-                    {expensePayers.payers.map((email) => (
-                      <TextField
-                        key={email} fullWidth label={`Amount paid by ${getUserName(email)}`} size="small" type="number"
-                        value={expensePayers.amounts[email] ?? ''}
-                        inputProps={{ min: 1, step: 1, inputMode: 'numeric' }}
-                        InputProps={{ startAdornment: <Typography sx={{ mr: 1 }}>₹</Typography> }}
-                        onChange={(event) => setExpensePayers({
-                          ...expensePayers,
-                          amounts: { ...expensePayers.amounts, [email]: event.target.value },
-                        })}
-                      />
-                    ))}
-                    <Typography variant="body2" color="text.secondary" aria-live="polite">
-                      {formatShare(enteredContributionTotal)} of {formatShare(expenseTotal)} entered. Each payer must have a positive whole-rupee amount.
-                    </Typography>
+                    {expensePayers.payers.map(email => {
+                      const parts = paymentEntries(expensePayers, email);
+                      const name = getUserName(email);
+                      return (
+                        <Stack key={email} spacing={1}>
+                          {parts.map((part, index) => (
+                            <Stack key={index} direction="row" gap={1} alignItems="center">
+                              <TextField fullWidth label={`Payment ${index + 1} by ${name}`} size="small" type="number"
+                                value={part} inputProps={{ min: 1, step: 1, inputMode: 'numeric' }}
+                                InputProps={{ startAdornment: <Typography sx={{ mr: 1 }}>₹</Typography> }}
+                                error={part !== '' && (!Number.isSafeInteger(Number(part)) || Number(part) <= 0)}
+                                onChange={event => setPayments(email, parts.map((value, i) => i === index ? event.target.value : value))}
+                              />
+                              {parts.length > 1 && <Button color="inherit" aria-label={`Remove payment ${index + 1} by ${name}`}
+                                onClick={() => setPayments(email, parts.filter((_, i) => i !== index))}>Remove</Button>}
+                            </Stack>
+                          ))}
+                          <Stack direction="row" alignItems="center" justifyContent="space-between">
+                            <Button aria-label={`Add payment by ${name}`} onClick={() => setPayments(email, [...parts, ''])}>+ Add payment</Button>
+                            {parts.length > 1 && <Typography variant="body2">{formatShare(parts.reduce((sum, n) => sum + Number(n), 0))}</Typography>}
+                          </Stack>
+                        </Stack>
+                      );
+                    })}
+                    <Alert severity={contributions.length ? 'success' : 'warning'} aria-live="polite">
+                      {formatShare(enteredContributionTotal)} of {formatShare(expenseTotal)} paid.
+                      {!contributions.length && ' Enter positive whole rupees that add up to the bill.'}
+                    </Alert>
                   </>
                 )}
               </>
@@ -249,8 +275,9 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
           <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600, mb: 1 }}>Who shares this expense?</Typography>
           <FormControl fullWidth>
             <InputLabel id="expense-split-mode-label">How should it be split?</InputLabel>
-            <Select labelId="expense-split-mode-label" label="How should it be split?" value={expenseSplitMode} onChange={(event) => handleSplitModeChange(event.target.value as 'equal' | 'percentage' | 'amount')}>
+            <Select labelId="expense-split-mode-label" label="How should it be split?" value={expenseSplitMode} onChange={(event) => handleSplitModeChange(event.target.value as SplitMode)}>
               <MuiMenuItem value="equal">Equally</MuiMenuItem>
+              <MuiMenuItem value="shares">By shares</MuiMenuItem>
               <MuiMenuItem value="percentage">By percentage</MuiMenuItem>
               <MuiMenuItem value="amount">By custom amount</MuiMenuItem>
             </Select>
@@ -284,24 +311,31 @@ const AddExpenseDialog: React.FC<AddExpenseDialogProps> = ({
 
           {expenseSplitMode !== 'equal' && splitParticipants.length > 0 && (
             <Stack spacing={0.75} sx={{ mt: 1.5 }}>
-              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{expenseSplitMode === 'percentage' ? 'Percentages (must total 100%)' : 'Custom amounts (must total the expense)'}</Typography>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{byShares ? 'Whole shares per person. Leave blank or enter 0 to exclude someone.' : byPercentage ? 'Percentages (must total 100%)' : 'Custom amounts (must total the expense)'}</Typography>
               {splitParticipants.map((email) => (
                 <Box key={email} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <TextField
                     fullWidth
                     size="small"
-                    label={getUserName(email)}
+                    label={byShares ? `Shares owed by ${getUserName(email)}` : getUserName(email)}
                     type="number"
-                    inputProps={{ min: 0, step: expenseSplitMode === 'percentage' ? 0.01 : 1, inputMode: 'decimal' }}
+                    inputProps={{ min: 0, step: byPercentage ? 0.01 : 1, inputMode: byPercentage ? 'decimal' : 'numeric' }}
                     value={expenseSplitValues[email] ?? ''}
-                    onChange={(event) => setExpenseSplitValues({ ...expenseSplitValues, [email]: Number(event.target.value) })}
-                    InputProps={{ endAdornment: <Typography variant="caption">{expenseSplitMode === 'percentage' ? '%' : '₹'}</Typography> }}
+                    onChange={({ target: { value } }) => {
+                      const next = { ...expenseSplitValues };
+                      if (value === '') delete next[email];
+                      else next[email] = Number(value);
+                      setExpenseSplitValues(next);
+                    }}
+                    InputProps={{ endAdornment: <Typography variant="caption">{byShares ? 'shares' : byPercentage ? '%' : '₹'}</Typography> }}
                   />
-                  {expenseSplitMode === 'percentage' && expenseTotal > 0 && <Typography variant="body2" color="text.secondary" sx={{ minWidth: 80, textAlign: 'right' }}>{formatShare(expenseTotal * Number(expenseSplitValues[email] || 0) / 100)}</Typography>}
+                  {(byPercentage || byShares) && expenseTotal > 0 && <Typography variant="body2" color="text.secondary" sx={{ minWidth: 72, textAlign: 'right' }}>
+                    {formatShare(byShares ? shareAmounts[email] || 0 : expenseTotal * Number(expenseSplitValues[email] || 0) / 100)}
+                  </Typography>}
                 </Box>
               ))}
               <Alert severity={splitIsComplete ? 'success' : 'warning'} sx={{ position: 'sticky', bottom: 0, zIndex: 1 }}>
-                Total: {expenseSplitMode === 'percentage' ? `${splitTotal.toFixed(2)}% of 100%` : `${formatShare(splitTotal)} of ${formatShare(expenseTotal)}`}
+                {byShares ? (splitIsComplete ? `${splitTotal} shares in total` : 'Enter at least one share. Use whole numbers only.') : byPercentage ? `${splitTotal.toFixed(2)}% of 100%` : `${formatShare(splitTotal)} of ${formatShare(expenseTotal)}`}
               </Alert>
             </Stack>
           )}

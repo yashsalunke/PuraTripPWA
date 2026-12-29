@@ -1,17 +1,13 @@
+import type { Expense as ExpenseAllocation } from '../../functions/expenseMath.mjs';
 import { collection, doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import type { DocumentData, Firestore } from 'firebase/firestore';
 
 export type TimestampLike = { toDate?: () => Date } | Date | string | number | null | undefined;
 
-export interface ExpenseSnapshot {
+export interface ExpenseSnapshot extends ExpenseAllocation {
   description: string;
-  amount: number;
-  paidBy: string;
-  payerAmounts?: Record<string, number>;
   splitWith: string[];
   category: string;
-  splitMode?: 'equal' | 'percentage' | 'amount';
-  splitValues?: Record<string, number>;
 }
 
 export interface PaymentSnapshot {
@@ -57,6 +53,9 @@ const expenseSnapshot = (data: DocumentData, tripUsers: string[]): ExpenseSnapsh
   amount: data.amount,
   paidBy: data.paidBy || '',
   ...(data.payerAmounts && { payerAmounts: data.payerAmounts }),
+  ...(data.payerPayments && { payerPayments: data.payerPayments }),
+  ...(data.payerShares && { payerShares: data.payerShares }),
+  ...(data.splitShares && { splitShares: data.splitShares }),
   splitWith: data.splitWith?.length ? [...data.splitWith] : [...tripUsers],
   category: data.category || 'Other',
   splitMode: data.splitMode || 'equal',
