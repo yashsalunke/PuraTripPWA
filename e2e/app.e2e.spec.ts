@@ -9,7 +9,10 @@ test.describe('public authentication surface', () => {
   test('login page exposes Google and phone authentication', async ({ page }) => {
     await page.goto('/login');
     await expect(page.getByRole('heading', { name: 'PuraTrip' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /sign in with google/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /continue with google/i })).toBeDisabled();
+    await page.getByLabel('Date of birth').fill('1990-05-01');
+    await expect(page.getByRole('button', { name: /continue with google/i })).toBeEnabled();
+    await page.getByRole('button', { name: /log in with mobile number/i }).click();
     await expect(page.getByLabel(/linked mobile number/i)).toBeVisible();
   });
 });

@@ -1,5 +1,5 @@
 // The AI planner has a separate, in-feature start choice; the account notice version is unchanged.
-export const PRIVACY_DOCUMENT_UPDATED = 'October 28, 2026';
+export const PRIVACY_DOCUMENT_UPDATED = 'December 31, 2026';
 export const PRIVACY_SECTIONS = [
   { title: '1. Who is responsible', body: [
     'YS Digi Solutions operates PuraTrip and is responsible for the personal data it processes as the Data Fiduciary. Our privacy and grievance contact is the YS Digi Solutions privacy team at puratripapp@gmail.com.',
@@ -7,7 +7,7 @@ export const PRIVACY_SECTIONS = [
   ] },
   { title: '2. Data and purposes', body: [
     'Account: Google or linked phone sign-in provides your name, email, account identifier and profile photo to authenticate you, maintain your profile and protect account access.',
-    'Age and consent: we check your declared birth date to determine whether you are at least 18, without storing the birth date. We keep the adult declaration, method, notice version, choices and timestamps as evidence of your choices.',
+    'Age and consent: we check your declared birth date to determine whether you are at least 18, without storing the birth date. After a failed check, this browser keeps a flag to prevent repeated attempts, including after sign-out. We keep the adult declaration, method, notice version, choices and timestamps as evidence of your choices.',
     'Trip collaboration: trip names, membership, itinerary, checklists, decisions, chats, activity records and documents are processed to coordinate your group. Expenses, splits and payment records calculate balances; PuraTrip does not transfer or hold money.',
     'Optional profile fields: a verified phone number supports OTP login. Phone discovery is a separate opt-in allowing people who know your number to resolve your name and email when adding participants. Optional UPI, bank and account details support settlements; trip members receive only the settlement fields needed by the current display, including the last four account digits.',
     'Uploads: photos, videos, documents, file names, uploader identifiers and thumbnails allow storage, viewing, sharing and downloads within your trip. Upload only information you have authority to share, including about other people.',

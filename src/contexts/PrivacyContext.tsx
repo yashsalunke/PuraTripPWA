@@ -6,10 +6,12 @@ import { auth, db, configureAnalyticsConsent } from '../firebase/config';
 import { ensureUserProfileDocument, type AppUserProfile } from '../utils/profile';
 import { DEFAULT_PRIVACY_PREFERENCES, hasPrivacyAccess, type PrivacyPreferences } from '../config/privacy';
 
-const Context = createContext<{ user: User | null; profile: AppUserProfile | null; ready: boolean; allowed: boolean; error: string; preferences: PrivacyPreferences }>({
-  user: null, profile: null, ready: false, allowed: false, error: '', preferences: DEFAULT_PRIVACY_PREFERENCES,
+const Context = createContext<{ user: User | null; profile: AppUserProfile | null; ready: boolean; allowed: boolean; error: string; preferences: PrivacyPreferences; pendingBirthDate: string; setPendingBirthDate: (date: string) => void }>({
+  user: null, profile: null, ready: false, allowed: false, error: '', preferences: DEFAULT_PRIVACY_PREFERENCES, pendingBirthDate: '', setPendingBirthDate: () => {},
 });
 export function PrivacyProvider({ children }: PropsWithChildren) {
+  // Never put the sign-in date in router history, a profile or browser storage.
+  const [pendingBirthDate, setPendingBirthDate] = useState('');
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<AppUserProfile | null>(null);
   const [ready, setReady] = useState(false);
@@ -17,8 +19,11 @@ export function PrivacyProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     let stopProfile = () => {};
     let generation = 0;
+    let userId: string | undefined;
     const stopAuth = onAuthStateChanged(auth, (current) => {
       const run = ++generation;
+      if (!current || (userId && current.uid !== userId)) setPendingBirthDate('');
+      userId = current?.uid;
       stopProfile();
       configureAnalyticsConsent(false);
       window.dispatchEvent(new CustomEvent('puratrip:privacy-session', { detail: null }));
@@ -29,6 +34,7 @@ export function PrivacyProvider({ children }: PropsWithChildren) {
         stopProfile = onSnapshot(doc(db, 'users', current.uid), (snapshot) => {
           if (run !== generation) return;
           const value = snapshot.exists() ? snapshot.data() as AppUserProfile : null;
+          if (hasPrivacyAccess(value) || value?.erasureRequested) setPendingBirthDate('');
           setProfile(value); setReady(true);
           configureAnalyticsConsent(hasPrivacyAccess(value) && value?.consentPreferences?.analytics === true);
           window.dispatchEvent(new CustomEvent('puratrip:privacy-session', { detail: hasPrivacyAccess(value) ? current.uid : null }));
@@ -38,6 +44,6 @@ export function PrivacyProvider({ children }: PropsWithChildren) {
     return () => { generation++; stopAuth(); stopProfile(); configureAnalyticsConsent(false); };
   }, []);
   const preferences = { ...DEFAULT_PRIVACY_PREFERENCES, ...profile?.consentPreferences };
-  return <Context.Provider value={{ user, profile, ready, error, allowed: hasPrivacyAccess(profile), preferences }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ user, profile, ready, error, allowed: hasPrivacyAccess(profile), preferences, pendingBirthDate, setPendingBirthDate }}>{children}</Context.Provider>;
 }
 export const usePrivacy = () => useContext(Context);

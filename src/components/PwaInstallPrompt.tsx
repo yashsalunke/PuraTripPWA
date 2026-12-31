@@ -3,6 +3,7 @@ import { Alert, Box, Button, IconButton, Stack } from '@mui/material';
 import AddToHomeScreenIcon from '@mui/icons-material/AddToHomeScreen';
 import LaunchIcon from '@mui/icons-material/Launch';
 import CloseIcon from '@mui/icons-material/Close';
+import { ANDROID_PACKAGE, PLAY_STORE_URL } from '../config/android';
 
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -11,7 +12,6 @@ type BeforeInstallPromptEvent = Event & {
 
 const DISMISSED_KEY = 'puratrip-pwa-prompt-dismissed';
 const INSTALLED_KEY = 'puratrip-pwa-installed';
-const ANDROID_TWA_PACKAGE = 'app.web.puratrip.twa';
 
 const isStandaloneDisplay = () => {
   const navigatorWithStandalone = navigator as Navigator & { standalone?: boolean };
@@ -22,7 +22,7 @@ const isAndroid = () => /Android/i.test(navigator.userAgent);
 
 const buildAndroidIntentUrl = () => {
   const fallbackUrl = encodeURIComponent(window.location.href);
-  return `intent://${window.location.host}${window.location.pathname}${window.location.search}${window.location.hash}#Intent;scheme=https;package=${ANDROID_TWA_PACKAGE};S.browser_fallback_url=${fallbackUrl};end`;
+  return `intent://${window.location.host}${window.location.pathname}${window.location.search}${window.location.hash}#Intent;scheme=https;package=${ANDROID_PACKAGE};S.browser_fallback_url=${fallbackUrl};end`;
 };
 
 const PwaInstallPrompt: React.FC = () => {
@@ -92,32 +92,35 @@ const PwaInstallPrompt: React.FC = () => {
   };
 
   if (!mode) return null;
+  const androidInstall = mode === 'install' && isAndroid();
 
   return (
     <Box sx={{ position: 'fixed', left: 12, right: 12, bottom: 'var(--app-fixed-bottom)', zIndex: 1700 }}>
       <Alert
         severity="info"
         variant="filled"
-        icon={mode === 'install' ? <AddToHomeScreenIcon /> : <LaunchIcon />}
+        icon={androidInstall ? false : mode === 'install' ? <AddToHomeScreenIcon /> : <LaunchIcon />}
         action={
           <Stack direction="row" spacing={0.5} alignItems="center">
             <Button
               color="inherit"
               size="small"
-              startIcon={mode === 'install' ? <AddToHomeScreenIcon /> : <LaunchIcon />}
+              startIcon={androidInstall ? undefined : mode === 'install' ? <AddToHomeScreenIcon /> : <LaunchIcon />}
               onClick={mode === 'install' ? handleInstall : handleOpenApp}
               sx={{ whiteSpace: 'nowrap' }}
             >
-              {mode === 'install' ? 'Install' : 'Open app'}
+              {mode === 'install' ? 'Install web app' : 'Open app'}
             </Button>
             <IconButton color="inherit" size="small" aria-label="Dismiss PWA prompt" onClick={handleDismiss}>
               <CloseIcon fontSize="small" />
             </IconButton>
           </Stack>
         }
-        sx={{ alignItems: 'center' }}
+        sx={{ alignItems: 'center', ...(androidInstall && { px: 1, '& .MuiAlert-action': { pl: 0, mr: 0 } }) }}
       >
-        {mode === 'install' ? 'Install PuraTrip' : showOpenHint ? 'Use the installed PuraTrip icon.' : 'PuraTrip is installed.'}
+        {androidInstall
+          ? <Button href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer" color="inherit" variant="outlined" size="small">Google Play</Button>
+          : mode === 'install' ? 'PuraTrip' : showOpenHint ? 'Use the installed PuraTrip icon.' : 'PuraTrip is installed.'}
       </Alert>
     </Box>
   );

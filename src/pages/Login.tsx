@@ -1,6 +1,6 @@
 // src/pages/Login.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import { Button, Typography, Box, Card, CardContent, Avatar, CircularProgress, Stack, TextField, Alert, Divider, Link, Checkbox, FormControlLabel, Collapse } from '@mui/material';
+import { Button, Typography, Box, Card, CardContent, Avatar, CircularProgress, Stack, TextField, Alert, Divider, Link, Collapse } from '@mui/material';
 import { Google as GoogleIcon, TravelExplore as TravelIcon, ReceiptLong as ExpenseIcon, Groups as GroupsIcon, PhoneIphone as PhoneIcon, ExpandMore as ExpandMoreIcon } from '@mui/icons-material';
 import { alpha } from '@mui/material/styles';
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged, RecaptchaVerifier, signInWithPhoneNumber, signOut, type ConfirmationResult, type User } from 'firebase/auth';
@@ -10,6 +10,11 @@ import { db } from '../firebase/config';
 import { auth, functions } from '../firebase/config';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ensureUserProfileDocument, looksLikePhoneNumber, normalizePhoneNumber } from '../utils/profile';
+
+import BirthDateField from '../components/BirthDateField';
+import { useAgeGate } from '../hooks/useAgeGate';
+import { usePrivacy } from '../contexts/PrivacyContext';
+import { PLAY_STORE_URL } from '../config/android';
 
 interface LocationState {
   from?: string;
@@ -22,7 +27,8 @@ const Login: React.FC = () => {
   const recaptchaContainerRef = useRef<HTMLDivElement | null>(null);
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [adultConfirmed, setAdultConfirmed] = useState(false);
+  const { birthDate, setBirthDate, blocked, checkAge } = useAgeGate();
+  const { setPendingBirthDate } = usePrivacy();
   const [googleError, setGoogleError] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [otp, setOtp] = useState('');
@@ -79,8 +85,8 @@ const Login: React.FC = () => {
   };
 
   const handleGoogleSignIn = async () => {
-    if (!adultConfirmed) { setGoogleError('You must be 18 or older to use PuraTrip.'); return; }
-    if (isLoading) return;
+    if (isLoading || phoneLoading || !checkAge()) return;
+    setPendingBirthDate(birthDate);
     setIsLoading(true);
     const provider = new GoogleAuthProvider();
     try {
@@ -88,6 +94,7 @@ const Login: React.FC = () => {
       await signInWithPopup(auth, provider);
     } catch (error) {
       const code = (error as { code?: string }).code;
+      setPendingBirthDate('');
       console.error('Google popup authentication failed:', error);
       setGoogleError(code === 'auth/network-request-failed'
         ? 'Google login could not reach Firebase. Check your connection and try again.'
@@ -97,7 +104,7 @@ const Login: React.FC = () => {
   };
 
   const handleSendPhoneOtp = async () => {
-    if (!adultConfirmed) { setPhoneError('You must be 18 or older to use PuraTrip.'); return; }
+    if (isLoading || phoneLoading || !checkAge()) return;
     setPhoneError('');
     setPhoneMessage('');
 
@@ -148,7 +155,7 @@ const Login: React.FC = () => {
   };
 
   const handleVerifyPhoneOtp = async () => {
-    if (!confirmation) return;
+    if (!confirmation || isLoading || phoneLoading || !checkAge()) return;
 
     setPhoneError('');
     setPhoneMessage('');
@@ -160,6 +167,7 @@ const Login: React.FC = () => {
 
     try {
       setPhoneLoading(true);
+      setPendingBirthDate(birthDate);
       const credential = await confirmation.confirm(otp.trim());
       const profileSnapshot = await getDoc(doc(db, 'users', credential.user.uid));
       const profile = profileSnapshot.data() as { phoneNumber?: string; mobileNumber?: string; phoneLinked?: boolean } | undefined;
@@ -174,6 +182,7 @@ const Login: React.FC = () => {
       setPhoneMessage('Phone verified. Redirecting...');
     } catch (error) {
       const code = (error as { code?: string }).code;
+      setPendingBirthDate('');
       const messages: Record<string, string> = {
         'auth/invalid-verification-code': 'The OTP is incorrect. Check it and try again.',
         'auth/code-expired': 'This OTP has expired. Request a new one.',
@@ -214,24 +223,24 @@ const Login: React.FC = () => {
           <CardContent sx={{ p: { xs: 2.5, sm: 4, md: 5 }, '&:last-child': { pb: { xs: 2.5, sm: 4, md: 5 } }, alignSelf: 'center' }}>
             <Box sx={{ maxWidth: 420, mx: 'auto' }}>
               <Typography variant="h5">Sign in</Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75, mb: 3 }}>Confirm eligibility, then choose Google or a linked mobile number.</Typography>
+              {!blocked && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75, mb: 3 }}>Enter your date of birth, then choose Google or a linked mobile number.</Typography>}
 
               <Box component="section" aria-labelledby="eligibility-title" sx={{ p: 2, borderRadius: 2, border: 2, borderColor: 'primary.main', bgcolor: (theme) => alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.1 : 0.045) }}>
-                <Typography id="eligibility-title" sx={{ fontWeight: 600 }}>1. Confirm eligibility</Typography>
-                <Typography id="eligibility-help" variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>This confirmation is required for both Google and mobile login.</Typography>
-                <FormControlLabel sx={{ mt: 1.5, ml: 0, mr: 0, alignItems: 'flex-start' }} control={<Checkbox checked={adultConfirmed} onChange={(event) => { setAdultConfirmed(event.target.checked); setGoogleError(''); setPhoneError(''); }} inputProps={{ 'aria-describedby': 'eligibility-help' }} sx={{ p: 0.25, mr: 1 }} />} label={<Typography variant="body2" sx={{ pt: 0.75, fontWeight: 500 }}>I confirm I am 18 or older. PuraTrip is for adults only.</Typography>} />
+                <Typography id="eligibility-title" sx={{ fontWeight: 600 }}>{blocked ? 'Eligibility' : '1. Confirm eligibility'}</Typography>
+                <Box sx={{ mt: 2 }}>
+                  <BirthDateField value={birthDate} onChange={setBirthDate} blocked={blocked} disabled={isLoading || phoneLoading} />
+                </Box>
               </Box>
 
-              <Box component="section" aria-labelledby="signin-method-title" sx={{ mt: 3, p: 2, borderRadius: 2, border: 1, borderColor: 'divider', bgcolor: 'background.default' }}>
-                <Typography id="signin-method-title" sx={{ fontWeight: 600 }}>2. Choose how to sign in</Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>Your age confirmation above applies to both options.</Typography>
-                <Button variant="contained" size="large" fullWidth startIcon={isLoading ? <CircularProgress size={20} color="inherit" /> : <GoogleIcon />} onClick={handleGoogleSignIn} disabled={!adultConfirmed || isLoading}>
+              {!blocked && <Box component="section" aria-labelledby="signin-method-title" sx={{ mt: 3, p: 2, borderRadius: 2, border: 1, borderColor: 'divider', bgcolor: 'background.default' }}>
+                <Typography id="signin-method-title" sx={{ fontWeight: 600, mb: 2 }}>2. Choose how to sign in</Typography>
+                <Button variant="contained" size="large" fullWidth startIcon={isLoading ? <CircularProgress size={20} color="inherit" /> : <GoogleIcon />} onClick={handleGoogleSignIn} disabled={!birthDate || isLoading || phoneLoading}>
                   {isLoading ? 'Signing in...' : 'Continue with Google'}
                 </Button>
                 {googleError && <Alert severity="error" sx={{ mt: 2 }}>{googleError}</Alert>}
 
                 <Divider sx={{ my: 2.5 }}>Returning user</Divider>
-                <Button fullWidth variant="text" startIcon={<PhoneIcon />} endIcon={<ExpandMoreIcon sx={{ transform: phoneOpen ? 'rotate(180deg)' : 'none', transition: 'transform 160ms ease' }} />} onClick={() => setPhoneOpen((open) => !open)} disabled={!adultConfirmed} aria-expanded={phoneOpen} aria-controls="phone-login-panel" sx={{ justifyContent: 'space-between', px: 1.5 }}>
+                <Button fullWidth variant="text" startIcon={<PhoneIcon />} endIcon={<ExpandMoreIcon sx={{ transform: phoneOpen ? 'rotate(180deg)' : 'none', transition: 'transform 160ms ease' }} />} onClick={() => setPhoneOpen((open) => !open)} disabled={!birthDate || isLoading || phoneLoading} aria-expanded={phoneOpen} aria-controls="phone-login-panel" sx={{ justifyContent: 'space-between', px: 1.5 }}>
                   Log in with mobile number
                 </Button>
                 <Collapse in={phoneOpen} timeout="auto">
@@ -240,11 +249,16 @@ const Login: React.FC = () => {
                     {phoneError && <Alert severity="error">{phoneError}</Alert>}
                     {phoneMessage && <Alert severity="success">{phoneMessage}</Alert>}
                     <TextField fullWidth label="Linked mobile number" value={phoneNumber} onChange={(event) => { setPhoneNumber(event.target.value); setPhoneTouched(true); setConfirmation(null); setOtp(''); if (phoneError) setPhoneError(''); if (phoneMessage) setPhoneMessage(''); }} inputProps={{ inputMode: 'tel', autoComplete: 'tel' }} error={phoneTouched && Boolean(phoneNumber) && !looksLikePhoneNumber(phoneNumber)} helperText={phoneTouched && Boolean(phoneNumber) && !looksLikePhoneNumber(phoneNumber) ? 'Use a valid 10-digit Indian mobile number, e.g. +91 9876543210.' : 'Example: +919876543210'} />
-                    <Button variant="outlined" onClick={handleSendPhoneOtp} disabled={!adultConfirmed || phoneLoading} sx={{ minHeight: 44 }}>{phoneLoading && !confirmation ? <CircularProgress size={20} /> : 'Send OTP'}</Button>
-                    {confirmation && <><TextField fullWidth label="OTP" value={otp} onChange={(event) => setOtp(event.target.value)} inputProps={{ inputMode: 'numeric', autoComplete: 'one-time-code' }} /><Button variant="contained" onClick={handleVerifyPhoneOtp} disabled={phoneLoading} sx={{ minHeight: 44 }}>{phoneLoading ? <CircularProgress size={20} color="inherit" /> : 'Verify and sign in'}</Button></>}
+                    <Button variant="outlined" onClick={handleSendPhoneOtp} disabled={!birthDate || isLoading || phoneLoading} sx={{ minHeight: 44 }}>{phoneLoading && !confirmation ? <CircularProgress size={20} /> : 'Send OTP'}</Button>
+                    {confirmation && <><TextField fullWidth label="OTP" value={otp} onChange={(event) => setOtp(event.target.value)} inputProps={{ inputMode: 'numeric', autoComplete: 'one-time-code' }} /><Button variant="contained" onClick={handleVerifyPhoneOtp} disabled={!birthDate || isLoading || phoneLoading} sx={{ minHeight: 44 }}>{phoneLoading ? <CircularProgress size={20} color="inherit" /> : 'Verify and sign in'}</Button></>}
                   </Stack>
                 </Collapse>
-              </Box>
+              </Box>}
+              <Stack direction="row" justifyContent="center" flexWrap="wrap" sx={{ mt: 2 }}>
+                {blocked ? <Button href="/privacy-choices">Privacy choices</Button>
+                  : <Button href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer" startIcon={<PhoneIcon />}>Get PuraTrip on Google Play</Button>}
+                <Button href="/support">Support</Button>
+              </Stack>
             </Box>
           </CardContent>
         </Box>

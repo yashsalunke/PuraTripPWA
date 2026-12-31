@@ -30,6 +30,50 @@ const tripId = 'trip-1';
 const transactionId = 'transaction-1';
 const actor = 'editor@example.com';
 const members = ['alice@example.com', 'bob@example.com'];
+for (const kind of ['expenses', 'payments']) {
+  test(`${kind}: retry after a lost acknowledgement does not duplicate a save`, async () => {
+    const records = new Map();
+    const trip = { users: members, isActive: true };
+    let generated = 0;
+    let loseResponse = true;
+    const { createFinanceRecord } = loadUtility('financeCreate.ts', {
+      'firebase/firestore': {
+        collection: (_, name) => name,
+        doc: (parent, id, tripId) => ({ id: tripId || id || String(++generated), parent }),
+        Timestamp: { now: () => 123 },
+        runTransaction: async (_, callback) => {
+          const result = await callback({
+            get: async ref => ({
+              exists: () => records.has(ref.id),
+              data: () => ref.id === tripId ? trip : records.get(ref.id),
+            }),
+            set: (ref, fields) => {
+              assert.equal(ref.parent, kind);
+              assert.equal(records.has(ref.id), false);
+              records.set(ref.id, fields);
+            },
+          });
+          if (loseResponse) {
+            loseResponse = false;
+            throw new Error('lost acknowledgement');
+          }
+          return result;
+        },
+      },
+    });
+    const request = { current: null };
+    const save = (email = members[0]) => createFinanceRecord({}, tripId, kind, 'uid', email, request, { amount: 100 });
+    await assert.rejects(save(), /lost acknowledgement/);
+    assert.deepEqual(await save(), { id: '1', created: false });
+    assert.equal(records.size, 1);
+    assert.deepEqual(records.get('1'), { amount: 100, createdByUid: 'uid', timestamp: 123 });
+    assert.deepEqual(await save(), { id: '2', created: true });
+    await assert.rejects(save('former@example.com'), /no longer a member/);
+    trip.isActive = false;
+    await assert.rejects(save(), /no longer active/);
+    assert.equal(records.size, 2);
+  });
+}
 const names = {
   [actor]: 'Editor',
   [members[0]]: 'Alice',

@@ -1,6 +1,7 @@
 // Clear app-owned client data explicitly; never delete Firebase Auth/Firestore persistence.
 import { auth, messaging, configureAnalyticsConsent } from '../firebase/config';
 import { deleteToken } from 'firebase/messaging';
+import { AGE_BLOCK_KEY } from '../config/privacy';
 
 // Removes consent-scoped client caches while preserving Firebase Auth persistence; this affects future local reads.
 export const clearClientPrivacyData = async () => {
@@ -23,7 +24,8 @@ export const clearClientPrivacyData = async () => {
   try {
     const appOwnedPrefixes = ['puratrip'];
     Object.keys(localStorage).forEach((key) => {
-      if (appOwnedPrefixes.some((prefix) => key.startsWith(prefix))) localStorage.removeItem(key);
+      // The browser eligibility restriction applies across sign-outs and accounts.
+      if (key !== AGE_BLOCK_KEY && appOwnedPrefixes.some((prefix) => key.startsWith(prefix))) localStorage.removeItem(key);
     });
     sessionStorage.removeItem('puratrip:update-refreshing');
   } catch { /* storage may be unavailable */ }

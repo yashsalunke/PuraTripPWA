@@ -50,18 +50,27 @@ const TripAnalytics: React.FC = () => {
 
     const loadAnalytics = async () => {
       setLoading(true);
-      const [tripSnap, expensesSnap, paymentsSnap, usersSnap] = await Promise.all([
+      const [tripSnap, expensesSnap, paymentsSnap, usersSnap, tripOnlySnap] = await Promise.all([
         getDoc(doc(db, 'trips', tripId)),
         getDocs(query(collection(db, 'trips', tripId, 'expenses'), orderBy('timestamp', 'desc'))),
         getDocs(query(collection(db, 'trips', tripId, 'payments'), orderBy('timestamp', 'desc'))),
         getMemberProfiles(tripId),
+        getDocs(collection(db, 'trips', tripId, 'dummyUsers')),
       ]);
 
-      if (tripSnap.exists()) setTrip({ id: tripSnap.id, ...(tripSnap.data() as Omit<Trip, 'id'>) });
+      const tripOnly = tripOnlySnap.docs.filter(item => !item.data().mergedInto);
+      if (tripSnap.exists()) {
+        const data = tripSnap.data() as Omit<Trip, 'id'>;
+        const users = [...new Set([...data.users, ...tripOnly.map(item => item.id)])];
+        setTrip({ id: tripSnap.id, ...data, users });
+      }
       setExpenses(expensesSnap.docs.map((item) => ({ id: item.id, ...(item.data() as Omit<Expense, 'id'>) })));
       setPayments(paymentsSnap.docs.map((item) => ({ id: item.id, ...(item.data() as Omit<Payment, 'id'>) })));
 
       const usersMap: Record<string, { name?: string; email?: string }> = {};
+      tripOnly.forEach(item => {
+        usersMap[item.id] = { name: item.data().username?.trim() || 'Trip-only participant' };
+      });
       Object.values(usersSnap).forEach((data) => {
         if (data.email) usersMap[data.email] = { email: data.email, name: data.name };
       });
@@ -85,11 +94,13 @@ const TripAnalytics: React.FC = () => {
       return acc;
     }, {});
     expenses.forEach((expense) => {
-      getExpenseContributions(expense).forEach(({ email, amount }) => {
+      const payers = getExpenseContributions(expense);
+      payers.forEach(({ email, amount }) => {
         contribution[email] = (contribution[email] || 0) + amount;
         (expensesByPerson[email] ??= []).push({ expense, paidAmount: amount });
       });
-      calculateExpenseShares(expense, trip).forEach(({ email, amount }) => {
+      // Match balances and Android: carry single-payer fractions until display.
+      calculateExpenseShares(expense, trip, payers.length > 1).forEach(({ email, amount }) => {
         if (Object.hasOwn(sharePerPerson, email)) sharePerPerson[email] += amount;
       });
     });

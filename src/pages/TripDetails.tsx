@@ -13,6 +13,7 @@ import { httpsCallable } from 'firebase/functions';
 import { useDataCache } from '../contexts/DataCacheContext';
 import { getAdminPreviewEmail, isAdminPreviewMode } from '../utils/adminPreview';
 import { runWriteOnce } from '../utils/writeGate';
+import { createFinanceRecord, type FinanceRequest } from '../utils/financeCreate';
 import PageLoadingSkeleton from '../components/PageLoadingSkeleton';
 
 // New component imports
@@ -139,6 +140,8 @@ const TripDetails: React.FC = () => {
   const [paymentMethodError, setPaymentMethodError] = useState('');
   const [financeProgressLabel, setFinanceProgressLabel] = useState('');
   const financeSubmitInProgressRef = useRef(false);
+  const expenseRequest = useRef<FinanceRequest | null>(null);
+  const paymentRequest = useRef<FinanceRequest | null>(null);
 
   const getUserName = (email: string) => {
     const profile = users[email] || users[email.toLowerCase()];
@@ -159,7 +162,7 @@ const TripDetails: React.FC = () => {
   const defaultTab = isEnabled('finances') ? 1 : 0;
   const tabValue = requestedFlag && !isEnabled(requestedFlag) ? 0 : (requestedSection?.value ?? defaultTab);
   const canAccessTrip = (candidate: Trip) => {
-    const email = (getAdminPreviewEmail() || auth.currentUser?.email || '').toLowerCase();
+    const email = perspectiveEmail.toLowerCase();
     return Boolean(email && ([...(candidate.users || []), candidate.createdBy].some((member) => String(member || '').toLowerCase() === email)));
   };
   const applyTripAccess = (candidate: Trip) => {
@@ -1282,15 +1285,9 @@ const TripDetails: React.FC = () => {
         );
       } else {
         // Add new
-        const timestamp = Timestamp.now();
-        const expenseRef = await addDoc(collection(db, 'trips', tripId, 'expenses'), {
-          ...expenseFields,
-          timestamp,
-          createdByUid: user.uid,
-        });
-
-        // Notify other users about new expense
-        await notifyTrip(
+        const expenseRef = await createFinanceRecord(db, tripId, 'expenses', user.uid, perspectiveEmail, expenseRequest, expenseFields);
+        if (!expenseRef.created) toast.info('This expense was already saved. Open it to make changes.');
+        else await notifyTrip(
           recipients,
           'expense_added',
           'New Expense Added',
@@ -1392,21 +1389,14 @@ const TripDetails: React.FC = () => {
   
   const handleAddPayment = async () => {
     // Lock before validation so rapid clicks cannot enter while React is rendering the disabled state.
-    if (financeSubmitInProgressRef.current) return;
+    const user = auth.currentUser;
+    if (!tripId || !trip || !user || trip.isActive === false || previewMode || !isEnabled('finances') || financeSubmitInProgressRef.current) return;
     financeSubmitInProgressRef.current = true;
 
     if (!validatePaymentForm()) {
       financeSubmitInProgressRef.current = false;
       return;
     }
-    if (!tripId || !trip) return;
-
-    const user = auth.currentUser;
-    if (!user) {
-      financeSubmitInProgressRef.current = false;
-      return;
-    }
-
     const amount = Math.round(parseFloat(paymentAmount));
     const recipients = getUniqueTripUsers([paymentFromUser, paymentToUser]);
     const wasEditingPayment = Boolean(editingPayment);
@@ -1438,16 +1428,14 @@ const TripDetails: React.FC = () => {
           { relatedPaymentId: editingPayment.id }
         );
       } else {
-        const paymentRef = await addDoc(collection(db, 'trips', tripId, 'payments'), {
+        const paymentRef = await createFinanceRecord(db, tripId, 'payments', user.uid, perspectiveEmail, paymentRequest, {
           fromUser: paymentFromUser,
           toUser: paymentToUser,
           amount,
-          method: paymentMethod || undefined,
-          createdByUid: user.uid,
-          timestamp: Timestamp.now(),
+          method: paymentMethod || '',
         });
-        // Notify other users about new payment
-        await notifyTrip(
+        if (!paymentRef.created) toast.info('This payment was already saved. Open it to make changes.');
+        else await notifyTrip(
           recipients,
           'payment_added',
           'Payment Added',
@@ -1707,7 +1695,7 @@ const TripDetails: React.FC = () => {
 
       <AddExpenseDialog
         open={addExpenseOpen}
-        onClose={() => { setAddExpenseOpen(false); setEditingExpense(null); setExpenseDesc(''); setExpenseAmount(''); setExpenseCategory('Food'); setExpensePayers(EMPTY_EXPENSE_PAYERS); setExpenseSplitWith([]); setExpenseSplitMode('equal'); setExpenseSplitValues({}); setExpenseDescError(''); setExpenseAmountError(''); setExpensePaidByError(''); setExpenseSplitWithError(''); }}
+        onClose={() => { expenseRequest.current = null; setAddExpenseOpen(false); setEditingExpense(null); setExpenseDesc(''); setExpenseAmount(''); setExpenseCategory('Food'); setExpensePayers(EMPTY_EXPENSE_PAYERS); setExpenseSplitWith([]); setExpenseSplitMode('equal'); setExpenseSplitValues({}); setExpenseDescError(''); setExpenseAmountError(''); setExpensePaidByError(''); setExpenseSplitWithError(''); }}
         editingExpense={editingExpense}
         expenseDesc={expenseDesc}
         setExpenseDesc={setExpenseDesc}
@@ -1741,7 +1729,7 @@ const TripDetails: React.FC = () => {
 
       <AddPaymentDialog
         open={addPaymentOpen}
-        onClose={() => { setAddPaymentOpen(false); setPaymentPrefilledFromSettlement(false); setEditingPayment(null); setPaymentFromUser(''); setPaymentToUser(''); setPaymentAmount(''); setPaymentMethod(''); setPaymentFromError(''); setPaymentToError(''); setPaymentAmountError(''); setPaymentMethodError('') }}
+        onClose={() => { paymentRequest.current = null; setAddPaymentOpen(false); setPaymentPrefilledFromSettlement(false); setEditingPayment(null); setPaymentFromUser(''); setPaymentToUser(''); setPaymentAmount(''); setPaymentMethod(''); setPaymentFromError(''); setPaymentToError(''); setPaymentAmountError(''); setPaymentMethodError('') }}
         editingPayment={editingPayment}
         settlementPrefill={paymentPrefilledFromSettlement}
         paymentFromUser={paymentFromUser}

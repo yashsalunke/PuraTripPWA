@@ -10,6 +10,8 @@ import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import Header from '../components/Header';
+import AndroidDownload from '../components/AndroidDownload';
+import { PLAY_STORE_URL } from '../config/android';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import ResponsiveFormDialog from '../components/ResponsiveFormDialog';
 import { getAdminPreviewEmail } from '../utils/adminPreview';
@@ -564,7 +566,8 @@ const Home: React.FC = () => {
                 </Typography>
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mt: 3.5 }}>
                   <Button variant="contained" size="large" onClick={() => navigate('/login')}>Start planning</Button>
-                  <Button variant="outlined" size="large" onClick={() => navigate('/support')}>Explore PuraTrip</Button>
+                  <Button variant="outlined" size="large" href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer" startIcon={<PhoneIcon />}>Get the Android app</Button>
+                  <Button size="large" onClick={() => navigate('/support')}>Explore PuraTrip</Button>
                 </Stack>
                 <Stack direction="row" spacing={1.25} useFlexGap flexWrap="wrap" sx={{ mt: 3 }}>
                   {['Shared itinerary', 'Clear balances', 'One group space'].map((label) => <Chip key={label} label={label} size="small" variant="outlined" />)}
@@ -633,6 +636,8 @@ const Home: React.FC = () => {
                 ))}
               </Box>
             </Box>
+
+            <AndroidDownload />
 
             <Box component="section" aria-labelledby="features-title">
               <Box sx={{ textAlign: { xs: 'left', md: 'center' }, maxWidth: 680, mx: { md: 'auto' } }}><Typography id="features-title" variant="h4">The practical parts stay connected</Typography><Typography color="text.secondary" sx={{ mt: 1 }}>Plan, coordinate, pay, and remember without piecing the trip together across separate tools.</Typography></Box>
@@ -825,6 +830,7 @@ const Home: React.FC = () => {
             </CardContent>
           </Card>
         )}
+        <Box sx={{ mt: 3, mb: { xs: 8, md: 5 } }}><AndroidDownload compact /></Box>
       </Container>
       {isEnabled('finances') && <Fab color="primary" variant="extended" aria-label="Add an expense" onClick={() => { setExpenseTripId(currentTrips[0]?.id || trips[0]?.id || ''); setExpensePickerOpen(true); }} sx={{ position: 'fixed', right: { xs: 16, sm: 28 }, bottom: 'calc(var(--app-fixed-bottom-raised) + 16px)', zIndex: (theme) => theme.zIndex.speedDial, boxShadow: 2, minHeight: 56, px: 2.5, borderRadius: 999, fontSize: '0.95rem', fontWeight: 600 }}><MoneyIcon sx={{ mr: 1 }} />Add expense</Fab>}
       <ResponsiveFormDialog

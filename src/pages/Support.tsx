@@ -30,6 +30,7 @@ import {
   ExpandMore as ExpandMoreIcon,
 } from '@mui/icons-material';
 import { Accordion, AccordionDetails, AccordionSummary } from '@mui/material';
+import AndroidDownload from '../components/AndroidDownload';
 import Header from '../components/Header';
 import { Link } from '@mui/material';
 import AppTour from '../components/AppTour';
@@ -94,7 +95,7 @@ const howTo = [
   ['What does Export my data include?', 'It downloads your available account, consent and shared-trip records. Download original files separately from their trips. For provider records, former trips or personal information in free text, submit an access request. Temporary export access expires after 24 hours.'],
   ['How do I delete my account?', 'Open Privacy choices and choose Request account deletion. If asked for a recent sign-in, sign out and sign in again. Access stops when the request is accepted; cleanup continues afterward. Unsettled balances do not block a request, but deletion does not cancel debts. Shared financial values can remain with anonymous references, and restricted records may remain for one year.'],
   ['How do I make a privacy request or grievance?', 'Use Privacy choices to submit and follow a request, or email puratripapp@gmail.com if you cannot sign in. We aim to respond within 30 days and resolve grievances within 90 days. You can request language assistance or nominate a representative through the same contact. Never send passwords or OTPs.'],
-  ['How do I install PuraTrip?', 'Use your browser’s Add to Home screen or Install app option when it appears. PuraTrip works as a Progressive Web App on modern browsers.'],
+  ['How do I install PuraTrip?', 'On Android, use the Google Play link above. To install the web app, choose Add to Home screen or Install app in a supported browser. Use the same account on each device.'],
 ];
 
 const Support: React.FC = () => {
@@ -122,6 +123,7 @@ const Support: React.FC = () => {
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Last updated: {PRIVACY_DOCUMENT_UPDATED}. Read the <Link href="/privacy-policy">Privacy Policy</Link> and <Link href="/terms-of-service">Terms of Service</Link>.</Typography>
         </Box>
 
+        <Box sx={{ mb: 3 }}><AndroidDownload compact /></Box>
         <Card sx={{ mb: 3 }}>
           <CardContent sx={{ p: { xs: 2, md: 3 } }}>
             <Typography variant="h5" component="h2" sx={{ mb: 1 }}>How to use PuraTrip</Typography>
