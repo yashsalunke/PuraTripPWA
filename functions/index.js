@@ -13,7 +13,7 @@ const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const privacy = require('./privacy');
-const { calculateBalances } = require('./expenseMath.mjs');
+const { recomputeTripFinance, membershipChanged } = require('./tripFinance');
 admin.initializeApp();
 
 const requestBuckets = new Map();
@@ -673,10 +673,6 @@ async function sendNotificationToUsers(userEmails, title, body, data = {}) {
   }
 }
 
-function calculateTripBalances(expenses, payments, members) {
-  return calculateBalances(expenses, payments, { users: uniqueEmails(members) });
-}
-
 function formatInr(amount) {
   const rounded = Math.round((Number(amount) || 0) * 100) / 100;
   return Number.isInteger(rounded) ? rounded.toLocaleString('en-IN') : rounded.toFixed(2);
@@ -830,35 +826,16 @@ exports.pushNotificationCreated = functions.firestore
     );
   });
 
-// Keep trip totals and per-member balances server-maintained. Clients can use the
-// trip document for summaries without re-reading every expense and payment.
+// Finance is calculated only here. Every change that can affect a balance rebuilds
+// trips/{tripId}/finance/summary, which web and Android display as-is.
 async function recomputeTripSummary(tripId) {
-    const tripRef = admin.firestore().doc(`trips/${tripId}`);
-
-    const expensesSnapshot = await admin.firestore()
-      .collection(`trips/${tripId}/expenses`)
-      .get();
-
-    const paymentsSnapshot = await admin.firestore().collection(`trips/${tripId}/payments`).get();
-    const tripSnapshot = await tripRef.get();
-    const members = (tripSnapshot.data() || {}).users || [];
-    let totalAmount = 0;
-    let expenseCount = 0;
-    const expenses = [];
-
-    expensesSnapshot.forEach(doc => {
-      const data = doc.data();
-      totalAmount += data.amount || 0;
-      expenseCount++;
-      expenses.push(data);
-    });
-    const payments = paymentsSnapshot.docs.map((entry) => entry.data());
-    await tripRef.update({
-      totalAmount,
-      expenseCount,
-      paymentCount: payments.length,
-      balanceSummary: calculateTripBalances(expenses, payments, members),
-    });
+  try {
+    await recomputeTripFinance(tripId);
+  } catch (error) {
+    console.error('Trip finance recalculation failed', { tripId, error });
+    await writeOperationalEvent({ source: 'function', severity: 'error', eventType: 'trip_finance_failed', message: error.message || 'Trip finance recalculation failed', tripId });
+    throw error;
+  }
 }
 
 exports.updateTripSummaryOnExpense = functions.firestore
@@ -868,6 +845,14 @@ exports.updateTripSummaryOnExpense = functions.firestore
 exports.updateTripSummaryOnPayment = functions.firestore
   .document('trips/{tripId}/payments/{paymentId}')
   .onWrite((change, context) => recomputeTripSummary(context.params.tripId));
+
+exports.updateTripSummaryOnGuest = functions.firestore
+  .document('trips/{tripId}/dummyUsers/{dummyId}')
+  .onWrite((change, context) => recomputeTripSummary(context.params.tripId));
+
+exports.updateTripSummaryOnMembership = functions.firestore
+  .document('trips/{tripId}')
+  .onWrite((change, context) => (membershipChanged(change) ? recomputeTripSummary(context.params.tripId) : null));
 
 // Send notification when photo is added
 exports.notifyPhotoAdded = functions.firestore
@@ -1004,7 +989,7 @@ exports.sendPaymentReminder = functions.https.onCall(async (data, context) => {
   enforceRateLimit(callerKey(context, 'payment-reminder'), 10, 60 * 60 * 1000);
   const tripId = String(data?.tripId || '').trim();
   const debtor = String(data?.debtor || '').trim();
-  const amount = Number(data?.amount) || 0;
+  const requestedAmount = Number(data?.amount) || 0;
   const sender = identity.email;
   const tripRef = admin.firestore().doc(`trips/${tripId}`);
   const tripSnapshot = await tripRef.get();
@@ -1012,6 +997,10 @@ exports.sendPaymentReminder = functions.https.onCall(async (data, context) => {
   if (!tripSnapshot.exists || !uniqueEmails(trip.users || []).includes(sender) || !uniqueEmails(trip.users || []).includes(debtor)) {
     throw new functions.https.HttpsError('permission-denied', 'You must be a member of this trip');
   }
+  // Older app versions calculate their own pairs, so fall back to the amount they sent.
+  const summary = (await tripRef.collection('finance').doc('summary').get()).data();
+  const settlement = summary?.settlements?.find((row) => row.from === debtor && row.to === sender);
+  const amount = Math.round(settlement?.amount ?? requestedAmount);
   if (!amount || amount < 1 || debtor === sender) throw new functions.https.HttpsError('invalid-argument', 'A valid unpaid settlement is required');
   const notificationRef = admin.firestore().collection('notifications').doc();
   await notificationRef.set({
@@ -1046,60 +1035,46 @@ exports.sendPaymentReminders = onSchedule({
     const members = uniqueEmails(trip.users || []);
     if (members.length < 2) continue;
     try {
-      // New trips use the server-maintained summary. Keep the read fallback for
-      // older trips until their first expense/payment change rebuilds it.
-      let balances = trip.balanceSummary;
-      if (!balances || typeof balances !== 'object') {
-        const [expensesSnapshot, paymentsSnapshot] = await Promise.all([
-          tripDoc.ref.collection('expenses').get(),
-          tripDoc.ref.collection('payments').get(),
-        ]);
-        const expenses = expensesSnapshot.docs.map((doc) => doc.data() || {});
-        const payments = paymentsSnapshot.docs.map((doc) => doc.data() || {});
-        balances = calculateTripBalances(expenses, payments, members);
-      }
-      const debtors = Object.entries(balances).filter(([, amount]) => amount < -1);
-      const creditors = Object.entries(balances).filter(([, amount]) => amount > 1);
+      // Remind about exactly the payments both apps suggest.
+      const snapshot = await tripDoc.ref.collection('finance').doc('summary').get();
+      const summary = snapshot.data() || await recomputeTripFinance(tripDoc.id);
+      const settlements = (summary?.settlements || []).filter((row) => Math.round(row.amount) >= 1);
       const state = trip.paymentReminderState || {};
       let changed = false;
       const activeKeys = new Set();
-      for (const [debtor, debtorBalance] of debtors) {
+      for (const { from: debtor, to: creditor, amount: exactAmount } of settlements) {
         const userSnapshot = await admin.firestore().collection('users').where('email', '==', debtor).limit(1).get();
         const user = userSnapshot.docs[0]?.data() || {};
         if (!privacy.policy.hasAppAccess(user) || user.consentPreferences?.notifications !== true || user.autoPaymentReminders === false || user.notificationPreferences?.payments === false) continue;
-        for (const [creditor, creditorBalance] of creditors) {
-          if (debtor === creditor) continue;
-          const key = `${debtor}__${creditor}`;
-          activeKeys.add(key);
-          const previous = state[key] || {};
-          const count = Number(previous.count) || 0;
-          const nextDue = Number(previous.nextDueAt) || (now + 24 * 60 * 60 * 1000);
-          if (count >= 3 || now < nextDue) continue;
-          const amount = Math.min(Math.abs(debtorBalance), creditorBalance);
-          if (amount < 1) continue;
-          const notificationId = `payment-reminder-${tripDoc.id}-${key}-${count + 1}`.replace(/[^a-zA-Z0-9_-]/g, '_');
-          const notificationRef = admin.firestore().collection('notifications').doc(notificationId);
-          const notification = {
-            userEmail: debtor,
-            tripId: tripDoc.id,
-            type: 'payment_reminder',
-            title: `Payment reminder: ₹${formatInr(amount)}`,
-            message: `You still owe ₹${formatInr(amount)} in ${trip.name || 'your trip'}. Open the trip to settle up.`,
-            read: false,
-            relatedUser: creditor,
-            createdAt: admin.firestore.FieldValue.serverTimestamp(),
-          };
-          await admin.firestore().runTransaction(async (transaction) => {
-            const existing = await transaction.get(notificationRef);
-            if (!existing.exists) transaction.create(notificationRef, notification);
-          });
-          state[key] = {
-            count: count + 1,
-            lastSentAt: now,
-            nextDueAt: now + 3 * 24 * 60 * 60 * 1000,
-          };
-          changed = true;
-        }
+        const key = `${debtor}__${creditor}`;
+        activeKeys.add(key);
+        const previous = state[key] || {};
+        const count = Number(previous.count) || 0;
+        const nextDue = Number(previous.nextDueAt) || (now + 24 * 60 * 60 * 1000);
+        if (count >= 3 || now < nextDue) continue;
+        const amount = Math.round(exactAmount);
+        const notificationId = `payment-reminder-${tripDoc.id}-${key}-${count + 1}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const notificationRef = admin.firestore().collection('notifications').doc(notificationId);
+        const notification = {
+          userEmail: debtor,
+          tripId: tripDoc.id,
+          type: 'payment_reminder',
+          title: `Payment reminder: ₹${formatInr(amount)}`,
+          message: `You still owe ₹${formatInr(amount)} in ${trip.name || 'your trip'}. Open the trip to settle up.`,
+          read: false,
+          relatedUser: creditor,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        };
+        await admin.firestore().runTransaction(async (transaction) => {
+          const existing = await transaction.get(notificationRef);
+          if (!existing.exists) transaction.create(notificationRef, notification);
+        });
+        state[key] = {
+          count: count + 1,
+          lastSentAt: now,
+          nextDueAt: now + 3 * 24 * 60 * 60 * 1000,
+        };
+        changed = true;
       }
       // A fully settled pair must be eligible for a fresh reminder later.
       Object.keys(state).forEach((key) => {
@@ -1233,57 +1208,25 @@ exports.recomputePhotoCounts = functions.https.onCall(async (data, context) => {
   return { updated };
 });
 
-// Migration: recompute expense totals for all trips
-exports.recomputeTotals = functions.https.onCall(async (data, context) => {
+// Rebuild every trip's finance summary. Run once from Admin after first deploying summaries, then only for repair.
+exports.recomputeTotals = functions.runWith({ timeoutSeconds: 540, memory: '512MB' }).https.onCall(async (data, context) => {
   await requireAdminCallable(context);
 
-  const tripsRef = admin.firestore().collection('trips');
-  const tripsSnapshot = await tripsRef.get();
-
-  // Note: this may be slow for many trips; run during maintenance window
-   let batch = admin.firestore().batch();
+  const pending = (await admin.firestore().collection('trips').select().get()).docs.map((trip) => trip.id);
   let updated = 0;
-
-  for (const tripDoc of tripsSnapshot.docs) {
-    const tripId = tripDoc.id;
-    const expensesSnap = await admin.firestore().collection(`trips/${tripId}/expenses`).get();
-    const paymentsSnap = await admin.firestore().collection(`trips/${tripId}/payments`).get();
-    let totalAmount = 0;
-    let expenseCount = 0;
-    const expenses = [];
-    expensesSnap.forEach((doc) => {
-      const d = doc.data() || {};
-      totalAmount += d.amount || 0;
-      expenseCount++;
-      expenses.push(d);
-    });
-
-    const payments = paymentsSnap.docs.map((entry) => entry.data() || {});
-    batch.update(tripDoc.ref, {
-      totalAmount,
-      expenseCount,
-      paymentCount: payments.length,
-      balanceSummary: calculateTripBalances(expenses, payments, tripDoc.data().users || []),
-    });
-    updated++;
-
-    // Commit periodically to avoid too-large batches
-    if (updated % 400 === 0) {
-      await batch.commit();
-      // start a new batch
-      batch = admin.firestore().batch();
+  const failed = [];
+  const worker = async () => {
+    for (let tripId = pending.pop(); tripId; tripId = pending.pop()) {
+      try {
+        await recomputeTripSummary(tripId);
+        updated++;
+      } catch {
+        failed.push(tripId);
+      }
     }
-  }
-
-  // There may be remaining operations in the batch
-  try {
-    await batch.commit();
-  } catch (e) {
-    // log and continue
-    console.warn('Final batch commit failed in recomputeTotals', e);
-    await writeOperationalEvent({ source: 'function', severity: 'error', eventType: 'recompute_totals_failed', message: e.message || 'Totals recomputation failed' });
-  }
-
+  };
+  await Promise.all(Array.from({ length: 10 }, worker));
+  if (failed.length) throw new functions.https.HttpsError('internal', `Updated ${updated} trips, but ${failed.length} failed. Run this again to retry.`);
   return { updated };
 });
 

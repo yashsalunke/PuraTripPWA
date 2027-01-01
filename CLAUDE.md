@@ -48,9 +48,10 @@ Shared project context for PuraTrip, a group trip-planning PWA. Read into contex
 | `src/pages/Invite.tsx` | Invite preview + join |
 | `src/pages/Support.tsx`, `PrivacyPolicy.tsx`, `TermsOfService.tsx`, `PrivacyChoices.tsx` | Public legal/support/rights pages |
 | `src/pages/NotFound.tsx` | Unknown routes |
-| `functions/expenseMath.mjs` | Shared balance/settlement math for web + Functions; suggestions follow the **released** Play Store Android method (largest debtor to largest creditor) |
-| `src/utils/tripUtils.ts` | Re-exports expenseMath; expense payer/split editor helpers |
-| `src/utils/financeRecords.ts`, `src/hooks/useTripFinance.ts` | Live full-history finance listeners; publish only server-confirmed records |
+| `functions/expenseMath.mjs` | Balance/settlement math, run by Cloud Functions only (largest debtor to largest creditor). Web imports only the per-expense share/contribution helpers |
+| `functions/tripFinance.js` | Transactionally recomputes `trips/{tripId}/finance/summary`, the one source of balances and settlements for web and Android |
+| `src/utils/tripUtils.ts` | Re-exports per-expense helpers; expense payer/split editor helpers |
+| `src/utils/financeRecords.ts`, `src/hooks/useTripFinance.ts` | Live full-history finance listeners (server-confirmed records only) plus the server finance summary; `updating` is true while the summary lags the records |
 | `src/utils/financeExport.ts` | CSV/PDF finance reports |
 | `src/utils/transactionActivity.ts` | Append-only transaction activity log |
 | `src/utils/writeGate.ts` | `runWriteOnce` write duplication guard |
@@ -115,6 +116,7 @@ trips/{tripId}/decisions/{docId}
 trips/{tripId}/emergencyPack/{docId}
 trips/{tripId}/checklist/{docId}
 trips/{tripId}/dummyUsers/{dummyId}
+trips/{tripId}/finance/summary   # written by Functions only; members read
 trips/{tripId}/transactionActivity/{docId}
 users/{uid}/aiChats/{chatId}
 notifications/{notificationId}
@@ -152,11 +154,11 @@ Key exports:
 - `logAnalyticsEvent`, `getAdminAnalytics`
 - `sendMediaBatchPush`, `sendPaymentReminder`, `sendPaymentReminders` (every 1 h)
 - `sendItineraryReminders` (every 5 min)
-- `updateTripSummaryOnExpense`, `updateTripSummaryOnPayment` (maintain `totalAmount`, `expenseCount`, `paymentCount`, `balanceSummary`)
+- `updateTripSummaryOnExpense`, `updateTripSummaryOnPayment`, `updateTripSummaryOnGuest`, `updateTripSummaryOnMembership` (write `finance/summary`; also maintain `totalAmount`, `expenseCount`, `paymentCount`, `balanceSummary` on the trip for older clients)
 - `notifyPhotoAdded`, `updatePhotoCountOnDelete`
 - `emailNotificationCreated`, `pushNotificationCreated` (Firestore triggers)
 - `detectDecisionConflict`, `detectEmergencyPackConflict` (offline edit-conflict detection)
-- `revokeMySessions`, `migrateTripActiveField`, `recomputePhotoCounts`, `recomputeTotals`
+- `revokeMySessions`, `migrateTripActiveField`, `recomputePhotoCounts`, `recomputeTotals` (admin; also backfills `finance/summary` for every trip)
 - `downloadFile` (HTTPS `/download` proxy, auth-gated)
 - `mergeDummyTripUser`, `generateMediaThumbnail` (admin, ffmpeg)
 - Privacy endpoints registered from `functions/privacy.js`.
@@ -205,9 +207,11 @@ Version format: `YYYY.MM.DD.N`. Build leaves versions unchanged. Deployment scri
 ## Important conventions
 
 - Do not commit secrets or real `.env` values.
-- Settlement math changes must ship identically on web, Functions and Android. `tests/fixtures/androidSettlements.json` holds outputs recorded from compiled Android code; do not regenerate it from web code.
-- Play Store Android (labelled 5.0-native) uses the old `financeSettlements(balances)` from Android commit `e004a1a`. Android HEAD uses `SettlementPlanner.kt`, mirrored here as unused `calculateReplaySettlements`. Do not trust a local build's version name as proof of what Play serves.
-- Never calculate balances from limited (`limit(n)`) or cached finance queries; use `watchFinanceRecords`/`useTripFinance`.
+- Balances and settlements are calculated only in Cloud Functions. Web and Android display `trips/{tripId}/finance/summary`; never recalculate them on a client. Missing or lagging summary = "updating", never "settled", and no payment may be recorded from a stale suggestion.
+- **Rollout (2027-01-01: rules + Functions deployed; the remaining steps were still pending):** rules + Functions, then backfill with Admin's rebuild-balances button, then the Android release, then web. Clients released before the backfill show "updating" for every trip without a summary.
+- Android versions before the summary change still calculate on the device. Play-live 5.0-native uses commit `e004a1a`'s `financeSettlements(balances)`, which the server matches. Android commit `7020855` (versionCode 8) uses a different planner and would disagree. Do not trust a local build's version name as proof of what Play serves.
+- `tests/fixtures/androidSettlements.json` holds outputs recorded from compiled Android code; do not regenerate it from web code.
+- Finance records must come from complete, server-confirmed queries: use `watchFinanceRecords`/`useTripFinance`, never `limit(n)`.
 - Do not deploy without owner approval.
 - Every change should include tests or a written reason why testing is not practical.
 - Record deployment/live-verification status honestly; local build success ≠ deployed behavior.

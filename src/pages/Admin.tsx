@@ -48,7 +48,7 @@ import {
   BarChart as AnalyticsIcon,
 } from '@mui/icons-material';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { addDoc, collection, deleteDoc, doc, getDocs, orderBy, query, Timestamp, writeBatch } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, orderBy, query, Timestamp, writeBatch } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
@@ -57,9 +57,8 @@ import { getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage';
 import { UploadManager } from '../services/UploadManager';
 import { isAdminEmail } from '../utils/admin';
 import { getAdminAnalytics } from '../utils/analytics';
-import { participantIds } from '../utils/financeRecords';
+import type { FinanceSummary } from '../utils/financeRecords';
 import type { DummyTripUser } from '../features/trip/tripWorkspaceTypes';
-import { calculateBalances, calculateSettlementSuggestions } from '../utils/tripUtils';
 import { FEATURE_FLAG_LABELS, useFeatureFlags, type FeatureFlagKey } from '../contexts/FeatureFlagContext';
 
 const OperationalEventsPanel = lazy(() => import('../components/admin/OperationalEventsPanel'));
@@ -132,6 +131,7 @@ interface AdminTripData {
   expenses: FirestoreRecord[];
   payments: FirestoreRecord[];
   guests: DummyTripUser[];
+  finance?: FinanceSummary;
   photos: FirestoreRecord[];
   messages: FirestoreRecord[];
 }
@@ -257,17 +257,19 @@ const Admin: React.FC = () => {
 
         const tripRows = await Promise.all(
           tripsSnapshot.docs.map(async (tripDoc) => {
-            const [expensesSnapshot, paymentsSnapshot, photosSnapshot, messagesSnapshot, guestsSnapshot] = await Promise.all([
+            const [expensesSnapshot, paymentsSnapshot, photosSnapshot, messagesSnapshot, guestsSnapshot, financeSnapshot] = await Promise.all([
               getDocs(query(collection(db, 'trips', tripDoc.id, 'expenses'), orderBy('timestamp', 'desc'))),
               getDocs(query(collection(db, 'trips', tripDoc.id, 'payments'), orderBy('timestamp', 'desc'))),
               getDocs(collection(db, 'trips', tripDoc.id, 'photos')),
               getDocs(collection(db, 'trips', tripDoc.id, 'messages')),
               getDocs(collection(db, 'trips', tripDoc.id, 'dummyUsers')),
+              getDoc(doc(db, 'trips', tripDoc.id, 'finance', 'summary')),
             ]);
 
             return {
               id: tripDoc.id,
               trip: { id: tripDoc.id, ...tripDoc.data() },
+              finance: financeSnapshot.data() as FinanceSummary | undefined,
               guests: guestsSnapshot.docs.map(entry => ({ ...entry.data(), id: entry.id } as DummyTripUser)),
               expenses: expensesSnapshot.docs.map((docSnap) => ({ ...docSnap.data(), id: docSnap.id })),
               payments: paymentsSnapshot.docs.map((docSnap) => ({ ...docSnap.data(), id: docSnap.id })),
@@ -863,10 +865,8 @@ const Admin: React.FC = () => {
             ));
             const money = (value: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Math.abs(value));
             const tripSettlements = userTrips.map((tripData) => {
-              const tripUsers = participantIds(Array.isArray(tripData.trip.users) ? tripData.trip.users : [], tripData.guests);
-              const balances = calculateBalances(tripData.expenses as never[], tripData.payments as never[], { users: tripUsers });
-              const settlements = calculateSettlementSuggestions(tripData.expenses as never[], tripData.payments as never[], { users: tripUsers });
-              const balance = Object.entries(balances).find(([email]) => email.toLowerCase() === selectedEmail)?.[1] || 0;
+              const settlements = tripData.finance?.settlements || [];
+              const balance = tripData.finance?.people.find(row => row.id.toLowerCase() === selectedEmail)?.balance || 0;
               return { tripData, balance, settlements: settlements.filter((item) => item.from.toLowerCase() === selectedEmail || item.to.toLowerCase() === selectedEmail) };
             });
             const totalBalance = tripSettlements.reduce((sum, item) => sum + item.balance, 0);

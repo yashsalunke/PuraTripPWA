@@ -100,8 +100,10 @@ interface FinancesTabProps {
   payments: Payment[];
   getUserName: (email: string) => string;
   users?: Record<string, UserProfile>;
-  calculateBalances: () => Record<string, number>;
-  calculateSettlementSuggestions: () => Array<{ from: string; to: string; amount: number }>;
+  // Calculated by Cloud Functions; this screen only displays them.
+  balances: Record<string, number>;
+  suggestions: Array<{ from: string; to: string; amount: number }>;
+  updating: boolean;
   onExpenseMenuOpen: (event: React.MouseEvent<HTMLElement>, expense: Expense) => void;
   onSettlementClick?: (from: string, to: string, amount: number) => void;
   onOpenAddExpense?: () => void;
@@ -130,8 +132,9 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
   payments,
   getUserName,
   users = {},
-  calculateBalances,
-  calculateSettlementSuggestions,
+  balances,
+  suggestions,
+  updating,
   onExpenseMenuOpen,
   onSettlementClick,
   onOpenAddExpense,
@@ -191,9 +194,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
     }
   };
 
-  const balances = calculateBalances();
-  const suggestions = calculateSettlementSuggestions();
-  const pendingSettlement = selectedSettlement && suggestions.find(row =>
+  const pendingSettlement = !updating && selectedSettlement && suggestions.find(row =>
     row.from === selectedSettlement.from && row.to === selectedSettlement.to && row.amount === selectedSettlement.amount);
   const currentUserEmail = trip.users.find(id => id.toLowerCase() === viewerEmail.toLowerCase()) || viewerEmail;
   const expenseCategories = Array.from(new Set(expenses.map((expense) => expense.category || 'Other'))).sort();
@@ -243,7 +244,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
       ? `You owe ${currency(Math.abs(roundedMyBalance))}`
       : roundedMyBalance > 0
         ? `You are owed ${currency(roundedMyBalance)}`
-        : "You're settled";
+        : updating ? 'Updating balances…' : "You're settled";
   const exportData = {
     tripName: trip.name,
     expenses: expenses.map((expense) => ({ ...expense, splitWith: expense.splitWith?.length ? expense.splitWith : trip.users })),
@@ -435,17 +436,17 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                   <Stack key={`${settlement.from}-${settlement.to}-${settlement.amount}`} direction="row" spacing={0.75} alignItems="center" justifyContent="space-between">
                     <Typography variant="body1" sx={{ color: isPaying ? 'error.main' : 'success.main', fontWeight: 600, lineHeight: 1.25 }}>{text}</Typography>
                     {!readOnly && (isPaying ? (
-                      <Button variant="contained" color="secondary" size="small" onClick={() => setPendingSettlement(settlement)} sx={{ minWidth: 120, px: 1, whiteSpace: 'nowrap' }}>Record payment</Button>
+                      <Button variant="contained" color="secondary" size="small" disabled={updating} onClick={() => setPendingSettlement(settlement)} sx={{ minWidth: 120, px: 1, whiteSpace: 'nowrap' }}>Record payment</Button>
                     ) : (
                       <Stack direction="row" spacing={0.25}>
-                        <Button variant="text" size="small" disabled={remindingKey === `${settlement.from}-${settlement.to}`} onClick={async () => {
+                        <Button variant="text" size="small" disabled={updating || remindingKey === `${settlement.from}-${settlement.to}`} onClick={async () => {
                           const key = `${settlement.from}-${settlement.to}`;
                           setRemindingKey(key);
                           try {
                             await httpsCallable(functions, 'sendPaymentReminder')({ tripId: trip.id, debtor: settlement.from, amount: settlement.amount });
                           } finally { setRemindingKey(''); }
                         }}>{remindingKey === `${settlement.from}-${settlement.to}` ? 'Sending…' : 'Remind'}</Button>
-                        <Button variant="outlined" size="small" onClick={() => setPendingSettlement(settlement)} sx={{ whiteSpace: 'nowrap' }}>Record payment</Button>
+                        <Button variant="outlined" size="small" disabled={updating} onClick={() => setPendingSettlement(settlement)} sx={{ whiteSpace: 'nowrap' }}>Record payment</Button>
                       </Stack>
                     ))}
                   </Stack>
@@ -492,7 +493,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
           </Box>
 
           <Box sx={{ ...sectionPanelSx, order: 1, borderLeft: 4, borderLeftColor: 'secondary.main' }}>
-            {renderSectionHeader({ section: 'settle', title: 'How to settle up', summary: suggestions.length ? `${suggestions.length} suggested payments for the group` : 'Everyone is settled', icon: <PaymentIcon />, iconColor: 'secondary.main' })}
+            {renderSectionHeader({ section: 'settle', title: 'How to settle up', summary: updating ? 'Updating after the latest change…' : suggestions.length ? `${suggestions.length} suggested payments for the group` : 'Everyone is settled', icon: <PaymentIcon />, iconColor: 'secondary.main' })}
             <Collapse in={isSectionOpen('settle')} timeout="auto" unmountOnExit={false}>
               {suggestions.length === 0 ? (
                 <Grow in>
@@ -516,14 +517,14 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                             {getPaymentDetails(suggestion.to) && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{getPaymentDetails(suggestion.to)}</Typography>}
                           </Box>
                           <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
-                            {!readOnly && suggestion.to === currentUserEmail && <Button variant="text" size="small" disabled={remindingKey === `${suggestion.from}-${suggestion.to}`} onClick={async () => {
+                            {!readOnly && suggestion.to === currentUserEmail && <Button variant="text" size="small" disabled={updating || remindingKey === `${suggestion.from}-${suggestion.to}`} onClick={async () => {
                               const key = `${suggestion.from}-${suggestion.to}`;
                               setRemindingKey(key);
                               try {
                                 await httpsCallable(functions, 'sendPaymentReminder')({ tripId: trip.id, debtor: suggestion.from, amount: suggestion.amount });
                               } finally { setRemindingKey(''); }
                             }}>{remindingKey === `${suggestion.from}-${suggestion.to}` ? 'Sending…' : 'Remind'}</Button>}
-                            {!readOnly && <Button variant="outlined" size="small" onClick={() => setPendingSettlement(suggestion)} sx={{ whiteSpace: 'nowrap' }}>Record payment</Button>}
+                            {!readOnly && <Button variant="outlined" size="small" disabled={updating} onClick={() => setPendingSettlement(suggestion)} sx={{ whiteSpace: 'nowrap' }}>Record payment</Button>}
                           </Stack>
                         </Stack>
                       </Paper>

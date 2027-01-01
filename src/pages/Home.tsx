@@ -15,8 +15,7 @@ import { PLAY_STORE_URL } from '../config/android';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import ResponsiveFormDialog from '../components/ResponsiveFormDialog';
 import { getAdminPreviewEmail } from '../utils/adminPreview';
-import { calculateBalances, getExpenseContributions } from '../utils/tripUtils';
-import { participantIds, watchFinanceRecords } from '../utils/financeRecords';
+import { watchFinanceSummary } from '../utils/financeRecords';
 import { useFeatureFlags } from '../contexts/FeatureFlagContext';
 import ItineraryAiChat from '../components/ItineraryAiChat';
 
@@ -80,7 +79,7 @@ const Home: React.FC = () => {
   const { isEnabled } = useFeatureFlags();
   const balanceEmail = (previewEmail || user?.email || privacyProfile?.email || '').toLowerCase();
   // Summary updates on the trip document must not restart all finance listeners.
-  const membership = JSON.stringify(trips.map(({ id, users }) => ({ id, users })));
+  const tripIds = JSON.stringify(trips.map(({ id }) => id));
 
   const getDashboardCacheKey = (email: string) => `${DASHBOARD_TRIPS_CACHE_PREFIX}${email}`;
 
@@ -188,43 +187,26 @@ const Home: React.FC = () => {
   useEffect(() => {
     setTripCardSummaries({});
     if (!balanceEmail || !tripsSynced || !tripsLoaded) return;
-    const scope: Pick<Trip, 'id' | 'users'>[] = JSON.parse(membership);
-    const stops = scope.map(({ id, users }) => {
+    const stops = (JSON.parse(tripIds) as string[]).map(id => {
       const clear = () => setTripCardSummaries(previous => {
         if (!previous[id]) return previous;
         const next = { ...previous };
         delete next[id];
         return next;
       });
-      return watchFinanceRecords(db, id, records => {
-        if (!records) { clear(); return; }
-        const { expenses, payments, dummyUsers } = records;
-        const participants = participantIds(users, dummyUsers);
-        const balances = calculateBalances(expenses, payments, { users: participants });
-        const mine = (email: string) => email.toLowerCase() === balanceEmail;
-        let lastActivity = 0;
-        let total = 0;
-        for (const expense of expenses) {
-          total += expense.amount;
-          if (getExpenseContributions(expense).some(row => mine(row.email))
-            || (expense.splitWith?.length ? expense.splitWith : participants).some(mine)) {
-            lastActivity = Math.max(lastActivity, getDateTime(expense.timestamp), getDateTime(expense.updatedAt));
-          }
-        }
-        for (const payment of payments) {
-          if (mine(payment.fromUser) || mine(payment.toUser)) {
-            lastActivity = Math.max(lastActivity, getDateTime(payment.timestamp), getDateTime(payment.updatedAt));
-          }
-        }
-        const balance = balances[Object.keys(balances).find(mine) || balanceEmail] ?? 0;
-        setTripCardSummaries(previous => ({ ...previous, [id]: { balance, total, count: expenses.length, lastActivity } }));
+      return watchFinanceSummary(db, id, summary => {
+        if (!summary) { clear(); return; }
+        const mine = summary.people.find(row => row.id.toLowerCase() === balanceEmail);
+        setTripCardSummaries(previous => ({ ...previous, [id]: {
+          balance: mine?.balance ?? 0, total: summary.totalAmount, count: summary.expenseCount, lastActivity: mine?.lastActivityAt ?? 0,
+        } }));
       }, () => {
         clear();
         setTripsError('Some trip balances could not be synced. Retry to refresh them.');
       });
     });
     return () => stops.forEach(stop => stop());
-  }, [membership, balanceEmail, tripsSynced, tripsLoaded]);
+  }, [tripIds, balanceEmail, tripsSynced, tripsLoaded]);
 
   const getDateTime = (value?: DateLike) => {
     if (!value) return 0;

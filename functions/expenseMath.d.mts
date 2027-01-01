@@ -45,4 +45,3 @@ interface DatedRecord {
 export function calculateSettlementSuggestions(
   expenses: (Expense & DatedRecord)[], payments: (Payment & DatedRecord)[], trip: Trip,
 ): Array<{ from: string; to: string; amount: number }>;
-export const calculateReplaySettlements: typeof calculateSettlementSuggestions;

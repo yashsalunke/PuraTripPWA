@@ -13,7 +13,8 @@ const { outputText } = ts.transpileModule(fs.readFileSync(absolutePath, 'utf8'),
 const moduleUnderTest = { exports: {} };
 new vm.Script(`(function (exports, require, module) {\n${outputText}\n})`)
   .runInThisContext()(moduleUnderTest.exports, createRequire(absolutePath), moduleUnderTest);
-const { calculateBalances, calculateExpenseShares, calculateSettlementSuggestions, getExpensePayerSelection, resolveExpensePayers } = moduleUnderTest.exports;
+const { calculateExpenseShares, getExpensePayerSelection, resolveExpensePayers } = moduleUnderTest.exports;
+const { calculateBalances, calculateSettlementSuggestions } = require('../functions/expenseMath.mjs');
 
 test('settlement suggestions never contain a displayed zero-rupee payment', () => {
   const trip = { users: ['payer@example.com', 'a@example.com', 'b@example.com'] };
@@ -143,8 +144,7 @@ const bill = (timestamp, from, to, amount) => ({
 const paid = (timestamp, fromUser, toUser, amount) => ({
   id: 'payment-' + timestamp, timestamp, fromUser, toUser, amount,
 });
-const { calculateReplaySettlements } = require('../functions/expenseMath.mjs');
-const plan = (expenses, payments = []) => calculateReplaySettlements(expenses, payments, { users: [] });
+const plan = (expenses, payments = []) => calculateSettlementSuggestions(expenses, payments, { users: [] });
 
 test('Android 5: legacy payers and payments, with current fields taking precedence', () => {
   const trip = { users: ['a', 'b'] };
@@ -156,20 +156,6 @@ test('Android 5: legacy payers and payments, with current fields taking preceden
   assert.deepEqual(plan(expenses, payments), [{ from: 'b', to: 'a', amount: 90 }]);
 });
 
-test('Android 5: tied repayments preserve the same pairs across Firestore payer map orders', () => {
-  const prior = [bill(1, 'p', 'x', 10), bill(2, 'a', 'b', 10), bill(3, 'a', 'x', 10)];
-  for (const payerAmounts of [{ a: 5, p: 5 }, { p: 5, a: 5 }]) {
-    const last = { ...bill(4, 'b', 'a', 10), payerAmounts, splitWith: ['b', 'x', 'c'] };
-    assert.deepEqual(plan([...prior, last]), [
-      { from: 'p', to: 'x', amount: 5 },
-      { from: 'a', to: 'b', amount: 5 },
-      { from: 'a', to: 'x', amount: 10 },
-      { from: 'c', to: 'x', amount: 2 },
-      { from: 'c', to: 'b', amount: 1 },
-    ]);
-  }
-});
-
 test('Android 5: all payment records count after a reload or deletion', () => {
   const expenses = [bill(1, 'a', 'b', 100)];
   const payments = Array.from({ length: 70 }, (_, i) => paid(i + 2, 'a', 'b', 1));
@@ -178,13 +164,12 @@ test('Android 5: all payment records count after a reload or deletion', () => {
   assert.deepEqual(plan(expenses, payments), [{ from: 'a', to: 'b', amount: 31 }]);
 });
 
-// Synthetic trips with outputs recorded from compiled Android Kotlin: `suggestions` from the released
-// method, `replay` from the newer SettlementPlanner. Do not regenerate from this code.
+// Synthetic trips with outputs recorded from compiled Android Kotlin (the
+// method in Play Store 5.0-native). Do not regenerate from this code.
 test('Android 5: recorded balances and suggestions match exactly, including order', () => {
   for (const trip of require('./fixtures/androidSettlements.json')) {
     assert.deepEqual(calculateBalances(trip.expenses, trip.payments, trip), trip.balances);
     assert.deepEqual(calculateSettlementSuggestions(trip.expenses, trip.payments, trip), trip.suggestions);
-    assert.deepEqual(calculateReplaySettlements(trip.expenses, trip.payments, trip), trip.replay);
   }
 });
 
@@ -195,59 +180,6 @@ test('released Android: nine pairwise debts reduce to its seven suggestions', ()
   assert.deepEqual(calculateSettlementSuggestions(expenses, [], { users: [] }).map(Object.values), [
     ['pavan', 'divy', 2796], ['pavan', 'mayank', 34], ['satyam', 'mayank', 1732], ['satyam', 'yash', 367],
     ['satyam', 'jayant', 323], ['satyam', 'kedaresh', 5], ['mohit', 'kedaresh', 217],
-  ]);
-});
-
-test('crossing balance ranks preserves unrelated pairs and combines repeat expenses', () => {
-  const initial = [bill(1, 'a', 'x', 100), bill(2, 'b', 'y', 80)];
-  const before = plan(initial);
-  const after = plan([bill(3, 'b', 'z', 60), ...initial]);
-  assert.deepEqual(after, [...before, { from: 'b', to: 'z', amount: 60 }]);
-  assert.deepEqual(plan([...initial, bill(3, 'b', 'y', 90)]), [
-    before[0], { from: 'b', to: 'y', amount: 170 },
-  ]);
-});
-
-test('partial, full and excess payments affect the recorded pair first', () => {
-  const bills = [bill(1, 'a', 'x', 100), bill(2, 'b', 'y', 75), bill(3, 'a', 'z', 30)];
-  assert.deepEqual(plan(bills, [paid(4, 'a', 'x', 90)]), [
-    { from: 'a', to: 'x', amount: 10 }, ...plan(bills).slice(1),
-  ]);
-  assert.deepEqual(plan(bills, [paid(4, 'a', 'x', 100)]), plan(bills).slice(1));
-  assert.deepEqual(plan(bills.slice(0, 2), [paid(4, 'a', 'x', 110)]), [
-    { from: 'b', to: 'y', amount: 75 }, { from: 'x', to: 'a', amount: 10 },
-  ]);
-});
-
-test('a required redirect changes only one shared outside partner and never creates a middleman', () => {
-  const bills = [bill(1, 'a', 'x', 80), bill(2, 'b', 'y', 80),
-    bill(3, 'a', 'z', 50), bill(4, 'b', 'z', 50)];
-  const split = { timestamp: 5, amount: 100, paidBy: 'a', payerAmounts: { a: 50, b: 50 }, splitWith: ['c'] };
-  assert.deepEqual(plan([...bills, split]), [
-    ...plan(bills.slice(0, 2)), { from: 'c', to: 'z', amount: 100 },
-  ]);
-});
-
-test('mixed history is deterministic by timestamp then document ID across reloads', () => {
-  const bills = [bill(1, 'a', 'x', 100), bill(2, 'b', 'y', 40), bill(5, 'a', 'y', 70)];
-  const payments = [paid(3, 'a', 'y', 40), paid(4, 'b', 'x', 10)];
-  const expected = plan(bills, payments);
-  assert.deepEqual(expected, [
-    { from: 'a', to: 'x', amount: 60 }, { from: 'b', to: 'x', amount: 30 },
-    { from: 'a', to: 'y', amount: 70 },
-  ]);
-  const timestamped = row => ({ ...row, timestamp: { seconds: 40, nanoseconds: row.timestamp * 1000 } });
-  assert.deepEqual(plan(bills.reverse().map(timestamped), payments.reverse().map(timestamped)), expected);
-  const tied = bills.map(row => ({ ...row, timestamp: 2 }));
-  assert.deepEqual(plan(tied), plan([...tied].reverse()));
-});
-
-test('fractional expenses keep rounding local even when unrelated balances change rank', () => {
-  const split = { timestamp: 1, paidBy: 'a', amount: 100, splitWith: ['a', 'b', 'c'] };
-  const before = plan([split]);
-  assert.deepEqual(plan([split, bill(2, 'd', 'e', 500)]), [...before, { from: 'd', to: 'e', amount: 500 }]);
-  assert.deepEqual(plan([split, split, split]), [
-    { from: 'b', to: 'a', amount: 100 }, { from: 'c', to: 'a', amount: 100 },
   ]);
 });
 
@@ -274,15 +206,4 @@ test('mixed settlements reconcile every net balance with no duplicate, self or z
     }
     assert.deepEqual(result, balances);
   }
-});
-
-test('required outside partners are reused before optional partners are disturbed', () => {
-  const bills = [bill(1, 'a', 'x', 90), bill(2, 'b', 'x', 90),
-    bill(3, 'a', 'y', 100), bill(4, 'c', 'y', 10),
-    bill(5, 'b', 'z', 100), bill(6, 'd', 'z', 10)];
-  const split = { timestamp: 7, paidBy: 'a', amount: 220,
-    payerAmounts: { a: 100, b: 100, c: 10, d: 10 }, splitWith: ['e'] };
-  assert.deepEqual(plan([...bills, split]), [
-    ...plan(bills.slice(0, 2)), { from: 'e', to: 'y', amount: 110 }, { from: 'e', to: 'z', amount: 110 },
-  ]);
 });

@@ -1,4 +1,4 @@
-import { collection, onSnapshot, onSnapshotsInSync, orderBy, query, type Firestore, type QueryDocumentSnapshot, type QuerySnapshot } from 'firebase/firestore';
+import { collection, doc, onSnapshot, onSnapshotsInSync, orderBy, query, type Firestore, type QueryDocumentSnapshot, type QuerySnapshot } from 'firebase/firestore';
 import { expensePayer, paymentFrom, paymentTo } from '../../functions/expenseMath.mjs';
 import type { DummyTripUser, TripExpense, TripPayment } from '../features/trip/tripWorkspaceTypes';
 
@@ -6,6 +6,31 @@ export interface FinanceRecords {
   expenses: TripExpense[];
   payments: TripPayment[];
   dummyUsers: DummyTripUser[];
+}
+
+/** Written only by Cloud Functions (functions/tripFinance.js) at trips/{tripId}/finance/summary. */
+export interface FinanceSummary {
+  people: Array<{ id: string; balance: number; paid: number; share: number; lastActivityAt: number }>;
+  settlements: Array<{ from: string; to: string; amount: number }>;
+  categories: Array<{ name: string; amount: number }>;
+  totalAmount: number;
+  paymentTotal: number;
+  expenseCount: number;
+  paymentCount: number;
+}
+
+/** Publishes null until the server has written this trip's summary. Cached summaries stay readable offline. */
+export function watchFinanceSummary(db: Firestore, tripId: string,
+  publish: (summary: FinanceSummary | null) => void, fail: (error: Error) => void) {
+  return onSnapshot(doc(db, 'trips', tripId, 'finance', 'summary'),
+    snapshot => publish(snapshot.exists() ? snapshot.data() as FinanceSummary : null), fail);
+}
+
+/** False for the moment between saving a record and the server publishing the recalculated summary. */
+export function summaryIsCurrent(summary: FinanceSummary, { expenses, payments }: FinanceRecords) {
+  const total = (rows: Array<{ amount: number }>) => rows.reduce((sum, row) => sum + row.amount, 0);
+  return summary.expenseCount === expenses.length && summary.paymentCount === payments.length
+    && Math.abs(summary.totalAmount - total(expenses)) < 0.01 && Math.abs(summary.paymentTotal - total(payments)) < 0.01;
 }
 
 // Keep Firestore IDs and Timestamp precision. Older documents may also contain a stale id.

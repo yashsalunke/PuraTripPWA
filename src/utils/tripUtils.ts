@@ -1,7 +1,8 @@
 import { allocateEqualContributions, getExpenseContributions } from '../../functions/expenseMath.mjs';
 import type { Expense, ExpenseFunding } from '../../functions/expenseMath.mjs';
 
-export { calculateSettlementSuggestions, calculateBalances, calculateExpenseShares, getExpenseContributions } from '../../functions/expenseMath.mjs';
+// Balances and settlements are calculated by Cloud Functions only; see financeRecords.ts.
+export { calculateExpenseShares, getExpenseContributions } from '../../functions/expenseMath.mjs';
 export type { ExpenseFunding };
 
 export type SplitMode = NonNullable<Expense['splitMode']> | 'shares';

@@ -9,6 +9,7 @@ const require = createRequire(new URL('../functions/index.js', import.meta.url))
 const adminSdk = require('firebase-admin');
 adminSdk.initializeApp({ projectId: 'demo-puratrip-privacy', storageBucket: 'demo-puratrip-privacy.appspot.com' });
 const privacyBackend = require('../functions/privacy.js');
+const { recomputeTripFinance } = require('../functions/tripFinance.js');
 const api = privacyBackend.register({ enforceRateLimit() {}, callerKey: () => 'test', requireAdminCallable: async (context) => {
   if (context.auth?.token?.admin !== true) throw new Error('Admin access required');
 } });
@@ -226,6 +227,32 @@ test('account erasure is repeatable, ignores unsettled balances and preserves ot
   await assert.rejects(adminSdk.auth().getUser(uid), { code: 'auth/user-not-found' });
   await assertFails(setDoc(doc(ctx(uid, { email }).firestore(), 'users', uid), { uid, email, name: 'Resurrected account' }));
   await assert.rejects(api.acceptPrivacyNotice.run({ accepted: true, version: '2026-10-26', birthDate: '2000-01-01' }, serverContext(uid)));
+});
+test('finance summaries are server-calculated, member-readable and never client-writable', async () => {
+  const db = adminSdk.firestore();
+  const at = (seconds) => new adminSdk.firestore.Timestamp(seconds, 0);
+  const trip = db.doc('trips/finance-trip');
+  const members = ['alice@example.com', 'bob@example.com'];
+  await trip.set({ users: members, createdBy: members[0], isActive: true });
+  await trip.collection('dummyUsers').doc('guest').set({ username: 'Cora' });
+  await trip.collection('dummyUsers').doc('old').set({ username: 'Old', mergedInto: members[0] });
+  await trip.collection('expenses').doc('hotel').set({ amount: 300, paidBy: members[0], category: 'Stay', timestamp: at(10) });
+  await trip.collection('payments').doc('legacy').set({ from: members[1], to: members[0], amount: 40, timestamp: at(20) });
+  // Overlapping triggers must leave the latest state, whichever finishes last.
+  await Promise.all([recomputeTripFinance('finance-trip'), recomputeTripFinance('finance-trip'),
+    trip.collection('payments').doc('second').set({ fromUser: members[1], toUser: members[0], amount: 10, timestamp: at(30) }).then(() => recomputeTripFinance('finance-trip'))]);
+  const path = ['trips', 'finance-trip', 'finance', 'summary'];
+  const summary = (await assertSucceeds(getDoc(doc(ctx('bob').firestore(), ...path)))).data();
+  assert.deepEqual(summary.settlements, [{ from: 'guest', to: members[0], amount: 100 }, { from: members[1], to: members[0], amount: 50 }]);
+  assert.deepEqual(summary.people.map(({ id, balance, paid, share, lastActivityAt }) => [id, balance, paid, share, lastActivityAt]), [
+    [members[0], 150, 300, 100, 30000], [members[1], -50, 0, 100, 30000], ['guest', -100, 0, 100, 10000]]);
+  assert.deepEqual([summary.totalAmount, summary.paymentTotal, summary.expenseCount, summary.paymentCount], [300, 50, 1, 2]);
+  await assertFails(getDoc(doc(ctx('outsider').firestore(), ...path)));
+  for (const uid of ['alice', 'bob', 'admin']) await assertFails(setDoc(doc(ctx(uid).firestore(), ...path), { settlements: [] }));
+  assert.equal((await trip.get()).data().totalAmount, 300);
+  await trip.delete();
+  await recomputeTripFinance('finance-trip');
+  assert.equal((await db.doc(path.join('/')).get()).exists, false);
 });
 test('delivery policy requires current notification consent, topic choice and separate marketing consent', async () => {
   const profile = adminSdk.firestore().doc('users/notification-test');

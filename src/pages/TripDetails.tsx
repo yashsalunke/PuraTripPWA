@@ -30,7 +30,7 @@ import { UploadManager } from '../services/UploadManager';
 import { sanitizeHtml } from '../utils/sanitizeHtml';
 
 // Utils
-import { calculateBalances, calculateSettlementSuggestions, getExpenseContributions, getExpensePayerSelection, getExpenseSplitSelection, resolveExpenseAllocation, type SplitMode, type ExpensePayerSelection } from '../utils/tripUtils';
+import { getExpenseContributions, getExpensePayerSelection, getExpenseSplitSelection, resolveExpenseAllocation, type SplitMode, type ExpensePayerSelection } from '../utils/tripUtils';
 import { createNotification, type NotificationType } from '../utils/notificationManager';
 import { formatUserNameEmail } from '../utils/userDisplay';
 import { findUserByPhoneNumber, looksLikePhoneNumber } from '../utils/profile';
@@ -84,7 +84,7 @@ const TripWorkspace: React.FC = () => {
   const [creatorName, setCreatorName] = useState('');
   const finance = useTripFinance(trip?.id === tripId && !accessDenied ? tripId : undefined);
   const [tripSynced, setTripSynced] = useState(false);
-  const financeReady = Boolean(tripSynced && finance.records);
+  const financeReady = Boolean(tripSynced && finance.records && finance.summary);
   const { expenses, payments, dummyUsers } = finance.records ?? EMPTY_FINANCE;
   const [photos, setPhotos] = useState<Photo[]>([]);
   const activePhotos = useMemo(() => photos.filter((photo) => !photo.deletedAt), [photos]);
@@ -162,10 +162,8 @@ const TripWorkspace: React.FC = () => {
   const getUserLabel = (email: string) => formatUserNameEmail(email, getUserName);
   const participantIds = useMemo(() => financeParticipants(trip?.users || [], dummyUsers), [trip?.users, dummyUsers]);
   const financeTrip = useMemo(() => ({ ...(trip || {}), users: participantIds } as Trip), [trip, participantIds]);
-  const settlements = useMemo(
-    () => financeReady ? calculateSettlementSuggestions(expenses, payments, financeTrip) : [],
-    [financeReady, expenses, payments, financeTrip],
-  );
+  const settlements = useMemo(() => financeReady && finance.summary ? finance.summary.settlements : [], [financeReady, finance.summary]);
+  const balances = useMemo(() => Object.fromEntries((finance.summary?.people || []).map(row => [row.id, row.balance])), [finance.summary]);
   const validateEmail = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const formatRupeeAmount = (amount: number): string => `₹${Math.round(amount).toLocaleString('en-IN')}`;
   const sectionFlags: Record<string, FeatureFlagKey> = { finances: 'finances', media: 'media', docs: 'documents', people: 'people', itinerary: 'itinerary', locations: 'locations', planner: 'planner', chat: 'chat', timeline: 'timeline', checklist: 'checklist', decisions: 'decisions', emergency: 'emergency' };
@@ -1320,8 +1318,8 @@ const TripWorkspace: React.FC = () => {
 
     // A group member may have recorded this payment while the editor was open.
     // A retry with an existing request ID must still be allowed to confirm its write.
-    if (paymentSuggestion && !paymentRequest.current && !settlements.some(row =>
-      row.from === paymentSuggestion.from && row.to === paymentSuggestion.to && row.amount === paymentSuggestion.amount)) {
+    if (paymentSuggestion && !paymentRequest.current && (finance.updating || !settlements.some(row =>
+      row.from === paymentSuggestion.from && row.to === paymentSuggestion.to && row.amount === paymentSuggestion.amount))) {
       financeSubmitInProgressRef.current = false;
       setAddPaymentOpen(false);
       setPaymentSuggestion(null);
@@ -1469,8 +1467,9 @@ const TripWorkspace: React.FC = () => {
             payments={payments}
             users={tripUsers}
             getUserName={getUserName}
-            calculateBalances={() => calculateBalances(expenses, payments, financeTrip)}
-            calculateSettlementSuggestions={() => settlements}
+            balances={balances}
+            suggestions={settlements}
+            updating={finance.updating}
             onExpenseMenuOpen={(e, expense) => { setExpenseMenuAnchor(e.currentTarget); setExpenseMenuExpense(expense); }}
             onPaymentMenuOpen={(e, payment) => { handlePaymentMenuOpen(e, payment); }}
             onSettlementClick={(from, to, amount) => {
@@ -1605,6 +1604,7 @@ const TripWorkspace: React.FC = () => {
             documents={documents}
             getUserName={getUserName}
             settlements={settlements}
+            balancesUpdating={finance.updating}
             activities={transactionActivities}
             onNavigate={(section) => {
               const target = TRIP_SECTIONS.find((item) => item.slug === section);

@@ -7,7 +7,7 @@ import { participantIds } from '../utils/financeRecords';
 import { useTripFinance } from '../hooks/useTripFinance';
 import FinanceSyncStatus from '../components/FinanceSyncStatus';
 import { db } from '../firebase/config';
-import { calculateBalances, calculateExpenseShares, calculateSettlementSuggestions, getExpenseContributions, type ExpenseFunding } from '../utils/tripUtils';
+import { getExpenseContributions, type ExpenseFunding } from '../utils/tripUtils';
 import { getMemberProfiles } from '../utils/memberProfiles';
 
 interface Trip {
@@ -58,9 +58,10 @@ const TripAnalytics: React.FC = () => {
     return () => { active = false; stop(); };
   }, [tripId, attempt]);
 
-  const trip = useMemo(() => source && source.id === tripId && finance.records
+  const trip = useMemo(() => source && source.id === tripId && finance.records && finance.summary
     ? { ...source, users: participantIds(source.users, finance.records.dummyUsers) }
-    : null, [source, tripId, finance.records]);
+    : null, [source, tripId, finance.records, finance.summary]);
+  const { summary } = finance;
   const { expenses, payments } = finance.records ?? { expenses: [], payments: [] };
   const names = useMemo(() => {
     const labels = new Map<string, string>();
@@ -74,40 +75,26 @@ const TripAnalytics: React.FC = () => {
   }, [members, finance.records]);
 
   const analytics = useMemo(() => {
-    if (!trip) return null;
+    if (!trip || !summary) return null;
 
-    const contribution: Record<string, number> = {};
+    const contribution = Object.fromEntries(summary.people.map(row => [row.id, row.paid]));
+    const sharePerPerson = Object.fromEntries(summary.people.map(row => [row.id, row.share]));
+    const balances = Object.fromEntries(summary.people.map(row => [row.id, row.balance]));
+    const categorySpend = Object.fromEntries(summary.categories.map(row => [row.name, row.amount]));
+    const { settlements, totalAmount: totalExpense } = summary;
     const expensesByPerson: Record<string, Array<{ expense: Expense; paidAmount: number }>> = {};
-    const sharePerPerson = trip.users.reduce<Record<string, number>>((acc, email) => {
-      acc[email] = 0;
-      return acc;
-    }, {});
     expenses.forEach((expense) => {
-      const payers = getExpenseContributions(expense);
-      payers.forEach(({ email, amount }) => {
-        contribution[email] = (contribution[email] || 0) + amount;
+      getExpenseContributions(expense).forEach(({ email, amount }) => {
         (expensesByPerson[email] ??= []).push({ expense, paidAmount: amount });
       });
-      // Match balances and Android: carry single-payer fractions until display.
-      calculateExpenseShares(expense, trip, payers.length > 1).forEach(({ email, amount }) => {
-        if (Object.hasOwn(sharePerPerson, email)) sharePerPerson[email] += amount;
-      });
     });
-    const balances = calculateBalances(expenses, payments, trip);
-    const settlements = calculateSettlementSuggestions(expenses, payments, trip);
-    const categorySpend = expenses.reduce<Record<string, number>>((acc, expense) => {
-      const category = expense.category || 'Other';
-      acc[category] = (acc[category] || 0) + Number(expense.amount || 0);
-      return acc;
-    }, {});
-    const totalExpense = expenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
     const maxContribution = Math.max(1, ...Object.values(contribution));
     const maxBalance = Math.max(1, ...Object.values(balances).map((value) => Math.abs(value)));
     const maxCategorySpend = Math.max(1, ...Object.values(categorySpend));
     const maxShare = Math.max(1, ...Object.values(sharePerPerson));
 
     return { contribution, expensesByPerson, sharePerPerson, balances, settlements, categorySpend, totalExpense, maxContribution, maxBalance, maxCategorySpend, maxShare };
-  }, [expenses, payments, trip]);
+  }, [expenses, summary, trip]);
 
   const getUserName = (email: string) => names.get(email) || email;
 

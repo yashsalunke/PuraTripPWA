@@ -101,6 +101,8 @@ service cloud.firestore {
         && request.resource.data.amount is number && request.resource.data.amount > 0;
       allow delete: if creator(tripId) || admin();
     }
+    // Balances and settlements are calculated only by Cloud Functions.
+    match /trips/{tripId}/finance/{docId} { allow read: if tripWrite(tripId); allow write: if false; }
     match /trips/{tripId}/photos/{docId} { allow read, write: if tripWrite(tripId); }
     match /trips/{tripId}/documents/{docId} { allow read, write: if tripWrite(tripId); }
     match /trips/{tripId}/messages/{docId} { allow read, write: if tripWrite(tripId); }
