@@ -48,7 +48,9 @@ Shared project context for PuraTrip, a group trip-planning PWA. Read into contex
 | `src/pages/Invite.tsx` | Invite preview + join |
 | `src/pages/Support.tsx`, `PrivacyPolicy.tsx`, `TermsOfService.tsx`, `PrivacyChoices.tsx` | Public legal/support/rights pages |
 | `src/pages/NotFound.tsx` | Unknown routes |
-| `src/utils/tripUtils.ts` | Balance/settlement calculations (pure) |
+| `functions/expenseMath.mjs` | Shared balance/settlement math for web + Functions; suggestions follow the **released** Play Store Android method (largest debtor to largest creditor) |
+| `src/utils/tripUtils.ts` | Re-exports expenseMath; expense payer/split editor helpers |
+| `src/utils/financeRecords.ts`, `src/hooks/useTripFinance.ts` | Live full-history finance listeners; publish only server-confirmed records |
 | `src/utils/financeExport.ts` | CSV/PDF finance reports |
 | `src/utils/transactionActivity.ts` | Append-only transaction activity log |
 | `src/utils/writeGate.ts` | `runWriteOnce` write duplication guard |
@@ -203,6 +205,9 @@ Version format: `YYYY.MM.DD.N`. Build leaves versions unchanged. Deployment scri
 ## Important conventions
 
 - Do not commit secrets or real `.env` values.
+- Settlement math changes must ship identically on web, Functions and Android. `tests/fixtures/androidSettlements.json` holds outputs recorded from compiled Android code; do not regenerate it from web code.
+- Play Store Android (labelled 5.0-native) uses the old `financeSettlements(balances)` from Android commit `e004a1a`. Android HEAD uses `SettlementPlanner.kt`, mirrored here as unused `calculateReplaySettlements`. Do not trust a local build's version name as proof of what Play serves.
+- Never calculate balances from limited (`limit(n)`) or cached finance queries; use `watchFinanceRecords`/`useTripFinance`.
 - Do not deploy without owner approval.
 - Every change should include tests or a written reason why testing is not practical.
 - Record deployment/live-verification status honestly; local build success ≠ deployed behavior.

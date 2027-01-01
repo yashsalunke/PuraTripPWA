@@ -6,6 +6,10 @@ export interface ExpenseFunding {
   payerShares?: Record<string, number>;
 }
 
+export function expensePayer(data: { paidBy?: unknown; payer?: unknown }): string;
+export function paymentFrom(data: { fromUser?: unknown; from?: unknown }): string;
+export function paymentTo(data: { toUser?: unknown; to?: unknown }): string;
+
 export interface Expense extends ExpenseFunding {
   splitShares?: Record<string, number>;
   splitWith?: string[];
@@ -41,3 +45,4 @@ interface DatedRecord {
 export function calculateSettlementSuggestions(
   expenses: (Expense & DatedRecord)[], payments: (Payment & DatedRecord)[], trip: Trip,
 ): Array<{ from: string; to: string; amount: number }>;
+export const calculateReplaySettlements: typeof calculateSettlementSuggestions;

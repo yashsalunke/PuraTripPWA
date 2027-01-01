@@ -48,7 +48,7 @@ import {
   BarChart as AnalyticsIcon,
 } from '@mui/icons-material';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { addDoc, collection, deleteDoc, doc, getDocs, Timestamp, writeBatch } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, getDocs, orderBy, query, Timestamp, writeBatch } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
@@ -57,6 +57,8 @@ import { getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage';
 import { UploadManager } from '../services/UploadManager';
 import { isAdminEmail } from '../utils/admin';
 import { getAdminAnalytics } from '../utils/analytics';
+import { participantIds } from '../utils/financeRecords';
+import type { DummyTripUser } from '../features/trip/tripWorkspaceTypes';
 import { calculateBalances, calculateSettlementSuggestions } from '../utils/tripUtils';
 import { FEATURE_FLAG_LABELS, useFeatureFlags, type FeatureFlagKey } from '../contexts/FeatureFlagContext';
 
@@ -129,6 +131,7 @@ interface AdminTripData {
   trip: FirestoreRecord;
   expenses: FirestoreRecord[];
   payments: FirestoreRecord[];
+  guests: DummyTripUser[];
   photos: FirestoreRecord[];
   messages: FirestoreRecord[];
 }
@@ -254,18 +257,20 @@ const Admin: React.FC = () => {
 
         const tripRows = await Promise.all(
           tripsSnapshot.docs.map(async (tripDoc) => {
-            const [expensesSnapshot, paymentsSnapshot, photosSnapshot, messagesSnapshot] = await Promise.all([
-              getDocs(collection(db, 'trips', tripDoc.id, 'expenses')),
-              getDocs(collection(db, 'trips', tripDoc.id, 'payments')),
+            const [expensesSnapshot, paymentsSnapshot, photosSnapshot, messagesSnapshot, guestsSnapshot] = await Promise.all([
+              getDocs(query(collection(db, 'trips', tripDoc.id, 'expenses'), orderBy('timestamp', 'desc'))),
+              getDocs(query(collection(db, 'trips', tripDoc.id, 'payments'), orderBy('timestamp', 'desc'))),
               getDocs(collection(db, 'trips', tripDoc.id, 'photos')),
               getDocs(collection(db, 'trips', tripDoc.id, 'messages')),
+              getDocs(collection(db, 'trips', tripDoc.id, 'dummyUsers')),
             ]);
 
             return {
               id: tripDoc.id,
               trip: { id: tripDoc.id, ...tripDoc.data() },
-              expenses: expensesSnapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() })),
-              payments: paymentsSnapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() })),
+              guests: guestsSnapshot.docs.map(entry => ({ ...entry.data(), id: entry.id } as DummyTripUser)),
+              expenses: expensesSnapshot.docs.map((docSnap) => ({ ...docSnap.data(), id: docSnap.id })),
+              payments: paymentsSnapshot.docs.map((docSnap) => ({ ...docSnap.data(), id: docSnap.id })),
               photos: photosSnapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() })),
               messages: messagesSnapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() })),
             };
@@ -858,7 +863,7 @@ const Admin: React.FC = () => {
             ));
             const money = (value: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Math.abs(value));
             const tripSettlements = userTrips.map((tripData) => {
-              const tripUsers = (Array.isArray(tripData.trip.users) ? tripData.trip.users : []) as string[];
+              const tripUsers = participantIds(Array.isArray(tripData.trip.users) ? tripData.trip.users : [], tripData.guests);
               const balances = calculateBalances(tripData.expenses as never[], tripData.payments as never[], { users: tripUsers });
               const settlements = calculateSettlementSuggestions(tripData.expenses as never[], tripData.payments as never[], { users: tripUsers });
               const balance = Object.entries(balances).find(([email]) => email.toLowerCase() === selectedEmail)?.[1] || 0;
@@ -925,8 +930,9 @@ const Admin: React.FC = () => {
                               {settlements.map((settlement) => {
                                 const owes = settlement.from.toLowerCase() === selectedEmail;
                                 const otherUser = owes ? settlement.to : settlement.from;
+                                const label = tripData.guests.find(guest => guest.id === otherUser)?.username || userLabel(otherUser);
                                 return <Stack key={`${settlement.from}-${settlement.to}-${settlement.amount}`} direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" gap={0.5}>
-                                  <Typography variant="body2">{owes ? `Owes ${userLabel(otherUser)}` : `${userLabel(otherUser)} owes user`}</Typography>
+                                  <Typography variant="body2">{owes ? `Owes ${label}` : `${label} owes user`}</Typography>
                                   <Typography variant="body2" fontWeight={600} color={owes ? 'error.main' : 'success.main'}>{money(settlement.amount)}</Typography>
                                 </Stack>;
                               })}

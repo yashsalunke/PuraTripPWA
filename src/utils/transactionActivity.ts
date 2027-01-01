@@ -1,4 +1,4 @@
-import type { Expense as ExpenseAllocation } from '../../functions/expenseMath.mjs';
+import { expensePayer, paymentFrom, paymentTo, type Expense as ExpenseAllocation } from '../../functions/expenseMath.mjs';
 import { collection, doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import type { DocumentData, Firestore } from 'firebase/firestore';
 
@@ -51,7 +51,7 @@ type TransactionChange = {
 const expenseSnapshot = (data: DocumentData, tripUsers: string[]): ExpenseSnapshot => ({
   description: data.description || '',
   amount: data.amount,
-  paidBy: data.paidBy || '',
+  paidBy: expensePayer(data),
   ...(data.payerAmounts && { payerAmounts: data.payerAmounts }),
   ...(data.payerPayments && { payerPayments: data.payerPayments }),
   ...(data.payerShares && { payerShares: data.payerShares }),
@@ -64,8 +64,8 @@ const expenseSnapshot = (data: DocumentData, tripUsers: string[]): ExpenseSnapsh
 
 // Captures the normalized payment state used by audit history and retry reconciliation.
 const paymentSnapshot = (data: DocumentData): PaymentSnapshot => ({
-  fromUser: data.fromUser || '',
-  toUser: data.toUser || '',
+  fromUser: paymentFrom(data),
+  toUser: paymentTo(data),
   amount: data.amount,
   method: data.method || '',
 });

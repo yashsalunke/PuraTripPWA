@@ -172,6 +172,7 @@ const createFirestore = (transactionType, initialData, options = {}) => {
     },
   };
   const { changeTransactionWithActivity } = loadUtility('transactionActivity.ts', {
+    '../../functions/expenseMath.mjs': require('../functions/expenseMath.mjs'),
     'firebase/firestore': firestore,
   });
   return {
@@ -364,6 +365,16 @@ test('missing actor rejects before allocating or writing transaction history', a
   assert.deepEqual(firestore.attempts, []);
   assert.deepEqual(firestore.current(), expense);
   assert.deepEqual(firestore.history(), []);
+});
+
+test('legacy Android finance fields survive in the audit history after a deletion', async () => {
+  const [from, to] = members;
+  const payment = createFirestore('payment', { from, to, amount: 40 });
+  await payment.change(null);
+  assert.deepEqual(payment.history()[0].before, { fromUser: from, toUser: to, amount: 40, method: '' });
+  const expense = createFirestore('expense', { payer: to, amount: 40 });
+  await expense.change(null);
+  assert.equal(expense.history()[0].before.paidBy, to);
 });
 
 test('payment and share details survive audit snapshots even when totals stay unchanged', async () => {

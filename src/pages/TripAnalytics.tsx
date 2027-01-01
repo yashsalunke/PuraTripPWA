@@ -2,10 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Avatar, Box, Button, Card, CardContent, Container, Stack, Typography } from '@mui/material';
 import { ArrowBack as BackIcon, BarChart as ChartIcon } from '@mui/icons-material';
-import { collection, doc, getDoc, getDocs, orderBy, query } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { participantIds } from '../utils/financeRecords';
+import { useTripFinance } from '../hooks/useTripFinance';
+import FinanceSyncStatus from '../components/FinanceSyncStatus';
 import { db } from '../firebase/config';
 import { calculateBalances, calculateExpenseShares, calculateSettlementSuggestions, getExpenseContributions, type ExpenseFunding } from '../utils/tripUtils';
-import PageLoadingSkeleton from '../components/PageLoadingSkeleton';
 import { getMemberProfiles } from '../utils/memberProfiles';
 
 interface Trip {
@@ -21,13 +23,6 @@ interface Expense extends ExpenseFunding {
   category?: string;
 }
 
-interface Payment {
-  id: string;
-  fromUser: string;
-  toUser: string;
-  amount: number;
-}
-
 const currency = (amount: number) => `₹${Math.round(amount).toLocaleString('en-IN')}`;
 
 const Bar = ({ value, max, color = 'primary.main' }: { value: number; max: number; color?: string }) => (
@@ -39,50 +34,44 @@ const Bar = ({ value, max, color = 'primary.main' }: { value: number; max: numbe
 const TripAnalytics: React.FC = () => {
   const { tripId } = useParams<{ tripId: string }>();
   const navigate = useNavigate();
-  const [trip, setTrip] = useState<Trip | null>(null);
-  const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [users, setUsers] = useState<Record<string, { name?: string; email?: string }>>({});
-  const [loading, setLoading] = useState(true);
+  const [source, setSource] = useState<Trip | null>(null);
+  const [members, setMembers] = useState<Record<string, { name?: string; email?: string }>>({});
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const finance = useTripFinance(tripId);
 
   useEffect(() => {
     if (!tripId) return;
-
-    const loadAnalytics = async () => {
-      setLoading(true);
-      const [tripSnap, expensesSnap, paymentsSnap, usersSnap, tripOnlySnap] = await Promise.all([
-        getDoc(doc(db, 'trips', tripId)),
-        getDocs(query(collection(db, 'trips', tripId, 'expenses'), orderBy('timestamp', 'desc'))),
-        getDocs(query(collection(db, 'trips', tripId, 'payments'), orderBy('timestamp', 'desc'))),
-        getMemberProfiles(tripId),
-        getDocs(collection(db, 'trips', tripId, 'dummyUsers')),
-      ]);
-
-      const tripOnly = tripOnlySnap.docs.filter(item => !item.data().mergedInto);
-      if (tripSnap.exists()) {
-        const data = tripSnap.data() as Omit<Trip, 'id'>;
-        const users = [...new Set([...data.users, ...tripOnly.map(item => item.id)])];
-        setTrip({ id: tripSnap.id, ...data, users });
+    let active = true;
+    const stop = onSnapshot(doc(db, 'trips', tripId), { includeMetadataChanges: true }, snapshot => {
+      if (!snapshot.exists() || snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) {
+        setSource(null);
+        if (!snapshot.exists() && !snapshot.metadata.fromCache) setFailed(true);
+        return;
       }
-      setExpenses(expensesSnap.docs.map((item) => ({ id: item.id, ...(item.data() as Omit<Expense, 'id'>) })));
-      setPayments(paymentsSnap.docs.map((item) => ({ id: item.id, ...(item.data() as Omit<Payment, 'id'>) })));
+      setSource({ ...snapshot.data(), id: snapshot.id } as Trip);
+      setFailed(false);
+    }, () => setFailed(true));
+    getMemberProfiles(tripId).then(profiles => {
+      if (active) setMembers(profiles);
+    }).catch(() => { if (active) setMembers({}); });
+    return () => { active = false; stop(); };
+  }, [tripId, attempt]);
 
-      const usersMap: Record<string, { name?: string; email?: string }> = {};
-      tripOnly.forEach(item => {
-        usersMap[item.id] = { name: item.data().username?.trim() || 'Trip-only participant' };
-      });
-      Object.values(usersSnap).forEach((data) => {
-        if (data.email) usersMap[data.email] = { email: data.email, name: data.name };
-      });
-      setUsers(usersMap);
-      setLoading(false);
-    };
-
-    loadAnalytics().catch((error) => {
-      console.error('Failed to load analytics', error);
-      setLoading(false);
-    });
-  }, [tripId]);
+  const trip = useMemo(() => source && source.id === tripId && finance.records
+    ? { ...source, users: participantIds(source.users, finance.records.dummyUsers) }
+    : null, [source, tripId, finance.records]);
+  const { expenses, payments } = finance.records ?? { expenses: [], payments: [] };
+  const names = useMemo(() => {
+    const labels = new Map<string, string>();
+    for (const member of Object.values(members)) {
+      if (member.email && member.name) labels.set(member.email, member.name);
+    }
+    for (const guest of finance.records?.dummyUsers || []) {
+      if (!guest.mergedInto) labels.set(guest.id, guest.username?.trim() || 'Trip-only participant');
+    }
+    return labels;
+  }, [members, finance.records]);
 
   const analytics = useMemo(() => {
     if (!trip) return null;
@@ -120,12 +109,14 @@ const TripAnalytics: React.FC = () => {
     return { contribution, expensesByPerson, sharePerPerson, balances, settlements, categorySpend, totalExpense, maxContribution, maxBalance, maxCategorySpend, maxShare };
   }, [expenses, payments, trip]);
 
-  const getUserName = (email: string) => users[email]?.name || email;
+  const getUserName = (email: string) => names.get(email) || email;
 
-  if (loading || !trip || !analytics) {
-    return (
-      <PageLoadingSkeleton />
-    );
+  if (failed || !trip || !analytics) {
+    return <FinanceSyncStatus failed={failed || finance.failed} retry={() => {
+      setFailed(false);
+      setAttempt(value => value + 1);
+      finance.retry();
+    }} />;
   }
 
   return (

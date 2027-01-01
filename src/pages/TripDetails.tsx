@@ -5,7 +5,10 @@ import { Typography, Box, Fab, Paper, Button } from '@mui/material';
 import { AttachMoney as MoneyIcon } from '@mui/icons-material';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, setDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit, startAfter, type QueryDocumentSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot, collection, addDoc, Timestamp, query, orderBy, updateDoc, deleteDoc, setDoc, arrayRemove, arrayUnion, getDocs, limit, startAfter, type QueryDocumentSnapshot } from 'firebase/firestore';
+import { useTripFinance } from '../hooks/useTripFinance';
+import { participantIds as financeParticipants } from '../utils/financeRecords';
+import FinanceSyncStatus from '../components/FinanceSyncStatus';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import { db, auth, appCheck } from '../firebase/config';
 import { functions } from '../firebase/config';
@@ -34,7 +37,7 @@ import { findUserByPhoneNumber, looksLikePhoneNumber } from '../utils/profile';
 import { getMemberProfiles, getTripSettlementProfiles } from '../utils/memberProfiles';
 import { changeTransactionWithActivity, changeTripNameWithActivity } from '../utils/transactionActivity';
 import type { TripActivity } from '../utils/transactionActivity';
-import type { DownloadableMedia, DummyTripUser, TripDocumentRecord as TripDocument, TripExpense as Expense, TripMedia as Photo, TripPayment as Payment, TripUser as User, TripWorkspace as Trip } from '../features/trip/tripWorkspaceTypes';
+import type { DownloadableMedia, TripDocumentRecord as TripDocument, TripExpense as Expense, TripMedia as Photo, TripPayment as Payment, TripUser as User, TripWorkspace as Trip } from '../features/trip/tripWorkspaceTypes';
 import TripSectionNavigation, { TRIP_SECTIONS } from '../components/trip/TripSectionNavigation';
 import { useFeatureFlags, type FeatureFlagKey } from '../contexts/FeatureFlagContext';
 import TripDetailsMenus from '../components/trip/TripDetailsMenus';
@@ -56,9 +59,17 @@ const EmergencyPackTab = lazy(() => import('../components/EmergencyPackTab'));
 
 // 48 is divisible by the 2, 3, and 4-column gallery layouts, so each page begins on a new row.
 const MEDIA_PAGE_SIZE = 48;
+const EMPTY_FINANCE = { expenses: [], payments: [], dummyUsers: [] };
 const EMPTY_EXPENSE_PAYERS: ExpensePayerSelection = { payers: [], mode: 'equal', amounts: {} };
 
+// Reset editors, listeners and pending writes when navigating between trips.
 const TripDetails: React.FC = () => {
+  const { tripId } = useParams();
+  const { user } = usePrivacy();
+  return <TripWorkspace key={JSON.stringify([user?.uid, tripId])} />;
+};
+
+const TripWorkspace: React.FC = () => {
   const { isEnabled } = useFeatureFlags();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -71,7 +82,10 @@ const TripDetails: React.FC = () => {
   const [trip, setTrip] = useState<Trip | null>(null);
   const [accessDenied, setAccessDenied] = useState(false);
   const [creatorName, setCreatorName] = useState('');
-  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const finance = useTripFinance(trip?.id === tripId && !accessDenied ? tripId : undefined);
+  const [tripSynced, setTripSynced] = useState(false);
+  const financeReady = Boolean(tripSynced && finance.records);
+  const { expenses, payments, dummyUsers } = finance.records ?? EMPTY_FINANCE;
   const [photos, setPhotos] = useState<Photo[]>([]);
   const activePhotos = useMemo(() => photos.filter((photo) => !photo.deletedAt), [photos]);
   const deletedPhotos = useMemo(() => photos.filter((photo) => Boolean(photo.deletedAt)), [photos]);
@@ -79,7 +93,6 @@ const TripDetails: React.FC = () => {
   const [hasMoreMedia, setHasMoreMedia] = useState(true);
   const [loadingMoreMedia, setLoadingMoreMedia] = useState(false);
   const [documents, setDocuments] = useState<TripDocument[]>([]);
-  const [payments, setPayments] = useState<Payment[]>([]);
   const [chatUnreadCount, setChatUnreadCount] = useState(0);
   const [pendingChecklistCount, setPendingChecklistCount] = useState(0);
   const [openDecisionCount, setOpenDecisionCount] = useState(0);
@@ -88,7 +101,6 @@ const TripDetails: React.FC = () => {
   const transactionActivities = transactionHistory && transactionHistory.tripId === tripId ? transactionHistory.activities : [];
   const [users, setUsers] = useState<Record<string, User>>({});
   const [directoryEmails, setDirectoryEmails] = useState<string[]>([]);
-  const [dummyUsers, setDummyUsers] = useState<DummyTripUser[]>([]);
   const previewMode = isAdminPreviewMode();
   const { profile: ownProfile } = usePrivacy();
   const perspectiveEmail = getAdminPreviewEmail() || auth.currentUser?.email || ownProfile?.email || '';
@@ -112,7 +124,7 @@ const TripDetails: React.FC = () => {
   const [paymentToUser, setPaymentToUser] = useState('');
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
-  const [paymentPrefilledFromSettlement, setPaymentPrefilledFromSettlement] = useState(false);
+  const [paymentSuggestion, setPaymentSuggestion] = useState<{ from: string; to: string; amount: number } | null>(null);
   const [paymentMenuAnchor, setPaymentMenuAnchor] = useState<null | HTMLElement>(null);
   const [paymentMenuPayment, setPaymentMenuPayment] = useState<Payment | null>(null);
   const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
@@ -148,11 +160,11 @@ const TripDetails: React.FC = () => {
     return profile?.name || (profile as User & { displayName?: string } | undefined)?.displayName || dummyUsers.find((user) => user.id === email)?.username || email;
   };
   const getUserLabel = (email: string) => formatUserNameEmail(email, getUserName);
-  const participantIds = useMemo(() => [...trip?.users || [], ...dummyUsers.filter((user) => !user.mergedInto).map((user) => user.id)], [trip?.users, dummyUsers]);
+  const participantIds = useMemo(() => financeParticipants(trip?.users || [], dummyUsers), [trip?.users, dummyUsers]);
   const financeTrip = useMemo(() => ({ ...(trip || {}), users: participantIds } as Trip), [trip, participantIds]);
   const settlements = useMemo(
-    () => calculateSettlementSuggestions(expenses, payments, financeTrip),
-    [expenses, payments, financeTrip],
+    () => financeReady ? calculateSettlementSuggestions(expenses, payments, financeTrip) : [],
+    [financeReady, expenses, payments, financeTrip],
   );
   const validateEmail = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const formatRupeeAmount = (amount: number): string => `₹${Math.round(amount).toLocaleString('en-IN')}`;
@@ -161,17 +173,6 @@ const TripDetails: React.FC = () => {
   const requestedFlag = requestedSection && sectionFlags[requestedSection.slug];
   const defaultTab = isEnabled('finances') ? 1 : 0;
   const tabValue = requestedFlag && !isEnabled(requestedFlag) ? 0 : (requestedSection?.value ?? defaultTab);
-  const canAccessTrip = (candidate: Trip) => {
-    const email = perspectiveEmail.toLowerCase();
-    return Boolean(email && ([...(candidate.users || []), candidate.createdBy].some((member) => String(member || '').toLowerCase() === email)));
-  };
-  const applyTripAccess = (candidate: Trip) => {
-    const allowed = canAccessTrip(candidate);
-    setAccessDenied(!allowed);
-    if (!allowed && candidate.createdBy) {
-      setCreatorName('Trip organiser');
-    }
-  };
   const setTripSection = (nextValue: number, replace = false) => {
     const section = TRIP_SECTIONS.find((item) => item.value === nextValue) || TRIP_SECTIONS[0];
     const flag = sectionFlags[section.slug];
@@ -179,6 +180,8 @@ const TripDetails: React.FC = () => {
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('section', section.slug);
     nextParams.delete('document');
+    nextParams.delete('expense');
+    nextParams.delete('payment');
     if (section.slug === 'chat' && tripId) {
       localStorage.setItem(`puratrip:chat-seen:${tripId}`, String(Date.now()));
       setChatUnreadCount(0);
@@ -208,15 +211,16 @@ const TripDetails: React.FC = () => {
   }, [tripId]);
 
   useEffect(() => {
-    if (searchParams.get('addExpense') === '1' && trip) {
+    if (searchParams.get('addExpense') === '1' && trip && financeReady) {
       openAddExpenseDialog();
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete('addExpense');
       setSearchParams(nextParams, { replace: true });
     }
-  }, [searchParams, trip]);
+  }, [searchParams, trip, financeReady]);
 
   useEffect(() => {
+    if (!financeReady) return;
     const expenseId = searchParams.get('expense');
     const paymentId = searchParams.get('payment');
     if (expenseId && expenses.length) {
@@ -238,7 +242,7 @@ const TripDetails: React.FC = () => {
         setAddPaymentOpen(true);
       }
     }
-  }, [expenses, payments, searchParams, trip?.users]);
+  }, [financeReady, expenses, payments, searchParams, trip?.users]);
 
   // Create a filtered users object containing only trip participants
   const tripUsers = trip?.users ? trip.users.reduce((acc, email) => {
@@ -282,53 +286,25 @@ const TripDetails: React.FC = () => {
       .filter((email) => tripUserSet.has(email));
   };
 
-  // Eager one-time fetch to speed up cold loads (direct URL / refresh)
-  // Fetch top recent items and trip doc quickly before realtime listeners populate
+  // A cached trip may open non-financial sections while membership syncs.
   useEffect(() => {
-    if (!tripId) return;
-
-    (async () => {
-      try {
-        // don't override if already set from cache
-        if (!trip) {
-          const tripSnap = await getDoc(doc(db, 'trips', tripId));
-          if (tripSnap.exists()) {
-            const loadedTrip = { ...(tripSnap.data() as Trip), id: tripSnap.id };
-            setTrip(loadedTrip);
-            applyTripAccess(loadedTrip);
-            if (!canAccessTrip(loadedTrip)) return;
-          }
-        }
-        if (trip && !canAccessTrip(trip)) return;
-
-        // Load all media metadata so selection, filtering, sorting, and grouping apply to the full collection.
-        const expSnap = await getDocs(query(collection(db, 'trips', tripId, 'expenses'), orderBy('timestamp', 'desc')));
-        const expensesData: Expense[] = [];
-        expSnap.forEach((d) => expensesData.push({ ...(d.data() as Expense), id: d.id }));
-        if (expensesData.length) setExpenses(expensesData);
-
-        const photosSnap = await getDocs(query(collection(db, 'trips', tripId, 'photos'), orderBy('uploadedAt', 'desc')));
-        const photosData: Photo[] = [];
-        photosSnap.forEach((d) => { const data = d.data() as Photo; photosData.push({ ...data, id: d.id }); });
-        mediaCursorRef.current = null;
-        setHasMoreMedia(false);
-        setPhotos(photosData);
-
-        const documentsSnap = await getDocs(query(collection(db, 'trips', tripId, 'documents'), orderBy('uploadedAt', 'desc'), limit(50)));
-        const documentsData: TripDocument[] = [];
-        documentsSnap.forEach((d) => documentsData.push({ ...(d.data() as TripDocument), id: d.id }));
-        if (documentsData.length) setDocuments(documentsData);
-
-        const paySnap = await getDocs(query(collection(db, 'trips', tripId, 'payments'), orderBy('timestamp', 'desc'), limit(50)));
-        const paymentsData: Payment[] = [];
-        paySnap.forEach((d) => paymentsData.push({ ...(d.data() as Payment), id: d.id }));
-        if (paymentsData.length) setPayments(paymentsData);
-      } catch (err) {
-        if ((err as { code?: string }).code === 'permission-denied') { setAccessDenied(true); return; }
-        console.error('Initial trip fetch failed', err);
+    if (!tripId || !perspectiveEmail) return;
+    return onSnapshot(doc(db, 'trips', tripId), { includeMetadataChanges: true }, snapshot => {
+      if (!snapshot.exists()) {
+        setTripSynced(false);
+        if (!snapshot.metadata.fromCache) setAccessDenied(true);
+        return;
       }
-    })();
-  }, [tripId]);
+      const current = { ...snapshot.data(), id: snapshot.id } as Trip;
+      setTrip(current);
+      setTripSynced(!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites);
+      const allowed = [...(current.users || []), current.createdBy].some(
+        member => member?.toLowerCase() === perspectiveEmail.toLowerCase(),
+      );
+      setAccessDenied(!allowed);
+      if (!allowed && current.createdBy) setCreatorName('Trip organiser');
+    }, () => setAccessDenied(true));
+  }, [tripId, perspectiveEmail]);
 
   useEffect(() => {
     if (!tripId || !trip || accessDenied) return;
@@ -342,37 +318,6 @@ const TripDetails: React.FC = () => {
   // Subscriptions to realtime updates
   useEffect(() => {
     if (!tripId || !trip || accessDenied) return;
-
-    const unsubscribeTrip = onSnapshot(doc(db, 'trips', tripId), (doc) => {
-      if (doc.exists()) {
-        const updatedTrip = { ...(doc.data() as Trip), id: doc.id };
-        setTrip(updatedTrip);
-        applyTripAccess(updatedTrip);
-      }
-    });
-    const unsubscribeDummyUsers = onSnapshot(
-      collection(db, 'trips', tripId, 'dummyUsers'),
-      (snapshot) => {
-        const loadedDummyUsers = snapshot.docs.map((entry) => ({ id: entry.id, ...(entry.data() as Omit<DummyTripUser, 'id'>) }));
-        setDummyUsers(loadedDummyUsers);
-      },
-      (error) => console.error('[TripDetails] Dummy users listener failed', {
-        path: `trips/${tripId}/dummyUsers`,
-        code: error.code,
-        message: error.message,
-        auth: auth.currentUser ? { uid: auth.currentUser.uid, email: auth.currentUser.email } : null,
-      }),
-    );
-    const unsubscribeExpenses = onSnapshot(
-      query(collection(db, 'trips', tripId, 'expenses'), orderBy('timestamp', 'desc')),
-      (snapshot) => {
-        const expensesData: Expense[] = [];
-        snapshot.forEach((doc) => {
-          expensesData.push({ ...(doc.data() as Expense), id: doc.id });
-        });
-        setExpenses(expensesData);
-      }
-    );
 
     const unsubscribePhotos = onSnapshot(
       query(collection(db, 'trips',tripId,'photos'), orderBy('uploadedAt', 'desc')),
@@ -404,17 +349,6 @@ const TripDetails: React.FC = () => {
       }
     );
 
-    const unsubscribePayments = onSnapshot(
-      query(collection(db, 'trips', tripId, 'payments'), orderBy('timestamp', 'desc')),
-      (snapshot) => {
-        const paymentsData: Payment[] = [];
-        snapshot.forEach((doc) => {
-          paymentsData.push({ ...(doc.data() as Payment), id: doc.id });
-        });
-        setPayments(paymentsData);
-      }
-    );
-
     const memberEmails = trip?.users || [];
     if (memberEmails.length) {
       getTripSettlementProfiles(tripId).then((usersData) => {
@@ -423,14 +357,10 @@ const TripDetails: React.FC = () => {
     }
 
     return () => {
-      unsubscribeTrip();
-      unsubscribeDummyUsers();
-      unsubscribeExpenses();
       unsubscribePhotos();
       unsubscribeDocuments();
-      unsubscribePayments();
     };
-  }, [tripId, trip?.users?.join('|')]);
+  }, [tripId, trip?.users?.join('|'), accessDenied]);
 
   useEffect(() => {
     if (!tripId) return;
@@ -478,12 +408,9 @@ const TripDetails: React.FC = () => {
 
     // Defer setting state to avoid synchronous cascading renders
     Promise.resolve().then(() => {
-      if (cached.trip && !trip) setTrip(cached.trip);
-      if (cached.expenses && expenses.length === 0) setExpenses(cached.expenses);
       if (cached.photos && photos.length === 0) setPhotos(cached.photos);
-      if (cached.payments && payments.length === 0) setPayments(cached.payments);
     });
-  }, [tripId, cacheReady, getTripData, trip, expenses.length, photos.length, payments.length]);
+  }, [tripId, cacheReady, getTripData, photos.length]);
 
   useEffect(() => {
     mediaCursorRef.current = null;
@@ -880,7 +807,7 @@ const TripDetails: React.FC = () => {
   };
 
   const handleEditPayment = (payment: Payment) => {
-    setPaymentPrefilledFromSettlement(false);
+    setPaymentSuggestion(null);
     setEditingPayment(payment);
     setPaymentFromUser(payment.fromUser);
     setPaymentToUser(payment.toUser);
@@ -892,8 +819,8 @@ const TripDetails: React.FC = () => {
 
   const handleDeletePayment = async () => {
     if (!deletePaymentId || !tripId || !trip) return;
-    const actor = auth.currentUser?.email;
-    if (!actor || financeSubmitInProgressRef.current) return;
+    const actor = perspectiveEmail;
+    if (!financeReady || previewMode || !actor || financeSubmitInProgressRef.current) return;
     const payment = payments.find(p => p.id === deletePaymentId);
     if (!payment) return;
     const recipients = trip.users ? [...trip.users] : [];
@@ -905,7 +832,7 @@ const TripDetails: React.FC = () => {
         transactionType: 'payment',
         transactionId: deletePaymentId,
         actor,
-          actorUid: auth.currentUser?.uid || '',
+        actorUid: auth.currentUser?.uid || '',
         after: null,
       }, trip.users);
       setDeletePaymentId(null);
@@ -1097,6 +1024,7 @@ const TripDetails: React.FC = () => {
 
   const handleRemoveDummyUser = async (id: string) => {
     if (!tripId || !trip || perspectiveEmail !== trip.createdBy) return;
+    if (!financeReady) return;
     const dummy = dummyUsers.find((user) => user.id === id);
     if (!dummy) return;
     if (expenses.some((expense) => getExpenseContributions(expense).some(({ email }) => email === id) || expense.splitWith?.includes(id))
@@ -1216,7 +1144,7 @@ const TripDetails: React.FC = () => {
     }
 
     if (!paymentMethod) {
-      setPaymentMethodError('Please method of the payment');
+      setPaymentMethodError('Choose a payment method');
       hasErrors = true;
     }
 
@@ -1243,6 +1171,7 @@ const TripDetails: React.FC = () => {
   const handleAddExpense = async () => {
     // Lock before validation so rapid clicks cannot enter while React is rendering the disabled state.
     const user = auth.currentUser;
+    if (!financeReady) { toast.info('Wait for expenses and payments to finish syncing.'); return; }
     if (!tripId || !trip || !user || trip.isActive === false || previewMode || !isEnabled('finances') || financeSubmitInProgressRef.current) return;
     financeSubmitInProgressRef.current = true;
 
@@ -1265,22 +1194,17 @@ const TripDetails: React.FC = () => {
         await changeTransactionWithActivity(db, tripId, {
           transactionType: 'expense',
           transactionId: editingExpense.id,
-          actor: user.email || '',
+          actor: perspectiveEmail,
           actorUid: user.uid,
           after: expenseFields,
         }, participantIds);
-
-        setExpenses((current) => current.map((expense) => expense.id === editingExpense.id ? {
-          ...expense,
-          ...expenseFields,
-        } : expense));
 
         // Notify other users about expense update
         await notifyTrip(
           recipients,
           'expense_updated',
           'Expense Updated',
-          `${getUserLabel(user.email || '')} updated expense: ${expenseDesc} (${formatRupeeAmount(amount)})`,
+          `${getUserLabel(perspectiveEmail)} updated expense: ${expenseDesc} (${formatRupeeAmount(amount)})`,
           { relatedExpenseId: editingExpense.id }
         );
       } else {
@@ -1353,8 +1277,8 @@ const TripDetails: React.FC = () => {
 
   const handleDeleteExpense = async () => {
     if (!deleteExpenseId || !tripId || !trip) return;
-    const actor = auth.currentUser?.email;
-    if (!actor || financeSubmitInProgressRef.current) return;
+    const actor = perspectiveEmail;
+    if (!financeReady || previewMode || !actor || financeSubmitInProgressRef.current) return;
     const expense = expenses.find(e => e.id === deleteExpenseId);
     if (!expense) return;
 
@@ -1367,7 +1291,7 @@ const TripDetails: React.FC = () => {
         transactionType: 'expense',
         transactionId: deleteExpenseId,
         actor,
-          actorUid: auth.currentUser?.uid || '',
+        actorUid: auth.currentUser?.uid || '',
         after: null,
       }, trip.users);
       setDeleteExpenseId(null);
@@ -1390,9 +1314,20 @@ const TripDetails: React.FC = () => {
   const handleAddPayment = async () => {
     // Lock before validation so rapid clicks cannot enter while React is rendering the disabled state.
     const user = auth.currentUser;
+    if (!financeReady) { toast.info('Wait for expenses and payments to finish syncing.'); return; }
     if (!tripId || !trip || !user || trip.isActive === false || previewMode || !isEnabled('finances') || financeSubmitInProgressRef.current) return;
     financeSubmitInProgressRef.current = true;
 
+    // A group member may have recorded this payment while the editor was open.
+    // A retry with an existing request ID must still be allowed to confirm its write.
+    if (paymentSuggestion && !paymentRequest.current && !settlements.some(row =>
+      row.from === paymentSuggestion.from && row.to === paymentSuggestion.to && row.amount === paymentSuggestion.amount)) {
+      financeSubmitInProgressRef.current = false;
+      setAddPaymentOpen(false);
+      setPaymentSuggestion(null);
+      toast.info('The suggested payment changed. Review the latest settlement before recording a payment.');
+      return;
+    }
     if (!validatePaymentForm()) {
       financeSubmitInProgressRef.current = false;
       return;
@@ -1409,7 +1344,7 @@ const TripDetails: React.FC = () => {
         await changeTransactionWithActivity(db, tripId, {
           transactionType: 'payment',
           transactionId: editingPayment.id,
-          actor: user.email || '',
+          actor: perspectiveEmail,
           actorUid: user.uid,
           after: {
             fromUser: paymentFromUser,
@@ -1424,7 +1359,7 @@ const TripDetails: React.FC = () => {
           recipients,
           'payment_updated',
           'Payment Updated',
-          `${getUserLabel(user.email || '')} updated a payment: ${formatRupeeAmount(amount)}`,
+          `${getUserLabel(perspectiveEmail)} updated a payment: ${formatRupeeAmount(amount)}`,
           { relatedPaymentId: editingPayment.id }
         );
       } else {
@@ -1448,7 +1383,7 @@ const TripDetails: React.FC = () => {
       setPaymentToUser('');
       setPaymentAmount('');
       setPaymentMethod('');
-      setPaymentPrefilledFromSettlement(false);
+      setPaymentSuggestion(null);
       setEditingPayment(null);
     } catch (error) {
       console.error('Error saving payment:', error);
@@ -1504,15 +1439,15 @@ const TripDetails: React.FC = () => {
         onDeleteExpense={setDeleteExpenseId}
         onDeletePayment={setDeletePaymentId}
         canEditExpense={Boolean(expenseMenuExpense && auth.currentUser && (expenseMenuExpense.createdByUid === auth.currentUser.uid || trip.createdBy === auth.currentUser.email))}
-        canDeleteExpense={Boolean(expenseMenuExpense && trip.createdBy === auth.currentUser?.email)}
+        canDeleteExpense={Boolean(expenseMenuExpense && trip.createdBy === perspectiveEmail)}
         canEditPayment={Boolean(paymentMenuPayment && auth.currentUser && (paymentMenuPayment.createdByUid === auth.currentUser.uid || trip.createdBy === auth.currentUser.email))}
-        canDeletePayment={Boolean(paymentMenuPayment && trip.createdBy === auth.currentUser?.email)}
+        canDeletePayment={Boolean(paymentMenuPayment && trip.createdBy === perspectiveEmail)}
       />
 
       <Box sx={{ px: { xs: 1.25, sm: 2, md: 4 }, py: { xs: 1.25, md: 3 }, maxWidth: 1440, mx: 'auto' }}>
         <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, alignItems: 'stretch', gap: { xs: 0, md: 3 } }}>
           <TripSectionNavigation value={tabValue} onChange={setTripSection} attention={{ finances: personalSettlementCount, chat: chatUnreadCount, checklist: pendingChecklistCount, decisions: openDecisionCount }} />
-          {tabValue === 0 && isEnabled('finances') && (
+          {financeReady && tabValue === 0 && isEnabled('finances') && (
             <Fab color="primary" variant="extended" aria-label="Add an expense" onClick={openAddExpenseDialog} sx={{ display: { xs: 'flex', sm: 'none' }, position: 'fixed', right: 16, bottom: 'calc(76px + env(safe-area-inset-bottom))', zIndex: (theme) => theme.zIndex.speedDial, minHeight: 60, px: 3, boxShadow: 4 }}>
               <MoneyIcon sx={{ mr: 1 }} /> Add expense
             </Fab>
@@ -1525,8 +1460,10 @@ const TripDetails: React.FC = () => {
           '& input, & textarea, & select': { pointerEvents: 'none', opacity: 0.55 },
           '& a': { pointerEvents: 'none', opacity: 0.55 },
         } : {}) }}>
-        {tabValue === 1 && isEnabled('finances') && (
+        {!financeReady && [0, 1, 4, 9].includes(tabValue) && <FinanceSyncStatus failed={finance.failed} retry={finance.retry} />}
+        {financeReady && tabValue === 1 && isEnabled('finances') && (
           <FinancesTab
+            viewerEmail={perspectiveEmail}
             trip={financeTrip}
             expenses={expenses}
             payments={payments}
@@ -1537,10 +1474,11 @@ const TripDetails: React.FC = () => {
             onExpenseMenuOpen={(e, expense) => { setExpenseMenuAnchor(e.currentTarget); setExpenseMenuExpense(expense); }}
             onPaymentMenuOpen={(e, payment) => { handlePaymentMenuOpen(e, payment); }}
             onSettlementClick={(from, to, amount) => {
-              setPaymentPrefilledFromSettlement(true);
+              setPaymentSuggestion({ from, to, amount });
+              setEditingPayment(null);
               setPaymentFromUser(from);
               setPaymentToUser(to);
-              setPaymentAmount(amount.toString());
+              setPaymentAmount(Math.round(amount).toString());
               setPaymentMethod('');
               setPaymentFromError('');
               setPaymentToError('');
@@ -1549,7 +1487,7 @@ const TripDetails: React.FC = () => {
               setAddPaymentOpen(true);
             }}
             onOpenAddExpense={openAddExpenseDialog}
-            onOpenAddPayment={() => { setPaymentPrefilledFromSettlement(false); setEditingPayment(null); setPaymentFromUser(''); setPaymentToUser(''); setPaymentAmount(''); setPaymentMethod(''); setPaymentFromError(''); setPaymentToError(''); setPaymentAmountError(''); setPaymentMethodError(''); setAddPaymentOpen(true); }}
+            onOpenAddPayment={() => { setPaymentSuggestion(null); setEditingPayment(null); setPaymentFromUser(''); setPaymentToUser(''); setPaymentAmount(''); setPaymentMethod(''); setPaymentFromError(''); setPaymentToError(''); setPaymentAmountError(''); setPaymentMethodError(''); setAddPaymentOpen(true); }}
             actionsHidden={addExpenseOpen || addPaymentOpen || Boolean(financeProgressLabel)}
             readOnly={isArchived || previewMode}
           />
@@ -1598,7 +1536,7 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 4 && isEnabled('people') && (
+        {financeReady && tabValue === 4 && isEnabled('people') && (
           <ParticipantsTab
             trip={trip}
             users={users}
@@ -1645,7 +1583,7 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 9 && isEnabled('timeline') && (
+        {financeReady && tabValue === 9 && isEnabled('timeline') && (
           <TripTimelineTab
             activities={transactionActivities}
             expenses={expenses}
@@ -1657,8 +1595,9 @@ const TripDetails: React.FC = () => {
           />
         )}
 
-        {tabValue === 0 && (
+        {financeReady && tabValue === 0 && (
           <TripRecapTab
+            viewerEmail={perspectiveEmail}
             trip={trip}
             expenses={expenses}
             payments={payments}
@@ -1694,7 +1633,7 @@ const TripDetails: React.FC = () => {
       </Box>
 
       <AddExpenseDialog
-        open={addExpenseOpen}
+        open={addExpenseOpen && financeReady}
         onClose={() => { expenseRequest.current = null; setAddExpenseOpen(false); setEditingExpense(null); setExpenseDesc(''); setExpenseAmount(''); setExpenseCategory('Food'); setExpensePayers(EMPTY_EXPENSE_PAYERS); setExpenseSplitWith([]); setExpenseSplitMode('equal'); setExpenseSplitValues({}); setExpenseDescError(''); setExpenseAmountError(''); setExpensePaidByError(''); setExpenseSplitWithError(''); }}
         editingExpense={editingExpense}
         expenseDesc={expenseDesc}
@@ -1728,10 +1667,10 @@ const TripDetails: React.FC = () => {
       />
 
       <AddPaymentDialog
-        open={addPaymentOpen}
-        onClose={() => { paymentRequest.current = null; setAddPaymentOpen(false); setPaymentPrefilledFromSettlement(false); setEditingPayment(null); setPaymentFromUser(''); setPaymentToUser(''); setPaymentAmount(''); setPaymentMethod(''); setPaymentFromError(''); setPaymentToError(''); setPaymentAmountError(''); setPaymentMethodError('') }}
+        open={addPaymentOpen && financeReady}
+        onClose={() => { paymentRequest.current = null; setAddPaymentOpen(false); setPaymentSuggestion(null); setEditingPayment(null); setPaymentFromUser(''); setPaymentToUser(''); setPaymentAmount(''); setPaymentMethod(''); setPaymentFromError(''); setPaymentToError(''); setPaymentAmountError(''); setPaymentMethodError('') }}
         editingPayment={editingPayment}
-        settlementPrefill={paymentPrefilledFromSettlement}
+        settlementPrefill={Boolean(paymentSuggestion)}
         paymentFromUser={paymentFromUser}
         setPaymentFromUser={setPaymentFromUser}
         paymentToUser={paymentToUser}

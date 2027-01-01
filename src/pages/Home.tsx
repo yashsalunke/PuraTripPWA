@@ -5,7 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { Container, Typography, Card, CardContent, Box, Button, Stack, Avatar, Alert, Collapse, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Snackbar, Fab, Skeleton, FormControl, InputLabel, Select, Chip, Dialog, DialogTitle, DialogContent } from '@mui/material';
 import { Photo as PhotoIcon, AttachMoney as MoneyIcon, Add as AddIcon, FlightTakeoff as TripIcon, PhoneIphone as PhoneIcon, Groups as GroupsIcon, Chat as ChatIcon, Folder as FolderIcon, PushPin as PinIcon, PushPinOutlined as PinOutlinedIcon, ExpandMore as ExpandMoreIcon, CheckCircle as CheckCircleIcon, CheckCircleOutline as CheckCircleOutlineIcon, MoreVert as MoreVertIcon, Archive as ArchiveIcon, Unarchive as UnarchiveIcon } from '@mui/icons-material';
 import { alpha } from '@mui/material/styles';
-import { collection, query, where, onSnapshot, doc, getDoc, getDocs, setDoc, serverTimestamp, updateDoc, deleteField } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, doc, getDoc, setDoc, serverTimestamp, updateDoc, deleteField } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
 import { useNavigate } from 'react-router-dom';
 import { onAuthStateChanged, type User } from 'firebase/auth';
@@ -15,7 +15,8 @@ import { PLAY_STORE_URL } from '../config/android';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import ResponsiveFormDialog from '../components/ResponsiveFormDialog';
 import { getAdminPreviewEmail } from '../utils/adminPreview';
-import { calculateBalances } from '../utils/tripUtils';
+import { calculateBalances, getExpenseContributions } from '../utils/tripUtils';
+import { participantIds, watchFinanceRecords } from '../utils/financeRecords';
 import { useFeatureFlags } from '../contexts/FeatureFlagContext';
 import ItineraryAiChat from '../components/ItineraryAiChat';
 
@@ -45,9 +46,11 @@ interface UserSettledTrip {
 
 interface TripCardSummary {
   balance: number;
+  total: number;
+  count: number;
+  lastActivity: number;
 }
 
-const AUTO_SETTLED_INACTIVE_MS = 30 * 24 * 60 * 60 * 1000;
 const DASHBOARD_TRIPS_CACHE_PREFIX = 'puratrip:dashboardTrips:';
 const Home: React.FC = () => {
   const { profile: privacyProfile } = usePrivacy();
@@ -55,7 +58,6 @@ const Home: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [phoneLinked, setPhoneLinked] = useState(true);
   const [pinnedTripIds, setPinnedTripIds] = useState<string[]>([]);
-  const [settledTripIds, setSettledTripIds] = useState<Set<string>>(new Set());
   const [userSettledTrips, setUserSettledTrips] = useState<Record<string, UserSettledTrip>>({});
   const [settlingTripIds, setSettlingTripIds] = useState<Set<string>>(new Set());
   const [tripCardSummaries, setTripCardSummaries] = useState<Record<string, TripCardSummary>>({});
@@ -71,15 +73,14 @@ const Home: React.FC = () => {
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [tripsLoaded, setTripsLoaded] = useState(false);
   const [profileLoaded, setProfileLoaded] = useState(false);
-  const [settlementLoaded, setSettlementLoaded] = useState(false);
+  const [tripsSynced, setTripsSynced] = useState(false);
   const previewEmail = getAdminPreviewEmail();
   const tripPath = (tripId: string, suffix = '') => `/trip/${tripId}${suffix}${previewEmail ? `${suffix ? '&' : '?'}viewAs=${encodeURIComponent(previewEmail)}` : ''}`;
   const navigate = useNavigate();
   const { isEnabled } = useFeatureFlags();
-  const settlementSignature = trips
-    .map((trip) => `${trip.id}:${(trip.users || []).join(',')}:${trip.expenseCount || 0}:${trip.totalAmount || 0}`)
-    .sort()
-    .join('|');
+  const balanceEmail = (previewEmail || user?.email || privacyProfile?.email || '').toLowerCase();
+  // Summary updates on the trip document must not restart all finance listeners.
+  const membership = JSON.stringify(trips.map(({ id, users }) => ({ id, users })));
 
   const getDashboardCacheKey = (email: string) => `${DASHBOARD_TRIPS_CACHE_PREFIX}${email}`;
 
@@ -125,22 +126,23 @@ const Home: React.FC = () => {
     if (!dashboardEmail) {
       setTrips([]);
       setTripsLoaded(false);
-      setSettlementLoaded(false);
+      setTripsSynced(false);
       return;
     }
 
     setTripsLoaded(false);
-    setSettlementLoaded(false);
+    setTripsSynced(false);
     setTripsError('');
 
     const cachedTrips = readCachedTrips(dashboardEmail);
     if (cachedTrips.length > 0) setTrips(cachedTrips);
     const q = previewEmail ? query(collection(db, 'trips')) : query(collection(db, 'trips'), where('users', 'array-contains', dashboardEmail));
-    const unsubscribe = onSnapshot(q, (querySnapshot) => {
+    const unsubscribe = onSnapshot(q, { includeMetadataChanges: true }, (querySnapshot) => {
+      setTripsSynced(!querySnapshot.metadata.fromCache);
       const tripsData: Trip[] = [];
       querySnapshot.forEach((doc) => {
         const data = doc.data();
-        if (!previewEmail || (Array.isArray(data.users) && data.users.some((member) => String(member).toLowerCase() === dashboardEmail.toLowerCase()))) tripsData.push({ id: doc.id, ...data } as Trip);
+        if (!previewEmail || (Array.isArray(data.users) && data.users.some((member) => String(member).toLowerCase() === dashboardEmail.toLowerCase()))) tripsData.push({ ...data, id: doc.id } as Trip);
       });
       setTrips(tripsData); writeCachedTrips(dashboardEmail, tripsData); setTripsLoaded(true);
     }, (error) => {
@@ -184,67 +186,45 @@ const Home: React.FC = () => {
   }, [user]);
 
   useEffect(() => {
-    if (!user || !tripsLoaded || !profileLoaded) {
-      setSettlementLoaded(false);
-      return;
-    }
-
-    if (!trips.length) {
-      setSettledTripIds(new Set());
-      setTripCardSummaries({});
-      setSettlementLoaded(true);
-      return;
-    }
-
-    let cancelled = false;
-    setSettlementLoaded(false);
-
-    const loadSettlementStatus = async () => {
-      const entries = await Promise.all(trips.map(async (trip) => {
-        try {
-          const settledTrip = userSettledTrips[trip.id];
-          const settledAt = getDateTime(settledTrip?.settledAt) || settledTrip?.settledAtMillis || 0;
-
-          const userEmail = previewEmail || user.email || privacyProfile?.email || '';
-          const latestUserActivityAt = 0;
-          const hasNewUserTransaction = Boolean(settledAt && latestUserActivityAt > settledAt);
-          const [expensesSnapshot, paymentsSnapshot] = await Promise.all([
-            getDocs(collection(db, 'trips', trip.id, 'expenses')),
-            getDocs(collection(db, 'trips', trip.id, 'payments')),
-          ]);
-          const balances = calculateBalances(
-            expensesSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as never),
-            paymentsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as never),
-            { users: trip.users || [] },
-          );
-          const balanceKey = Object.keys(balances).find((key) => key.toLowerCase() === userEmail.toLowerCase());
-          const balance = Number((balanceKey ? balances[balanceKey] : 0) || 0);
-          const isUserBalanced = Math.abs(balance) <= 0.01;
-          const isInactiveForUser = latestUserActivityAt > 0 && Date.now() - latestUserActivityAt >= AUTO_SETTLED_INACTIVE_MS;
-          const isManualSettled = Boolean(settledAt && !hasNewUserTransaction);
-          const isAutoSettled = isUserBalanced && isInactiveForUser;
-          return [trip.id, { isSettled: isManualSettled || isAutoSettled, balance }] as const;
-        } catch (error) {
-          console.error('Failed to load trip settlement status', trip.id, error);
-          return [trip.id, { isSettled: false, balance: 0 }] as const;
+    setTripCardSummaries({});
+    if (!balanceEmail || !tripsSynced || !tripsLoaded) return;
+    const scope: Pick<Trip, 'id' | 'users'>[] = JSON.parse(membership);
+    const stops = scope.map(({ id, users }) => {
+      const clear = () => setTripCardSummaries(previous => {
+        if (!previous[id]) return previous;
+        const next = { ...previous };
+        delete next[id];
+        return next;
+      });
+      return watchFinanceRecords(db, id, records => {
+        if (!records) { clear(); return; }
+        const { expenses, payments, dummyUsers } = records;
+        const participants = participantIds(users, dummyUsers);
+        const balances = calculateBalances(expenses, payments, { users: participants });
+        const mine = (email: string) => email.toLowerCase() === balanceEmail;
+        let lastActivity = 0;
+        let total = 0;
+        for (const expense of expenses) {
+          total += expense.amount;
+          if (getExpenseContributions(expense).some(row => mine(row.email))
+            || (expense.splitWith?.length ? expense.splitWith : participants).some(mine)) {
+            lastActivity = Math.max(lastActivity, getDateTime(expense.timestamp), getDateTime(expense.updatedAt));
+          }
         }
-      }));
-
-      if (!cancelled) {
-        setSettledTripIds(new Set(entries.filter(([, summary]) => summary.isSettled).map(([tripId]) => tripId)));
-        setTripCardSummaries(Object.fromEntries(entries.map(([tripId, summary]) => [tripId, {
-          balance: summary.balance,
-        }])));
-        setSettlementLoaded(true);
-      }
-    };
-
-    loadSettlementStatus();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [settlementSignature, user, userSettledTrips, tripsLoaded, profileLoaded, previewEmail]);
+        for (const payment of payments) {
+          if (mine(payment.fromUser) || mine(payment.toUser)) {
+            lastActivity = Math.max(lastActivity, getDateTime(payment.timestamp), getDateTime(payment.updatedAt));
+          }
+        }
+        const balance = balances[Object.keys(balances).find(mine) || balanceEmail] ?? 0;
+        setTripCardSummaries(previous => ({ ...previous, [id]: { balance, total, count: expenses.length, lastActivity } }));
+      }, () => {
+        clear();
+        setTripsError('Some trip balances could not be synced. Retry to refresh them.');
+      });
+    });
+    return () => stops.forEach(stop => stop());
+  }, [membership, balanceEmail, tripsSynced, tripsLoaded]);
 
   const getDateTime = (value?: DateLike) => {
     if (!value) return 0;
@@ -277,13 +257,20 @@ const Home: React.FC = () => {
     return a.name.localeCompare(b.name);
   });
 
+  const settledTripIds = new Set<string>();
+  for (const [id, status] of Object.entries(userSettledTrips)) {
+    const markedAt = getDateTime(status.settledAt) || status.settledAtMillis || 0;
+    const summary = tripCardSummaries[id];
+    if (summary && markedAt && summary.lastActivity <= markedAt) settledTripIds.add(id);
+  }
   const archivedTrips = sortTrips(trips.filter((trip) => trip.isActive === false));
   const activeTrips = sortTrips(trips.filter((trip) => trip.isActive !== false && (!settledTripIds.has(trip.id) || pinnedTripIds.includes(trip.id))));
   const settledTrips = sortTrips(trips.filter((trip) => trip.isActive !== false && settledTripIds.has(trip.id) && !pinnedTripIds.includes(trip.id)));
   const currentTrips = activeTrips;
   const overallBalance = currentTrips.reduce((sum, trip) => sum + (tripCardSummaries[trip.id]?.balance || 0), 0);
   const roundedOverallBalance = Math.round(overallBalance);
-  const dashboardReady = tripsLoaded && profileLoaded && settlementLoaded;
+  const dashboardReady = tripsLoaded && profileLoaded;
+  const balancesReady = tripsSynced && currentTrips.every(trip => tripCardSummaries[trip.id]);
 
   const togglePinnedTrip = async (tripId: string) => {
     if (previewEmail) return;
@@ -311,15 +298,6 @@ const Home: React.FC = () => {
     const previousSettledTrips = userSettledTrips;
     const settledAtMillis = Date.now();
     setSettlingTripIds((current) => new Set(current).add(trip.id));
-    setSettledTripIds((current) => {
-      const next = new Set(current);
-      if (nextSettled) {
-        next.add(trip.id);
-      } else {
-        next.delete(trip.id);
-      }
-      return next;
-    });
     setUserSettledTrips((current) => {
       const next = { ...current };
       if (nextSettled) {
@@ -350,15 +328,6 @@ const Home: React.FC = () => {
       setFeedback(nextSettled ? 'Trip moved to Older Settled Trips.' : 'Trip reopened.');
     } catch (error) {
       console.error('Failed to update trip settlement', error);
-      setSettledTripIds((current) => {
-        const next = new Set(current);
-        if (nextSettled) {
-          next.delete(trip.id);
-        } else {
-          next.add(trip.id);
-        }
-        return next;
-      });
       setUserSettledTrips(previousSettledTrips);
       setFeedback('Could not update the trip status.');
     } finally {
@@ -412,7 +381,7 @@ const Home: React.FC = () => {
     const roundedBalance = Math.round(balance);
     const hasOutstandingBalance = Math.abs(roundedBalance) > 0;
     const balanceLabel = roundedBalance > 0 ? 'You get' : roundedBalance < 0 ? 'You pay' : 'Your balance';
-    const balanceValue = hasOutstandingBalance ? formatBalance(roundedBalance) : 'Settled up';
+    const balanceValue = !summary || !tripsSynced ? 'Syncing balance...' : hasOutstandingBalance ? formatBalance(roundedBalance) : 'Settled up';
     const tripStatus = trip.isActive === false ? 'Archived' : isSettled ? 'Settled' : hasOutstandingBalance ? 'Needs attention' : 'Active';
 
     return (
@@ -485,7 +454,7 @@ const Home: React.FC = () => {
               {balanceValue}
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              ₹{Math.round(trip.totalAmount || 0).toLocaleString('en-IN')} spent · {trip.expenseCount || 0} expense{trip.expenseCount === 1 ? '' : 's'} · {trip.photoCount || 0} media item{trip.photoCount === 1 ? '' : 's'}
+              {summary && tripsSynced && <>₹{Math.round(summary.total).toLocaleString('en-IN')} spent · {summary.count} expense{summary.count === 1 ? '' : 's'} · </>}{trip.photoCount || 0} media item{trip.photoCount === 1 ? '' : 's'}
             </Typography>
             <Button size="small" variant="outlined" onClick={(event) => { event.stopPropagation(); navigate(tripPath(trip.id)); }} sx={{ mt: 1.25 }}>
               Open trip
@@ -723,18 +692,18 @@ const Home: React.FC = () => {
             <Card sx={{ maxWidth: 900, width: '100%', bgcolor: 'transparent', boxShadow: 'none', border: 0 }}>
               <CardContent sx={{ px: 0, py: { xs: 1, sm: 1.5 }, '&:last-child': { pb: { xs: 1, sm: 1.5 } } }}>
                 <Typography variant="h5" sx={{ fontSize: { xs: '1.35rem', sm: '1.65rem' }, fontWeight: 600 }}>
-                  Overall, you {roundedOverallBalance > 0 ? 'will get' : roundedOverallBalance < 0 ? 'will pay' : 'are settled up'}{' '}
-                  {Math.abs(roundedOverallBalance) > 0 && <Box component="span" sx={{ color: roundedOverallBalance > 0 ? 'success.main' : 'error.main' }}>₹{Math.abs(roundedOverallBalance).toLocaleString('en-IN')}</Box>}
+                  {balancesReady ? <>Overall, you {roundedOverallBalance > 0 ? 'will get' : roundedOverallBalance < 0 ? 'will pay' : 'are settled up'}{' '}
+                  {Math.abs(roundedOverallBalance) > 0 && <Box component="span" sx={{ color: roundedOverallBalance > 0 ? 'success.main' : 'error.main' }}>₹{Math.abs(roundedOverallBalance).toLocaleString('en-IN')}</Box>}</> : 'Syncing balances...'}
                 </Typography>
                 <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1.25 }}>
                   <Chip label={`${currentTrips.length} active trip${currentTrips.length === 1 ? '' : 's'}`} size="small" />
-                  <Chip label={`${currentTrips.reduce((sum, trip) => sum + (trip.expenseCount || 0), 0)} expenses`} size="small" variant="outlined" />
-                  <Chip label={roundedOverallBalance === 0 ? 'All settled' : 'Review balances'} size="small" color={roundedOverallBalance === 0 ? 'success' : 'warning'} />
+                  {balancesReady && <Chip label={`${currentTrips.reduce((sum, trip) => sum + tripCardSummaries[trip.id].count, 0)} expenses`} size="small" variant="outlined" />}
+                  {balancesReady && <Chip label={roundedOverallBalance === 0 ? 'All settled' : 'Review balances'} size="small" color={roundedOverallBalance === 0 ? 'success' : 'warning'} />}
                 </Stack>
               </CardContent>
             </Card>
             {(() => {
-              const attentionTrip = currentTrips.find((trip) => Math.abs(Math.round(tripCardSummaries[trip.id]?.balance || 0)) > 0);
+              const attentionTrip = balancesReady && currentTrips.find((trip) => Math.abs(Math.round(tripCardSummaries[trip.id]?.balance || 0)) > 0);
               return attentionTrip ? (
                 <Alert severity="info" action={<Button color="inherit" size="small" onClick={() => navigate(`/trip/${attentionTrip.id}?section=finances`)}>Review</Button>}>
                   <strong>Next step:</strong> review the outstanding balance in {attentionTrip.name}.

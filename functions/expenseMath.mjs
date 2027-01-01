@@ -1,12 +1,21 @@
+// Android Models.kt prefers current fields, falling back only for absent/null legacy fields.
+const participant = id => typeof id === 'string' && id.trim() ? id : '';
+const number = value => Number.isFinite(value) ? value : 0;
+export const expensePayer = expense => participant(expense.paidBy ?? expense.payer);
+export const paymentFrom = payment => participant(payment.fromUser ?? payment.from);
+export const paymentTo = payment => participant(payment.toUser ?? payment.to);
+
 export function getExpenseContributions(expense) {
-  const { amount, paidBy, payerAmounts } = expense;
+  const amount = number(expense.amount);
+  const paidBy = expensePayer(expense);
+  const { payerAmounts } = expense;
   const entries = payerAmounts && typeof payerAmounts === 'object' && !Array.isArray(payerAmounts)
-    ? Object.entries(payerAmounts) : [];
-  if (entries.length && entries.every(([id, value]) => id && Number.isSafeInteger(value) && value > 0)
+    ? Object.entries(payerAmounts).filter(([, value]) => typeof value === 'number') : [];
+  if (entries.length && entries.every(([id, value]) => participant(id) && Number.isSafeInteger(value) && value > 0)
     && entries.reduce((sum, [, value]) => sum + value, 0) === amount) {
     return entries.map(([email, amount]) => ({ email, amount }));
   }
-  return typeof paidBy === 'string' && paidBy ? [{ email: paidBy, amount: Number(amount) || 0 }] : [];
+  return paidBy ? [{ email: paidBy, amount }] : [];
 }
 
 export function allocateEqualContributions(amount, payers) {
@@ -17,19 +26,19 @@ export function allocateEqualContributions(amount, payers) {
 }
 
 export function calculateExpenseShares(expense, trip, wholeRupees = true) {
-  const splitWith = Array.isArray(expense.splitWith) && expense.splitWith.length ? expense.splitWith : trip.users || [];
-  const participants = [...new Set(splitWith.filter((id) => typeof id === 'string' && id))];
+  const splitWith = Array.isArray(expense.splitWith) ? expense.splitWith.filter(id => typeof id === 'string') : [];
+  const participants = [...new Set((splitWith.length ? splitWith : trip.users || []).filter(participant))];
   if (!participants.length) return [];
-  const total = Number(expense.amount) || 0;
-  if (expense.splitMode === 'amount' && expense.splitValues) {
+  const total = number(expense.amount);
+  if (expense.splitMode === 'amount') {
     return participants.map((email) => {
-      const amount = Number(expense.splitValues[email]) || 0;
+      const amount = number(expense.splitValues?.[email]);
       return { email, amount: wholeRupees ? Math.round(amount) : amount };
     });
   }
 
-  const percentages = expense.splitMode === 'percentage' && expense.splitValues
-    ? participants.map((email) => Math.max(0, Number(expense.splitValues[email]) || 0))
+  const percentages = expense.splitMode === 'percentage'
+    ? participants.map((email) => Math.max(0, number(expense.splitValues?.[email])))
     : null;
   if (!wholeRupees) {
     return participants.map((email, index) => ({
@@ -55,8 +64,23 @@ export function calculateExpenseShares(expense, trip, wholeRupees = true) {
   }));
 }
 
-function applyExpense(expense, trip, add) {
+// Android 5's Firestore UserDataWriter builds a Java HashMap for payerAmounts.
+// SettlementPlanner keeps that iteration order when two existing debts tie.
+// Reproduce the bucket order here only, never in the editor or equal split allocation.
+function androidPayerBucket(id, capacity) {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) hash = (Math.imul(31, hash) + id.charCodeAt(i)) | 0;
+  return (hash ^ (hash >>> 16)) & (capacity - 1);
+}
+
+function applyExpense(expense, trip, add, replay = false) {
   const contributions = getExpenseContributions(expense);
+  if (replay && contributions.length > 1) {
+    let capacity = 16;
+    while (capacity * 0.75 < contributions.length) capacity *= 2;
+    contributions.sort((a, b) => androidPayerBucket(a.email, capacity) - androidPayerBucket(b.email, capacity)
+      || compareId(a.email, b.email));
+  }
   contributions.forEach(({ email, amount }) => add(email, amount));
   calculateExpenseShares(expense, trip, contributions.length > 1).forEach(({ email, amount }) => add(email, -amount));
 }
@@ -66,11 +90,11 @@ export function calculateBalances(expenses, payments, trip) {
   const add = (email, amount) => {
     if (email) balances.set(email, (balances.get(email) || 0) + amount);
   };
-  for (const expense of expenses) applyExpense(expense, trip, add);
+  for (const expense of expenses) applyExpense(expense, trip, add, true);
   for (const payment of payments) {
-    const amount = Number(payment.amount) || 0;
-    add(payment.fromUser, amount);
-    add(payment.toUser, -amount);
+    const amount = number(payment.amount);
+    add(paymentFrom(payment), amount);
+    add(paymentTo(payment), -amount);
   }
   return Object.fromEntries(balances);
 }
@@ -131,7 +155,31 @@ function roundedChanges(changes, carry) {
   return new Map([...changes].filter(([, n]) => n !== 0));
 }
 
+// Live Play Store Android (5.0-native): match the largest debtor with the largest creditor.
+// Ties keep balance order, and fractions are only rounded for display.
 export function calculateSettlementSuggestions(expenses, payments, trip) {
+  const balances = Object.entries(calculateBalances(expenses, payments, trip));
+  const side = sign => balances.filter(([, n]) => n * sign > 0.5)
+    .map(([id, n]) => ({ id, amount: n * sign })).sort((a, b) => b.amount - a.amount);
+  const debtors = side(-1);
+  const creditors = side(1);
+  const result = [];
+  let i = 0;
+  let j = 0;
+  while (i < debtors.length && j < creditors.length) {
+    const amount = Math.min(debtors[i].amount, creditors[j].amount);
+    if (amount > 0.5) result.push({ from: debtors[i].id, to: creditors[j].id, amount });
+    debtors[i].amount -= amount;
+    creditors[j].amount -= amount;
+    if (debtors[i].amount <= 0.5) i++;
+    if (creditors[j].amount <= 0.5) j++;
+  }
+  return result;
+}
+
+// Mirrors SettlementPlanner.kt in the newer Android source. Not used by any screen:
+// web must keep suggesting what the released Android app suggests.
+export function calculateReplaySettlements(expenses, payments, trip) {
   const events = [...expenses.map(row => event(row, false)), ...payments.map(row => event(row, true))];
   events.sort((a, b) => a.millis - b.millis || a.nanos - b.nanos || Number(a.payment) - Number(b.payment)
     || compareId(a.record.id || '', b.record.id || ''));
@@ -148,10 +196,10 @@ export function calculateSettlementSuggestions(expenses, payments, trip) {
     const changes = new Map();
     const add = (id, n) => { if (id) changes.set(id, (changes.get(id) || 0) + n); };
     if (payment) {
-      add(record.fromUser, Number(record.amount));
-      add(record.toUser, -Number(record.amount));
+      add(paymentFrom(record), number(record.amount));
+      add(paymentTo(record), -number(record.amount));
     } else {
-      applyExpense(record, trip, add);
+      applyExpense(record, trip, add, true);
     }
     const pending = roundedChanges(changes, carry);
     const remaining = id => pending.get(id) || 0;

@@ -23,8 +23,7 @@ import {
   QuestionAnswer as AssistantIcon,
 } from '@mui/icons-material';
 import { collection, onSnapshot } from 'firebase/firestore';
-import { auth, db } from '../firebase/config';
-import { getAdminPreviewEmail } from '../utils/adminPreview';
+import { db } from '../firebase/config';
 import { useFeatureFlags, type FeatureFlagKey } from '../contexts/FeatureFlagContext';
 import ItineraryAiChat from './ItineraryAiChat';
 import { getExpenseContributions, type ExpenseFunding } from '../utils/tripUtils';
@@ -46,6 +45,7 @@ interface ChecklistSummary { id: string; completed?: boolean }
 interface EmergencySummary { id: string; category?: string }
 
 interface TripRecapTabProps {
+  viewerEmail: string;
   trip: { id: string; name: string; users: string[]; totalAmount?: number; isActive?: boolean; planner?: string };
   expenses: Array<ExpenseFunding & { category?: string; description?: string; timestamp?: { toDate?: () => Date } }>;
   payments: Array<{ amount: number; fromUser?: string; toUser?: string }>;
@@ -61,7 +61,7 @@ interface TripRecapTabProps {
 const currency = (amount: number) => `₹${Math.round(amount).toLocaleString('en-IN')}`;
 const emergencyCategories = ['contact', 'insurance', 'booking', 'address', 'document'];
 
-const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, photos, documents, getUserName, settlements = [], activities = [], onNavigate, onAddExpense }) => {
+const TripRecapTab: React.FC<TripRecapTabProps> = ({ viewerEmail, trip, expenses, payments, photos, documents, getUserName, settlements = [], activities = [], onNavigate, onAddExpense }) => {
   const [itinerary, setItinerary] = useState<ItinerarySummary[]>([]);
   const [decisions, setDecisions] = useState<DecisionSummary[]>([]);
   const [checklist, setChecklist] = useState<ChecklistSummary[]>([]);
@@ -73,7 +73,7 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantQuestion, setAssistantQuestion] = useState<string | null>(null);
   const { isEnabled } = useFeatureFlags();
-  const currentUserEmail = (getAdminPreviewEmail() || auth.currentUser?.email || '').toLowerCase();
+  const currentUserEmail = viewerEmail.toLowerCase();
   const isCurrentUser = (email?: string) => email?.toLowerCase() === currentUserEmail;
   const assistantDisplayName = (email: string) => {
     const name = getUserName(email);
@@ -204,7 +204,7 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
   const sectionFlag: Record<DashboardSection, FeatureFlagKey> = { finances: 'finances', media: 'media', docs: 'documents', people: 'people', locations: 'locations', planner: 'planner', chat: 'chat', checklist: 'checklist', itinerary: 'itinerary', decisions: 'decisions', emergency: 'emergency', timeline: 'timeline' };
   const stats = [
     { label: 'Members', value: trip.users.length, icon: <PeopleIcon />, section: 'people' as const },
-    { label: 'Spent', value: currency(totalExpense || trip.totalAmount || 0), icon: <MoneyIcon />, section: 'finances' as const },
+    { label: 'Spent', value: currency(totalExpense), icon: <MoneyIcon />, section: 'finances' as const },
     { label: 'Media', value: photos.length, icon: <MediaIcon />, section: 'media' as const },
     { label: 'Docs', value: activeDocuments.length, icon: <DocumentIcon />, section: 'docs' as const },
     { label: 'Activities', value: itinerary.length, icon: <ItineraryIcon />, section: 'itinerary' as const },
@@ -228,7 +228,7 @@ const TripRecapTab: React.FC<TripRecapTabProps> = ({ trip, expenses, payments, p
       </Stack>
       <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(280px, 1fr)', gap: 2 }}>
         <Card variant="outlined" sx={{ borderRadius: 2.5 }}><CardContent sx={{ p: 3, '&:last-child': { pb: 3 } }}><Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={2}><Box><Typography variant="overline" color="text.secondary">Your route</Typography><Typography variant="h6" sx={{ fontWeight: 700 }}>Next activities</Typography></Box><Button size="small" onClick={() => openSection('itinerary')}>Open itinerary</Button></Stack><Stack spacing={0} sx={{ mt: 2.5 }}>{upcomingItinerary.length === 0 ? <Box sx={{ py: 2 }}><Typography sx={{ fontWeight: 600 }}>No upcoming activities</Typography><Typography variant="body2" color="text.secondary">Add the next stop to start your route.</Typography></Box> : upcomingItinerary.map((item, index) => <Box key={item.id} sx={{ display: 'grid', gridTemplateColumns: '28px 1fr', gap: 1.5, position: 'relative', pb: index === upcomingItinerary.length - 1 ? 0 : 2.25, '&::after': index === upcomingItinerary.length - 1 ? undefined : { content: '""', position: 'absolute', left: 13, top: 24, bottom: 0, borderLeft: 1, borderColor: 'divider' } }}><Box sx={{ width: 24, height: 24, borderRadius: '50%', border: 2, borderColor: 'primary.main', bgcolor: 'background.paper', zIndex: 1 }} /><Box><Typography sx={{ fontWeight: 650 }}>{new Date(item.when).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {item.title || 'Trip activity'}</Typography><Typography variant="body2" color="text.secondary">{item.location || 'Location not added'}</Typography></Box></Box>)}</Stack></CardContent></Card>
-        <Card variant="outlined" onClick={() => openSection('finances')} sx={{ borderRadius: 2.5, cursor: onNavigate ? 'pointer' : 'default' }}><CardContent sx={{ p: 3, '&:last-child': { pb: 3 } }}><Typography variant="overline" color="text.secondary">Your balance</Typography>{myOwed > 0 ? <Typography variant="h4" color="error.main" sx={{ fontWeight: 700 }}>You owe {currency(myOwed)}</Typography> : myReceiving > 0 ? <Typography variant="h4" color="success.main" sx={{ fontWeight: 700 }}>You get {currency(myReceiving)}</Typography> : <Typography variant="h4" sx={{ fontWeight: 700 }}>You’re settled</Typography>}<Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{currency(totalExpense || trip.totalAmount || 0)} total group spend</Typography><Divider sx={{ my: 2.5 }} /><Typography sx={{ fontWeight: 650 }}>Next action</Typography><Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{settlements.length ? `Review ${settlements.length} unsettled balance${settlements.length === 1 ? '' : 's'}.` : 'No settlement action is needed.'}</Typography><Button size="small" sx={{ mt: 1.5, px: 0 }} onClick={(event) => { event.stopPropagation(); openSection('finances'); }}>Review finances</Button></CardContent></Card>
+        <Card variant="outlined" onClick={() => openSection('finances')} sx={{ borderRadius: 2.5, cursor: onNavigate ? 'pointer' : 'default' }}><CardContent sx={{ p: 3, '&:last-child': { pb: 3 } }}><Typography variant="overline" color="text.secondary">Your balance</Typography>{myOwed > 0 ? <Typography variant="h4" color="error.main" sx={{ fontWeight: 700 }}>You owe {currency(myOwed)}</Typography> : myReceiving > 0 ? <Typography variant="h4" color="success.main" sx={{ fontWeight: 700 }}>You get {currency(myReceiving)}</Typography> : <Typography variant="h4" sx={{ fontWeight: 700 }}>You’re settled</Typography>}<Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{currency(totalExpense)} total group spend</Typography><Divider sx={{ my: 2.5 }} /><Typography sx={{ fontWeight: 650 }}>Next action</Typography><Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{settlements.length ? `Review ${settlements.length} unsettled balance${settlements.length === 1 ? '' : 's'}.` : 'No settlement action is needed.'}</Typography><Button size="small" sx={{ mt: 1.5, px: 0 }} onClick={(event) => { event.stopPropagation(); openSection('finances'); }}>Review finances</Button></CardContent></Card>
       </Box>
       <Paper variant="outlined" sx={{ mt: 2, borderRadius: 2.5, p: 2 }}><Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}>{stats.map((stat, index) => <Box key={stat.label} onClick={() => openSection(stat.section)} sx={{ textAlign: 'center', cursor: onNavigate ? 'pointer' : 'default', borderLeft: index ? 1 : 0, borderColor: 'divider' }}><Typography variant="h6" sx={{ fontWeight: 700 }}>{stat.value}</Typography><Typography variant="caption" color="text.secondary">{stat.label}</Typography></Box>)}</Box></Paper>
     </Box>

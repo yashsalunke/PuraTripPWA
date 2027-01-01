@@ -57,7 +57,6 @@ import { functions } from '../firebase/config';
 import type { Timestamp } from 'firebase/firestore';
 import { buildFinanceCsv, buildFinancePdf, downloadFinanceFile } from '../utils/financeExport';
 import { calculateExpenseShares, formatExpensePayers, getExpenseContributions, getExpensePayerSelection, getExpenseSplitSelection, paymentLabel, shareLabel } from '../utils/tripUtils';
-import { getAdminPreviewEmail } from '../utils/adminPreview';
 import MobilePrimaryAction from './MobilePrimaryAction';
 
 interface Expense extends ExpenseAllocation {
@@ -95,6 +94,7 @@ interface UserProfile {
 }
 
 interface FinancesTabProps {
+  viewerEmail: string;
   trip: Trip;
   expenses: Expense[];
   payments: Payment[];
@@ -124,6 +124,7 @@ const financeActionSx = {
 };
 
 const FinancesTab: React.FC<FinancesTabProps> = ({
+  viewerEmail,
   trip,
   expenses,
   payments,
@@ -153,17 +154,19 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
     payments: true,
     expenses: true,
   });
-  const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
+  const [selectedExpenseId, setSelectedExpenseId] = useState<string | null>(null);
+  const selectedExpense = expenses.find(row => row.id === selectedExpenseId);
   const selectedPayers = selectedExpense && getExpensePayerSelection(selectedExpense);
   const selectedSplit = selectedExpense && getExpenseSplitSelection(selectedExpense);
-  const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
+  const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null);
+  const selectedPayment = payments.find(row => row.id === selectedPaymentId);
   const [categoryFilter, setCategoryFilter] = useState('');
   const [spenderFilter, setSpenderFilter] = useState('');
   const [includedPersonFilter, setIncludedPersonFilter] = useState('');
   const [expenseSearch, setExpenseSearch] = useState('');
   const [expenseDateFrom, setExpenseDateFrom] = useState('');
   const [expenseDateTo, setExpenseDateTo] = useState('');
-  const [pendingSettlement, setPendingSettlement] = useState<{ from: string; to: string; amount: number } | null>(null);
+  const [selectedSettlement, setPendingSettlement] = useState<{ from: string; to: string; amount: number } | null>(null);
   const [exportMenuAnchor, setExportMenuAnchor] = useState<HTMLElement | null>(null);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [onlyMine, setOnlyMine] = useState(true);
@@ -190,7 +193,9 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
 
   const balances = calculateBalances();
   const suggestions = calculateSettlementSuggestions();
-  const currentUserEmail = getAdminPreviewEmail() || auth.currentUser?.email || '';
+  const pendingSettlement = selectedSettlement && suggestions.find(row =>
+    row.from === selectedSettlement.from && row.to === selectedSettlement.to && row.amount === selectedSettlement.amount);
+  const currentUserEmail = trip.users.find(id => id.toLowerCase() === viewerEmail.toLowerCase()) || viewerEmail;
   const expenseCategories = Array.from(new Set(expenses.map((expense) => expense.category || 'Other'))).sort();
   const sortedUsers = [...trip.users].sort((first, second) => getUserName(first).localeCompare(getUserName(second)));
   const filteredExpenses = expenses.filter((expense) => {
@@ -545,7 +550,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                 <Stack spacing={2}>
                   {payments.map((payment) => (
                     <Grow in key={payment.id}>
-                      <Card onClick={() => setSelectedPayment(payment)} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedPayment(payment); } }} sx={{ cursor: 'pointer', bgcolor: payment.fromUser === currentUserEmail || payment.toUser === currentUserEmail ? 'action.hover' : 'background.paper' }}>
+                      <Card onClick={() => setSelectedPaymentId(payment.id)} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedPaymentId(payment.id); } }} sx={{ cursor: 'pointer', bgcolor: payment.fromUser === currentUserEmail || payment.toUser === currentUserEmail ? 'action.hover' : 'background.paper' }}>
                         <CardContent sx={{ p: { xs: 1.25, sm: 1.5 }, '&:last-child': { pb: { xs: 1.25, sm: 1.5 } }, display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) auto', alignItems: 'start', gap: 1.25 }}>
                           <Avatar sx={{ bgcolor: 'info.main', width: 40, height: 40 }}><AttachMoney /></Avatar>
                           <Box sx={{ minWidth: 0 }}>
@@ -641,7 +646,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
                     const myContribution = getExpenseContributions(expense).find(({ email }) => email === currentUserEmail)?.amount || 0;
                     return (
                     <Grow in key={expense.id}>
-                      <Card onClick={() => setSelectedExpense(expense)} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedExpense(expense); } }} sx={{ cursor: 'pointer', bgcolor: myContribution > 0 || (expense.splitWith?.length ? expense.splitWith : trip.users).includes(currentUserEmail) ? 'action.hover' : 'background.paper', transition: 'background-color 160ms ease, border-color 160ms ease', '&:hover': { bgcolor: 'action.selected', borderColor: 'primary.light' } }}>
+                      <Card onClick={() => setSelectedExpenseId(expense.id)} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedExpenseId(expense.id); } }} sx={{ cursor: 'pointer', bgcolor: myContribution > 0 || (expense.splitWith?.length ? expense.splitWith : trip.users).includes(currentUserEmail) ? 'action.hover' : 'background.paper', transition: 'background-color 160ms ease, border-color 160ms ease', '&:hover': { bgcolor: 'action.selected', borderColor: 'primary.light' } }}>
                         <CardContent sx={{ p: { xs: 1.25, sm: 1.5 }, '&:last-child': { pb: { xs: 1.25, sm: 1.5 } }, display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) auto', alignItems: 'start', gap: 1.25 }}>
                           <Avatar sx={{ bgcolor: 'secondary.main', width: 40, height: 40 }}>{getCategoryIcon(expense.category || 'Other')}</Avatar>
                           <Box sx={{ minWidth: 0 }}>
@@ -722,7 +727,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
       disabled={!onOpenAddExpense}
     />
 
-    <Dialog open={Boolean(selectedExpense)} onClose={() => setSelectedExpense(null)} fullWidth maxWidth="sm">
+    <Dialog open={Boolean(selectedExpense)} onClose={() => setSelectedExpenseId(null)} fullWidth maxWidth="sm">
       <DialogTitle>{selectedExpense?.description || 'Expense details'}</DialogTitle>
       <DialogContent dividers>
         {selectedExpense && (
@@ -759,9 +764,9 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
           </Stack>
         )}
       </DialogContent>
-      <DialogActions><Button onClick={() => setSelectedExpense(null)}>Close</Button></DialogActions>
+      <DialogActions><Button onClick={() => setSelectedExpenseId(null)}>Close</Button></DialogActions>
     </Dialog>
-    <Dialog open={Boolean(selectedPayment)} onClose={() => setSelectedPayment(null)} fullWidth maxWidth="sm">
+    <Dialog open={Boolean(selectedPayment)} onClose={() => setSelectedPaymentId(null)} fullWidth maxWidth="sm">
       <DialogTitle>Payment details</DialogTitle>
       <DialogContent dividers>
         {selectedPayment && (
@@ -774,7 +779,7 @@ const FinancesTab: React.FC<FinancesTabProps> = ({
           </Stack>
         )}
       </DialogContent>
-      <DialogActions><Button onClick={() => setSelectedPayment(null)}>Close</Button></DialogActions>
+      <DialogActions><Button onClick={() => setSelectedPaymentId(null)}>Close</Button></DialogActions>
     </Dialog>
     <Dialog open={Boolean(pendingSettlement)} onClose={() => setPendingSettlement(null)} fullWidth maxWidth="xs">
       <DialogTitle>Record this payment?</DialogTitle>

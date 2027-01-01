@@ -143,7 +143,60 @@ const bill = (timestamp, from, to, amount) => ({
 const paid = (timestamp, fromUser, toUser, amount) => ({
   id: 'payment-' + timestamp, timestamp, fromUser, toUser, amount,
 });
-const plan = (expenses, payments = []) => calculateSettlementSuggestions(expenses, payments, { users: [] });
+const { calculateReplaySettlements } = require('../functions/expenseMath.mjs');
+const plan = (expenses, payments = []) => calculateReplaySettlements(expenses, payments, { users: [] });
+
+test('Android 5: legacy payers and payments, with current fields taking precedence', () => {
+  const trip = { users: ['a', 'b'] };
+  const expenses = [{ id: 'old', payer: 'a', amount: 100, splitWith: ['b'] },
+    { id: 'new', paidBy: 'a', payer: 'b', amount: 15, splitWith: ['b'] }];
+  const payments = [{ id: 'p', from: 'b', to: 'a', amount: 20 },
+    { id: 'q', from: 'a', to: 'b', fromUser: 'b', toUser: 'a', amount: 5 }];
+  assert.deepEqual(calculateBalances(expenses, payments, trip), { a: 90, b: -90 });
+  assert.deepEqual(plan(expenses, payments), [{ from: 'b', to: 'a', amount: 90 }]);
+});
+
+test('Android 5: tied repayments preserve the same pairs across Firestore payer map orders', () => {
+  const prior = [bill(1, 'p', 'x', 10), bill(2, 'a', 'b', 10), bill(3, 'a', 'x', 10)];
+  for (const payerAmounts of [{ a: 5, p: 5 }, { p: 5, a: 5 }]) {
+    const last = { ...bill(4, 'b', 'a', 10), payerAmounts, splitWith: ['b', 'x', 'c'] };
+    assert.deepEqual(plan([...prior, last]), [
+      { from: 'p', to: 'x', amount: 5 },
+      { from: 'a', to: 'b', amount: 5 },
+      { from: 'a', to: 'x', amount: 10 },
+      { from: 'c', to: 'x', amount: 2 },
+      { from: 'c', to: 'b', amount: 1 },
+    ]);
+  }
+});
+
+test('Android 5: all payment records count after a reload or deletion', () => {
+  const expenses = [bill(1, 'a', 'b', 100)];
+  const payments = Array.from({ length: 70 }, (_, i) => paid(i + 2, 'a', 'b', 1));
+  assert.deepEqual(plan(expenses, payments.reverse()), [{ from: 'a', to: 'b', amount: 30 }]);
+  payments.pop();
+  assert.deepEqual(plan(expenses, payments), [{ from: 'a', to: 'b', amount: 31 }]);
+});
+
+// Synthetic trips with outputs recorded from compiled Android Kotlin: `suggestions` from the released
+// method, `replay` from the newer SettlementPlanner. Do not regenerate from this code.
+test('Android 5: recorded balances and suggestions match exactly, including order', () => {
+  for (const trip of require('./fixtures/androidSettlements.json')) {
+    assert.deepEqual(calculateBalances(trip.expenses, trip.payments, trip), trip.balances);
+    assert.deepEqual(calculateSettlementSuggestions(trip.expenses, trip.payments, trip), trip.suggestions);
+    assert.deepEqual(calculateReplaySettlements(trip.expenses, trip.payments, trip), trip.replay);
+  }
+});
+
+test('released Android: nine pairwise debts reduce to its seven suggestions', () => {
+  const owed = [['pavan', 'divy', 1705], ['pavan', 'mayank', 760], ['satyam', 'kedaresh', 222], ['satyam', 'divy', 1091],
+    ['satyam', 'mayank', 791], ['satyam', 'jayant', 323], ['mohit', 'yash', 2], ['mohit', 'mayank', 215], ['pavan', 'yash', 365]];
+  const expenses = owed.map(([from, to, amount], i) => ({ id: String(i), paidBy: to, splitWith: [from], amount }));
+  assert.deepEqual(calculateSettlementSuggestions(expenses, [], { users: [] }).map(Object.values), [
+    ['pavan', 'divy', 2796], ['pavan', 'mayank', 34], ['satyam', 'mayank', 1732], ['satyam', 'yash', 367],
+    ['satyam', 'jayant', 323], ['satyam', 'kedaresh', 5], ['mohit', 'kedaresh', 217],
+  ]);
+});
 
 test('crossing balance ranks preserves unrelated pairs and combines repeat expenses', () => {
   const initial = [bill(1, 'a', 'x', 100), bill(2, 'b', 'y', 80)];
